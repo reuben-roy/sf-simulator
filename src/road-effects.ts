@@ -110,7 +110,7 @@ export function roadEffects(){
     if(scuff.id!==hit){
       hit=scuff.id
       const power=scuff.strength
-      if(power>.06){
+      if(power>.06&&scuff.kind!=='Pedestrian'){
         const [x,z]=scuff.where,[nx,nz]=scuff.normal
         const floor=ground(x,z)+.142
         const tangent=1+4.5*power

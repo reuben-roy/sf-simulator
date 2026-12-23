@@ -21,6 +21,7 @@ import {exposure,frameNumber,firstLook} from './film'
 import {type Finish} from './lettering'
 import {cableFare,lineTime,stations,stopAt} from './rail'
 import {firstFare,morningToken} from './morning'
+import {incident,settleClaim} from './claims'
 import {rideAction,stationActions} from './journey'
 import {counterActions} from './neighborhood-counter'
 import type {StoredPosition, Transport} from './driving'
@@ -111,6 +112,7 @@ export type Plan = {
   missed?: boolean
 }
 export interface World {
+  downSigns?:Record<string,number>
   pottery?:Piece[]
   mascot?:Mascot
   library?:Library
@@ -1765,6 +1767,8 @@ export function execute(w: World, token: string) {
     kind==='tiles'?[tileAct(w,Number(param),Number(token.split(':')[2]))]:
     kind==='print'?[filmAct(w,Number(param))]:
     kind==='record'?[tapeAct(w,param,token.split(':')[2]==='1')]:
+    kind==='impact'?[incident(w,token)]:
+    token==='claims:pay'?[settleClaim(w)]:
     kind==='station'?stationActions(w,param):
     kind==='counter'?counterActions(w,Number(param),token.split(':')[3]):
     kind==='cable'?cableTrips(w):

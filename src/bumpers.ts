@@ -57,6 +57,7 @@ export function obstacles(area:District,[x,z]:XY,within=12,sight=within){
 // Rounded rectangular hulls. The first four separating axes handle flat
 // contacts. A fifth axis resolves the arc at a pair of nearby corners.
 export function touch(a:Box,b:Boundary):Hit|undefined{
+  if(a.yielded||b.yielded)return
   const px=a.p[0]-b.p[0],pz=a.p[1]-b.p[1]
   const reach=a.length+b.length+a.width+b.width
   if(Math.abs(px)>reach||Math.abs(pz)>reach)return

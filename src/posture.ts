@@ -181,3 +181,36 @@ export function playSeated(bones:T.Bone[],t:number,piano:boolean,first:T.Vector3
     limb(bones,i+3,false)
   }
 }
+
+// Start from the actor's breathing pose on every frame. Pivot at the hips,
+// fold the knees, then brace with the palms as the torso lifts off the ground.
+export function brace(bones:T.Bone[],drop:number,lean:number,spread:number,side:number,lift:number){
+  const base=pos(bones[0],rest)
+  const dx=.072*drop*side,dy=lift+(.174-base.y)*drop
+  const cx=base.x+dx,cy=base.y+dy,cz=base.z
+  around.makeTranslation(dx,dy,0)
+  for(const bone of bones)bone.matrixWorld.premultiply(around)
+  around.makeTranslation(-cx,-cy,-cz)
+  around.premultiply(rot.makeRotationX(lean))
+  around.premultiply(rot.makeRotationZ(.119*side*spread))
+  around.premultiply(rot.makeTranslation(cx,cy,cz))
+  for(const j of [1,2,3,4,5,6,7,8,9,14,15,16,17])bones[j].matrixWorld.premultiply(around)
+  pos(bones[5],rest)
+  bones[5].matrixWorld.premultiply(rot.makeRotationX(.33*spread-.156*lean)).setPosition(rest)
+  for(const sign of [-1,1]){
+    const first=sign>0?7:15
+    const shoulder=pos(bones[first],rest)
+    const plant=drop*Math.max(0,1-Math.abs(lean+.3))
+    target.set(shoulder.x+sign*(.137+.146*spread),
+      Math.max(.123,shoulder.y-.381+.315*spread),shoulder.z+.229*spread)
+    target.lerp(to.set(cx+.357*sign,.115,cz-.28),plant)
+    target.lerp(pos(bones[first+2],to),1-spread)
+    pole.set(sign*.83,-.66,-.48)
+    limb(bones,first,true)
+    target.set(cx+sign*(.127+.107*drop),.102+lift+.061*spread*(side===sign?1:0),
+      cz+drop*(.413-.112*sign*side)+Math.max(0,-lean)*.123)
+    target.lerp(pos(bones[first+5],to),1-Math.max(drop,spread))
+    pole.set(.223*sign,.13,1)
+    limb(bones,first+3,false)
+  }
+}

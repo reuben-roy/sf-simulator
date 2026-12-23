@@ -30,6 +30,7 @@ export const freshImpact=():Impact=>({strength:0,speed:0,scrape:0,side:0,local:[
 // consumes only the energy a sliding contact can lose to friction.
 export function resolveContact(v:VehicleState,q:CarState,h:Hit){
   const {normal:[nx,nz],contact:[rx,rz],depth,target:b}=h
+  if(b.yielded)return
   const {width,length}=bodies[q.body]
   const m=mass[q.body]
   const s=Math.sin(v.yaw),c=Math.cos(v.yaw)
@@ -44,6 +45,47 @@ export function resolveContact(v:VehicleState,q:CarState,h:Hit){
   const relX=vx+omega*rz-bvx-spin*dz,relZ=vz-omega*rx-bvz+spin*dx
   const opening=relX*nx+relZ*nz
   const rubbing=relX*nz-relZ*nx
+  // A yielding body carries impulse away rather than correcting the car's
+  // position against an infinitely massive wall. Use only the component
+  // the driver imparted so a walker cannot charge a stationary driver.
+  const sign=b.reason==='Signpost'
+  if((sign||person)&&!v.guided){
+    const approach=-(vx+omega*rz)*nx-(vz-omega*rx)*nz
+    const glance=Math.min(Math.abs(rubbing)*.28,Math.max(0,approach*1.35))
+    const load=sign?.38:.08
+    const pressing=approach>-.01&&Math.abs(q.gas)>.27
+    if(approach>load||pressing){
+      const speed=clamp(Math.hypot(Math.max(0,approach),glance),pressing?load:.01,49)
+      const side=rx*c-rz*s,fore=rx*s+rz*c
+      const other=person?77:28
+      const arm=rz*nx-rx*nz
+      const inverse=1/(m*(length*length+width*width)*.121)
+      const impulse=(sign?Math.max(0,approach)+2.6:Math.max(0,approach))/(1/m+1/other+arm*arm*inverse)
+      const jx=nx*impulse,jz=nz*impulse
+      const direction=Math.atan2(-nx+.32*vx/(speed+.4),-nz+.32*vz/(speed+.4))
+      const motion=b.yielded={speed,side,direction,elapsed:0}
+      b.onYield?.(motion)
+      adjustVelocity(v,q,v.yaw,vx+jx/m,vz+jz/m)
+      q.omega=clamp(q.omega+arm*impulse*inverse,-5.28,5.28)
+      // At walking pace a light brush makes a person take a step back.
+      // It never retriggers as they reverse direction or clear the car.
+      if(sign||speed>=.65){
+        q.contacts.push({p:[...b.p],kind:sign?'sign':'person',speed,direction})
+        const strength=clamp(.044+speed*(sign?.017:.009),0,sign?.456:.282)
+        q.impact={id:q.impact.id+1,speed,strength,scrape:0,local:[side,fore],
+          where:[x,z],normal:[nx,nz],kind:b.reason,side:clamp(2*side/width,-1,1)}
+        q.shake=Math.max(q.shake,strength)
+        q.spring.pitchRate+=clamp((jx*s+jz*c)/m*.132,-.49,.49)
+        q.spring.rollRate+=clamp((jx*c-jz*s)/m*.18,-.58,.58)
+        if(sign&&speed>3){
+          const panel=(fore>0?0:2)+(side>0?0:1)
+          q.dents[panel]=clamp(q.dents[panel]+(speed-3)*.017,0,1)
+        }
+      }
+      return
+    }
+    if(!sign)return
+  }
   const secondary=struck(b)
   const nonlinear=(length*length+width*width)*.121
   const inverse=1/(nonlinear*m)

@@ -1,4 +1,5 @@
 import type {Box} from './clearance'
+import {signField,streetPost} from './street-signs'
 import {patioXY,courtyardTrees} from './kiln-court'
 import {commons} from './commons'
 import {inCommons,type Lunch} from './bay-grid'
@@ -21,7 +22,7 @@ import {grass} from './grass'
 import { start as parkStart, panhandle, onTrail, paintingKit } from './panhandle'
 import { placeDetails, meadow } from './vistas'
 import * as T from 'three'
-import { Batch, surface, type V } from './geometry'
+import { Batch, surface } from './geometry'
 import {
   ground,
   junction,
@@ -239,24 +240,7 @@ function localRoad(
         hydrant(solid, r, t + s * 10.86, -u)
       }
       if(fuelAt(...along(r,pole,u),1.4)||nearAsphalt(...along(r,pole,u),.2))continue
-      posts.push({p:along(r,pole,u),angle:0,width:.053,length:.053,reason:'Signpost'})
-      solid.rod(pos(pole, u, 0.13), pos(pole, u, 2.61), 0.047, 0x565b59, 5)
-      if (!r.major) {
-        const face = (a: number, b: number) =>
-          pos(pole + s * 0.053, u + a * 0.79, 2.58 + b * 0.79)
-        for (let k = 0; k < 8; k++) {
-          const points = (n: number): V =>
-            face(
-              Math.cos((n * Math.PI) / 4 + Math.PI / 8) * 0.536,
-              Math.sin((n * Math.PI) / 4 + Math.PI / 8) * 0.536,
-            )
-          solid.tri(face(0, 0), points(k), points(k + 1), 0x8b9191)
-        }
-        plate(pole + s * 0.071, u, 2.19, 0.79, 0.79, 0, true)
-      } else {
-        solid.box(...pos(pole, u, 2.14), 0.07, 0.85, 0.58, 0xb23c2a, dx, dz)
-        plate(pole + s * 0.045, u, 2.16, 0.57, 0.8, 4, true)
-      }
+      posts.push(streetPost(along(r,pole,u),Math.atan2(s*dx,s*dz),r.major))
     }
   }
   const supports: number[] = []
@@ -529,6 +513,7 @@ export function* growDistrict(x: number, z: number, mat: Batches) {
   trunks.push(...parkTrunks)
   yield
   paving.add(area, mat.paint)
+  const signs=signField(posts,area,mat.paint)
   yield
   const lawn=grass(x,z,around,mat.paint)
   if(lawn)area.add(lawn)
@@ -555,7 +540,7 @@ export function* growDistrict(x: number, z: number, mat: Batches) {
     return true
   })
   const shops=paths.shops.filter(door=>!collides(houses,...door.p)&&!collides(houses,...door.sill))
-  return { area, houses, parked, furniture, roads: around, lights:solid.lights,stairs:paths.stairs,entrances:paths.entrances,shops,trunks,posts }
+  return { area, houses, parked, furniture, roads: around, lights:solid.lights,stairs:paths.stairs,entrances:paths.entrances,shops,trunks,posts,signs }
 }
 
 export function neighborhood(x: number, z: number, mat: Batches) {

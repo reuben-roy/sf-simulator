@@ -555,7 +555,14 @@ export class Paving {
     )
   }
 }
-export function casting(p: Paving, a: V, b: V, c: V, d: V, index: number) {
+export function signFace(paint:T.Material,bus:boolean){
+  const detail=new Strips(2)
+  const w=bus?.285:.395,h=bus?.8:.79
+  const y=bus?1.972:2.006
+  casting({detail},[-w,y,.072],[w,y,.072],[w,y+h,.072],[-w,y+h,.072],bus?4:0)
+  return detail.mesh(maps(paint).detail)
+}
+export function casting(p: Pick<Paving,'detail'>, a: V, b: V, c: V, d: V, index: number) {
   const u = (index % 4) * 0.25 + 0.0035,
     v = index < 4 ? 0.507 : 0.007
   // Street signs are readable from either side. Pavement covers always face up.

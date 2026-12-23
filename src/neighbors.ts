@@ -2,6 +2,7 @@ import {yardXY, yardLocal,bearing,inCommons} from './bay-grid'
 import * as T from 'three'
 import {type Box,overlaps} from './clearance'
 import {type District,offset} from './driving'
+import {respond} from './stumble'
 import {makeFigure} from './figures'
 import {obstacle} from './locomotion'
 import {axis,inPlaza,promenade} from './concourse'
@@ -125,6 +126,13 @@ export function neighborhoodLife(id:number,shadow:(group:T.Group,w:number,l:numb
     for(let i=people.length-1;i>=0;i--){
       const o=people[i],d=distance(o.p,at)
       if(d>125){retire(o);continue}
+      if(o.yielded){
+        o.walking=false
+        const done=respond(o.actor,o.p,o.facing,o.yielded,dt,time,area,avoid[0],
+          (x,z)=>ground(x,z)+(inCommons(x,z)?.068:onTrail(x,z)?-.038:inPlaza(x,z)?-.019:civicGround(x,z)??portGround(x,z)??.181))
+        if(done){o.yielded=undefined;o.delay=.48;o.left=Math.max(4,o.left)}
+        continue
+      }
       const delta=dt*o.speed
       o.delay-=dt
       const to=offset(o.p,o.angle,delta,0)

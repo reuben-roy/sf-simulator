@@ -168,20 +168,66 @@ test('a shunted parked car rolls to rest and the resume record keeps its new pos
   assert.equal(movedCars(data,original).size,0)
   assert.equal(obstacles(area,[2040,3206]).length,1)
 })
-test('pedestrian protection brakes in the travel direction and lets the car back away',()=>{
+test('coasting applies emergency braking in the travel direction and lets the car back away',()=>{
   const v=car(11)
   const area:District={...street,dynamic:[{reason:'Pedestrian',p:[2040,3217],angle:0,length:.26,width:.28}]}
-  const q=run(v,3.4,{gas:1},area)
+  const q=run(v,3.4,{gas:0},area)
   assert.ok(v.p[1]<3214.75&&parkedSafe(v),'z '+v.p[1]+' speed '+v.speed)
   assert.equal(q.impact.id,0)
   run(v,1,{gas:-1},area)
   assert.ok(v.speed<-1)
 })
 test('each impact and tire sound has finite amplitude, headroom, and a clean end',()=>{
-  for(const kind of ['tire','scrape','spring','frame','glass'] as const){
+  for(const kind of ['tire','scrape','spring','frame','glass','plate','thud'] as const){
     const signal=impactPcm(kind)
     assert.ok(signal.every(a=>Math.abs(a)<=1))
     assert.ok(signal.some(a=>Math.abs(a)>.15))
     assert.ok(Math.abs(signal.at(-1)!)<.02)
   }
+})
+
+test('manual power transfers momentum to a person or breakaway sign without pinning the car',()=>{
+  for(const reason of ['Pedestrian','Signpost'])for(const fps of [24,30,60,90,120,144]){
+    for(const way of [1,-1]){
+      const v=car(way>0?14:-5)
+      const half=reason==='Signpost'?.053:.26
+      const subject:Boundary={reason,p:[2040.51,3200+way*5],angle:.15,length:half,width:half}
+      const area:District={...street,dynamic:[subject]}
+      let notices=0
+      subject.onYield=()=>notices++
+      const q=run(v,2,{gas:way},area,fps)
+      assert.equal(notices,1)
+      assert.equal(q.contacts.length,1)
+      assert.equal(q.impact.kind,reason)
+      assert.equal(q.contacts[0].kind,reason==='Signpost'?'sign':'person')
+      assert.ok(q.contacts[0].speed>2)
+      assert.ok(Math.cos(q.contacts[0].direction)*way>.77)
+      assert.ok((v.p[1]-3200)*way>7&&v.speed*way>1)
+      assert.ok(!touch(carBox(subject.p,0,'hatch'),subject))
+    }
+  }
+})
+
+test('no charge for a near miss, an idle car, or a person walking toward one',()=>{
+  const stationary=car()
+  const person:Boundary={reason:'Pedestrian',p:[2040,3202],angle:Math.PI,length:.27,width:.26,speed:1.38}
+  const q=run(stationary,1,{brake:true},{...street,dynamic:[person]})
+  resolveContact(stationary,q,{target:person,depth:.001,normal:[0,-1],contact:[.01,2]})
+  assert.equal(q.contacts.length,0)
+  assert.ok(!person.yielded)
+  person.p=[2042.07,3205]
+  const pass=run(car(12),1,{gas:1},{...street,dynamic:[person]})
+  assert.equal(pass.impact.id,0)
+  assert.equal(pass.contacts.length,0)
+})
+
+test('thin posts are detected at motorway speeds and a glancing hit costs less than a direct one',()=>{
+  function hit(x:number){
+    const post:Boundary={reason:'Signpost',p:[2040+x,3206],angle:0,width:.053,length:.053}
+    const v=car(31)
+    const q=run(v,.5,{gas:1},{...street,posts:[post]},24)
+    assert.equal(q.contacts.length,1)
+    return q.contacts[0]
+  }
+  assert.ok(hit(0).speed>hit(.879).speed)
 })

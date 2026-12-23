@@ -35,6 +35,9 @@ import {followLane,reservePath} from './assist'
 import {roadside,work} from './places'
 import {rateLabel,travelCost,nearVan,carShare} from './journey'
 import {conditions,lighting,type Conditions} from './weather'
+import {contactToken,incident,type CollisionNotice} from './claims'
+import {respond} from './stumble'
+import type {Deflection} from './clearance'
 import {kioskVendors} from './market-stalls'
 import {neighborhoodLife} from './neighbors'
 import {traffic,chassis,poseRoad} from './traffic'
@@ -145,6 +148,7 @@ export type StreetHUD = {
   prompt:HTMLElement
   speed:HTMLElement
   message:(text:string)=>void
+  report:(notice:CollisionNotice)=>void
   mini: HTMLCanvasElement
   meters: HTMLElement
   action: (i: Interact | null) => void
@@ -303,6 +307,7 @@ export async function explore(
   let targetStop = 0.44
 
   type Neighbor = {
+    yielded?:Deflection
     fig: ReturnType<typeof makeFigure>
     busy?:ReturnType<typeof onTheBeach>
     id: number
@@ -872,6 +877,7 @@ export async function explore(
     props.removeFromParent()
     center = [px, pz]
     district = built ?? neighborhood(px, pz, mat)
+    district.signs.restore(inputs().world.downSigns)
     scene.add(district.area)
     stores.visit(px,pz,inputs().world)
     plaza.visit(px,pz)
@@ -1764,7 +1770,10 @@ export async function explore(
       }else cable.root.visible=false
     }
     if(!ride&&parked)streetObjects.push(chassis(parked))
-    for(const o of passers)if(distance(o.pos,[x,z])<38)streetObjects.push({p:o.pos,angle:o.angle,width:.29,length:.26,reason:'Pedestrian'})
+    for(const o of passers)if(!o.yielded&&distance(o.pos,[x,z])<38)streetObjects.push({
+      p:o.pos,angle:o.angle,width:.29,length:.26,reason:'Pedestrian',
+      onYield:hit=>{o.yielded=hit;o.speed=0}
+    })
     if(coffee)streetObjects.push({p:roadOffset(coffee,kiosk.rotation.y,-.19,0),angle:kiosk.rotation.y,width:.963,length:.765,reason:'Coffee cart'})
     const collisionScene={...district,dynamic:[...streetObjects,...autos.list,...crowds.people]}
     if(ride) {
@@ -1796,7 +1805,14 @@ export async function explore(
       ;[x,z]=ride.p
       yaw=ride.yaw
       moving=speedOf(ride)>.05
-      if(parking&&speedOf(ride)<.21)leave()
+      const contacts=ride.gearbox?.contacts
+      if(contacts?.length){
+        const token=contactToken(contacts.splice(0,4))
+        const bill=incident(w,token)
+        checkpoint(true)
+        live.act(token)
+        hud.report(bill.notice)
+      }else if(parking&&speedOf(ride)<.21)leave()
     } else if (mag > (goal ? .001 : .07)) {
       const speed = Math.min(goal?mag:Infinity,(down('ShiftLeft', 'ShiftRight') ? 6.5 : 3.2) * dt)
       const ax = (vx / mag) * speed,
@@ -1843,7 +1859,15 @@ export async function explore(
     shade.position.set(x, y + 0.03, z)
     avatar.step(moving ? phase : time, moving, !!down('ShiftLeft','ShiftRight'))
 
+    if(district.signs.tick(dt))renderer.shadowMap.needsUpdate=true
+    const observer:Box=ride?chassis(ride):{p:[x,z],angle:yaw,width:.38,length:.33,reason:'Pedestrian'}
     for (const [i, o] of passers.entries()) {
+      if(o.yielded){
+        const done=respond(o.fig,o.pos,o.angle,o.yielded,dt,time,district,observer,
+          (px,pz)=>onStep(district.stairs,px,pz,pavement(px,pz,district.roads)))
+        if(done)o.yielded=undefined
+        continue
+      }
       if (o.speed) {
         const t = ((time * o.speed + 34) % 68) - 34
         o.pos = [
@@ -1877,7 +1901,6 @@ export async function explore(
       wheelPose(group,0,o.motion.travel??0,true,false,time)
       struckCar(group,o.motion,time)
     }
-    const observer:Box=ride?chassis(ride):{p:[x,z],angle:yaw,width:.38,length:.33,reason:'Pedestrian'}
     crowds.tick(dt,time,[x,z],district,[observer,...streetObjects,...autos.list],night)
     const rightOfWay=ride?(following&&trip?reservePath(ride,trip,observer):[]):crossingPriority(x,z)
     autos.tick(dt,time,[x,z],district.roads,district.parked,[observer,...streetObjects,...crowds.people],rightOfWay)
@@ -1943,6 +1966,9 @@ export async function explore(
     state.slide=String(transmission?.skid.toFixed(2)??0)
     state.impact=String(transmission?.impact.id??0)
     state.impactKind=transmission?.impact.kind??''
+    state.fallen=String(district.posts.filter(p=>p.yielded).length)
+    state.responding=String(crowds.people.filter(p=>p.yielded).length+passers.filter(p=>p.yielded).length)
+    state.collisionCosts=String(w.people[id].marks.claimTotal||0)
     state.shove=String(district.parked.filter(o=>o.motion).length)
     state.yawRate=String(transmission?.omega.toFixed(3)??0)
     state.speed=String(ride?.speed.toFixed(3)??0)

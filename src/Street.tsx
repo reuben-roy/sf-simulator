@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type {Transport} from './driving'
 import {rateLabel,nearVan} from './journey'
 import { meeting } from './encounters'
-import { here } from './world'
+import { dollars,here } from './world'
+import type {CollisionNotice} from './claims'
 import {Fare} from './Fare'
 import {morningChoice} from './morning'
 import { place } from './places'
@@ -11,7 +12,7 @@ import {
   Map,
   MoveUp,
   Camera,
-  CloudSun,CircleHelp,
+  CloudSun,CircleHelp,TriangleAlert,ChevronRight,
   LocateFixed,
   Plus,
   Minus,
@@ -37,6 +38,7 @@ export default function Street(
     full: boolean
     maximize: () => void
     city: () => void
+    plans: () => void
     help:()=>void
     fallback: () => void
     mapReady:()=>void
@@ -56,6 +58,12 @@ export default function Street(
     [ready, setReady] = useState(false)
   const [mode,setMode]=useState<'foot'|Transport>('foot')
   const [message,setMessage]=useState('')
+  const [bill,report]=useState<CollisionNotice|null>(null)
+  useEffect(()=>{
+    if(!bill)return
+    const close=window.setTimeout(()=>report(null),6300)
+    return ()=>window.clearTimeout(close)
+  },[bill])
   const speed=useRef<HTMLSpanElement>(null)
   const turn=useRef<HTMLDivElement>(null)
   const [following,setFollowing]=useState(false)
@@ -81,7 +89,7 @@ export default function Street(
         status: status.current!,
         prompt:turn.current!,assist:setFollowing,
         speed:speed.current!,
-        message:setMessage,
+        message:setMessage,report,
         transport:m=>{setMode(m);live.current.transportState(m);if(m!=='foot')setHint(false)},
         compass: compass.current!,
         action: setAction,
@@ -272,7 +280,14 @@ export default function Street(
         </button>
         <button aria-label="Park and exit" onClick={()=>control.current?.board(mode)}><LogOut size={17}/> Get out <kbd>F</kbd></button></>}
       </div>
-      {message&&<div class="hud-note">{message}</div>}
+      {bill&&<button class="collision-note" onClick={()=>{report(null);props.plans()}} aria-label="Review collision costs in Plans">
+        <TriangleAlert size={21}/>
+        <span aria-live="polite"><b>{bill.label}</b>
+          <span>{dollars(bill.paid)} paid{bill.owed>0?' · '+dollars(bill.owed)+' owed':''}</span>
+        </span>
+        <span><b>{dollars(bill.owed+bill.paid)}</b><span>Plans <ChevronRight size={13}/></span></span>
+      </button>}
+      {message&&!bill&&<div class="hud-note">{message}</div>}
       {mode!=='foot'&&<div class="pedals">
         <button aria-label="Steer left" {...pedal('turn',-1)}><ArrowLeft/></button>
         <button aria-label="Steer right" {...pedal('turn',1)}><ArrowRight/></button>

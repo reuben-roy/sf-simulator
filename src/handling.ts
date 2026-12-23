@@ -1,3 +1,4 @@
+import type {StreetImpact} from './claims'
 import {bodies,type Body} from './lineup'
 import type {VehicleState,DriveInput,District} from './driving'
 import {carBox,deepest,obstacles,driftAfterContact,type Boundary} from './bumpers'
@@ -6,6 +7,7 @@ import {underfoot,suspension,springs,mix,clamp,toward,type Pavement,type Suspens
 
 type Four=[number,number,number,number]
 export type CarState={
+  contacts:StreetImpact[]
   body:Body;elapsed:number;time:number;side:number;omega:number;pressure:number;gas:number;braking:number
   hand:number;rpm:number;gear:number;shift:number;cut:number;ax:number;ay:number
   spring:Suspension;impact:Impact;shake:number;scuff:number;skid:number;cool:number
@@ -37,7 +39,7 @@ export function runningGear(v:VehicleState,road:Pavement[]):CarState{
   const body=v.body??'hybrid'
   const spring=suspension(v,body,road)
   for(const w of spring.wheels)w.roll=v.spin
-  return {body,elapsed:0,time:0,side:0,omega:0,pressure:0,gas:0,braking:0,
+  return {body,contacts:[],elapsed:0,time:0,side:0,omega:0,pressure:0,gas:0,braking:0,
     hand:0,rpm:850,gear:1,shift:0,cut:0,ax:0,ay:0,spring,
     impact:freshImpact(),shake:0,scuff:0,skid:0,cool:0,windshield:0,bumpId:0,bumpCooldown:0,bumpStrength:0,dents:[0,0,0,0]}
 }
@@ -47,7 +49,7 @@ export function setOnRoad(v:VehicleState,area:District){
   if(v.mode!=='car')return
   const had=v.gearbox
   const q=runningGear(v,underfoot(area,v.p))
-  if(had){q.dents=had.dents;q.windshield=had.windshield;q.impact=had.impact;q.bumpId=had.bumpId}
+  if(had){q.contacts=had.contacts;q.dents=had.dents;q.windshield=had.windshield;q.impact=had.impact;q.bumpId=had.bumpId}
   v.gearbox=q
 }
 function control(v:VehicleState,q:CarState,input:DriveInput,near:Boundary[],dt:number){
@@ -70,11 +72,11 @@ function control(v:VehicleState,q:CarState,input:DriveInput,near:Boundary[],dt:n
   let requested=clamp(input.gas,-1,1)
   const stopping=requested*v.speed<-.16
   let brake=input.brake||stopping
-  // Nobody on foot is an impact target. Brake if a person steps into
-  // the actual path, including in reverse. Allow moving away freely.
-  if(speed>.16){
+  // Assist can brake while coasting, in reverse or forward. Applying power
+  // manually overrides it, so the driver can still control the vehicle.
+  if(speed>.16&&(v.guided||Math.abs(requested)<.06)){
     const s=Math.sin(v.yaw),c=Math.cos(v.yaw)
-    for(const o of near)if(o.reason==='Pedestrian'){
+    for(const o of near)if(o.reason==='Pedestrian'&&!o.yielded){
       const dx=o.p[0]-v.p[0],dz=o.p[1]-v.p[1]
       const f=(dx*s+dz*c)*Math.sign(v.speed)-spec.length*.5-.46
       const l=dx*c-dz*s

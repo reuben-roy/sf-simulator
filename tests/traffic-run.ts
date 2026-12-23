@@ -29,7 +29,7 @@ const motors={
   release(){},destroy(){}
 }
 const figure=()=>({
-  root:new Group(),ready:Promise.resolve(),step(){},sit(){},observe(){},hail(){},fly(){},perform(){},dance(){},dine(){},dispose(){this.root.removeFromParent()},joint:()=>new Matrix4()
+  root:new Group(),ready:Promise.resolve(),step(){},brace(){},sit(){},observe(){},hail(){},fly(){},perform(){},dance(){},dine(){},dispose(){this.root.removeFromParent()},joint:()=>new Matrix4()
 })
 function vicinity([x,z]:XY):District {
   const roads=streets().filter(r=>Math.abs(r.a[0]-x)<r.len+210&&Math.abs(r.a[1]-z)<r.len+210&&nearest(x,z,[r]).dist<210)

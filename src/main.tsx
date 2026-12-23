@@ -8,6 +8,7 @@ import Departure from './Departure'
 import {stations,stopAt,type Service} from './rail'
 import {cableTrips} from './world'
 import {CarFront,TramFront, Play} from 'lucide-preact'
+import {incident,settleClaim} from './claims'
 import { validPosition,rideAction,rateLabel } from './journey'
 import type {Transport} from './driving'
 import { render, type ComponentChildren } from 'preact'
@@ -921,7 +922,7 @@ function Game() {
     showPalace(a?routine?'rina':'day':'practice')
   }
   function take(a: Act,arrived=false,entry?:'door'|FastTrip) {
-    if(enRoute&&a.group!=='road'){setNotice('Finish your trip first.');return}
+    if(enRoute&&a.group!=='road'&&a.group!=='incident'){setNotice('Finish your trip first.');return}
     if(!arrived&&!flat&&!roomFailed&&!expanded){
       const start={localmission:'set',localferry:'slips',localbread:'dough',localgrove:'boxes'}[a.id]
       if(start){roam();visit(true);startActivity(start);setExpanded(true);return}
@@ -977,6 +978,7 @@ function Game() {
         return
       }
       save(w, run, slot!.key)
+      if(a.group==='incident')return
       if (
         a.group === 'cable' ||
         a.group === 'road' ||
@@ -1554,6 +1556,23 @@ function Game() {
       </>
     )
   }
+  function claims(){
+    const {claimTotal,collisionBills=0}=l.marks
+    if(!claimTotal)return null
+    const latest=w.log.findLast(e=>e.who===id&&slot!.run.steps[e.index-1]?.startsWith('impact:'))
+    const payment=settleClaim(w)
+    return <article class="plan">
+      <h4>Collision costs</h4>
+      <p>{dollars(claimTotal-collisionBills)} paid · {dollars(collisionBills)} outstanding</p>
+      {latest&&<>
+        <div class="eyebrow">{stamp(latest.time)} · {latest.title}</div>
+        <p>{latest.text}</p>
+      </>}
+      {collisionBills>0&&(enRoute?<p>Stop and get out to pay from Plans.</p>:l.cash>0?
+        <button class="quiet" onClick={()=>take(payment)}>{payment.label}</button>:
+        <p>Return here to make a payment once you have cash.</p>)}
+    </article>
+  }
   function plans() {
     return (
       <>
@@ -1562,6 +1581,7 @@ function Game() {
         <p>
           Week {week(w.now)} · {days[d % 7]} · {clock(w.now)}
         </p>
+        {claims()}
         {upcoming(w).map((m) => {
           const o = person(m.a === id ? m.b : m.a)
           return (
@@ -1759,6 +1779,10 @@ function Game() {
     )
   }
   function streetAction(token: string) {
+    if(token.startsWith('impact:')){
+      take(incident(w,token))
+      return
+    }
     if(token.startsWith('pump:')){
       const [,code,ready]=token.split(':')
       const station=stationByCode(code)
@@ -2060,6 +2084,7 @@ function Game() {
             refocus={refocus}
             act={streetAction}
             city={() => go('City')}
+            plans={() => go('Plans')}
             help={()=>showInstructions(true)}
             maximize={() => go('Today')}
             fallback={() => {
@@ -2106,6 +2131,7 @@ function Game() {
         {enRoute&&tab!=='City'?
           <section class="chapter"><div class="eyebrow">{currentRide==='car'?'In the car':'On your bike'}</div>
           <h2>{guide?'Heading to '+place(guide).name:'Out in the city'}</h2>
+          {tab==='Plans'&&claims()}
           <p>Your trip is paused. Get out to visit a place, make calls and settle the trip.</p>
           <button class="primary full" onClick={()=>go('City')}>Pick a destination <MapIcon size={18}/></button>
           <button class="quiet" onClick={()=>{roam();dispatch({mode:currentRide as Transport,stamp:performance.now(),stop:true})}}>Stop and get out here</button></section>:

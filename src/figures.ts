@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {ballroom,type DanceStep} from './dance'
 import {headwear,wardrobe} from './wardrobe'
-import { hail,seatedPose,railGrip,atTable,flyingKite,observe,playSeated } from './posture'
+import { brace,hail,seatedPose,railGrip,atTable,flyingKite,observe,playSeated } from './posture'
 import { bytes, inflate, textureFromBytes } from './pack'
 import type actors from '../assets/actors.json'
 
@@ -147,6 +147,12 @@ export function makeFigure(id:number,kitchen=false,formal=false) {
       step(time,false,false,true)
       seatedPose(bones,bike,steer,travel)
       body.scale.setScalar(1)
+    },
+    brace:(time:number,drop:number,lean:number,spread:number,side:number,lift:number)=>{
+      if(!body)return
+      step(time,false)
+      brace(bones,drop,lean,spread,side,lift)
+      if(hat)hat.matrix.multiplyMatrices(bones[5].matrixWorld,body.skeleton.boneInverses[5])
     },
     observe:(time:number,lift:number,both:boolean,grip:T.Vector3)=>{
       if(!body)return

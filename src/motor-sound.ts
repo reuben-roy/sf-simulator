@@ -28,9 +28,9 @@ function running(ctx:AudioContext,electric:boolean){
 // Short original foley made once at the first drive. A deep hit, sheet
 // metal buckling and a randomized shower of little high-frequency ticks
 // are separate layers so a curb and a sixty mph crash never sound alike.
-type Sample='tire'|'scrape'|'spring'|'frame'|'glass'
+type Sample='tire'|'scrape'|'spring'|'frame'|'glass'|'plate'|'thud'
 export function impactPcm(kind:Sample,hz=24000){
-  const length={tire:1.8,scrape:1.5,spring:.22,frame:.56,glass:.93}[kind]
+  const length={tire:1.8,scrape:1.5,spring:.22,frame:.56,glass:.93,plate:.936,thud:.292}[kind]
   const pcm=new Float32Array(Math.round(length*hz))
   let seed=5619
   const noise=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/2147483648-1}
@@ -44,7 +44,19 @@ export function impactPcm(kind:Sample,hz=24000){
     h+=.036*(v-h)
     l+=.006*(v-l)
     if(kind==='glass')continue
-    if(kind==='spring'||kind==='frame'){
+    if(kind==='plate'){
+      // The pole resonates below the thin sheet. A quick second tap is
+      // the edge hitting concrete after the post springs back.
+      const ring=(u:number)=>u<0?0:Math.min(1,u*1800)*(
+        .463*Math.sin(tau*263*u)*Math.exp(-6.51*u)+
+        .327*Math.sin(tau*674*u)*Math.exp(-8.24*u)+
+        .293*Math.sin(tau*1121*u)*Math.exp(-11.76*u)+
+        .19*Math.sin(tau*2287*u)*Math.exp(-21.9*u)+(v-b)*.642*Math.exp(-43*u))
+      pcm[i]=Math.tanh(ring(t)+.37*ring(t-.181)+.133*ring(t-.282))*Math.min(1,(length-t)*70)
+    }else if(kind==='thud'){
+      const hit=Math.sin(tau*(71*t+.31*(1-Math.exp(-63*t))))*.775*Math.exp(-28*t)
+      pcm[i]=Math.tanh(hit+(b+.5*h)*2.12*Math.exp(-21*t))*Math.min(1,t*490,(length-t)*94)
+    }else if(kind==='spring'||kind==='frame'){
       const knock=kind==='spring'
       const low=Math.sin(tau*(t*(knock?57:42)+(1-Math.exp(-93*t))*.86))
       const flex=Math.cos(tau*(t*(knock?134:97)+(1-Math.exp(-67*t))*1.7))
@@ -150,9 +162,16 @@ export function powertrain(ctx:AudioContext,mix:AudioNode){
           id=h.id
           const energy=Math.sqrt(h.strength)
           const side=-.74*h.side
-          hit('frame',.161+energy*.57,(big?.96:1.142)-.27*energy,side)
-          hit('spring',.281*energy,.71+current*.3,-side*.21,.061)
-          if(h.strength>.194)hit('glass',.088+energy*.426,1.095-.17*energy,side,.018)
+          if(h.kind==='Pedestrian'){
+            hit('thud',.156+energy*.37,.876+.127*current,side)
+          }else if(h.kind==='Signpost'){
+            hit('frame',.067+energy*.287,1.27,side)
+            hit('plate',.116+energy*.36,1.03,side,Math.max(.22,.578-.017*h.speed))
+          }else{
+            hit('frame',.161+energy*.57,(big?.96:1.142)-.27*energy,side)
+            hit('spring',.281*energy,.71+current*.3,-side*.21,.061)
+            if(h.strength>.194)hit('glass',.088+energy*.426,1.095-.17*energy,side,.018)
+          }
         }
       }else car=undefined
       layers.forEach(l=>{if(l.t===frame-1)l.volume.setTargetAtTime(0,ctx.currentTime,.038)})
