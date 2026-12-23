@@ -18,6 +18,22 @@ Coordinates are WGS84 longitude followed by latitude, rounded to five decimals. 
 
 The bundled snapshot contains 4,781 paths (2,274 distinct street labels), 5 land rings, 281 park rings and 32 inland water rings. It occupies 1,268,927 bytes. Its SHA-256 is `06f662e412afe54ea075efe6b564220cbf2a3fd66f7bc92b26a8eb4184f9d19d`.
 
+## Addresses, food and fuel
+
+The December 23, 2026 directory uses the city's [Enterprise Addressing System](https://data.sf.gov/d/3mea-di5p) and [Registered Business Locations](https://data.sf.gov/d/g8m3-pdis). The importer checks the public domain dedication on both datasets. It keeps 224,300 address points on 2,072 named streets. The road network above has additional labels without numbered addresses.
+
+The permit and location filters selected 3,488 food listings and 75 fuel stations. Businesses are grouped by address and fitted to accessible nearby facades, stalls or forecourts. Several businesses can share an entrance. Real-world occupancy, hours, services, accessibility and prices can differ. The game invents menus, dialogue, signs, room layouts and prices.
+
+To rebuild the snapshot and game placements, run these commands in order after building the basemap and installing dependencies. Updated registrations may change the coverage totals.
+
+```sh
+uv run --script tools/import_directory.py
+npx tsx tools/plan-fuel.ts
+npx tsx tools/plan-food.ts
+npm run test:directory
+npm run test:drive
+```
+
 ## In-game journeys
 
 The route preview projects the origin and destination onto the nearest street segments in the main connected network, adds short access legs, and uses Dijkstra's algorithm with distance weights. Junctions within the same four-decimal coordinate cell share a vertex. Trips shorter than 50 meters and points more than a kilometer from the network use a direct segment. Route estimates share a simplified two-way street network across modes. They omit transit schedules, vehicle restrictions, grades and current closures. Locations of fictional people and businesses are illustrative. Use a real travel planner for navigation.
@@ -48,6 +64,6 @@ The project samples the Terrarium RGB elevation tiles at zoom 12 onto a local 60
 
 ## Street view
 
-The 3D renderer builds nearby blocks from city footprints, places windows and street furniture procedurally and uses simplified masses at distance. Vehicles and pedestrians are decorative background activity. Local streets are drawn as two-way, approximate-width corridors. Some freeway ramps, tunnels and elevated roads are omitted. Views of large public spaces use selected pedestrian entrances near the map pin. The maps describe a fictional game world, not current real-world accessibility.
+The 3D renderer builds nearby blocks from city footprints, places windows and street furniture procedurally and uses simplified masses at distance. Traffic, parked vehicles, pedestrians and breakaway signs participate in street collisions. The generator excludes street and park trees that overlap the road surface. Local streets are drawn as two-way, approximate-width corridors. Some freeway ramps, tunnels and elevated roads are omitted. Views of large public spaces use selected pedestrian entrances near the map pin. These maps approximate the city for gameplay.
 
 Eight landmarks use original low-poly geometry. Reference dimensions and placements include [Golden Gate Bridge facts](https://www.goldengate.org/exhibits/facts-and-figures-about-the-bridge/), [western Bay Bridge spans](https://www.opacengineers.com/features/SFO-WBCseismic), the [Ferry Building](https://legacy.seaonc.org/structure/ferry-building/), [Sutro Tower](https://legacy.seaonc.org/structure/sutro-tower/) and the city building inventory. The Transamerica Pyramid, Salesforce Tower, Coit Tower and City Hall have distinct models as well.
