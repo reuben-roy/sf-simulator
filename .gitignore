@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.test-output/
+.DS_Store
+Meanwhile-SF*.zip
+Meanwhile-SF-Checkpoint-*/
+checkpoints/
+renders/
+*.tmp
+__pycache__/
+.env
+.env.*
+*.local
+*.pem
+*.key
+# Local design handoffs and the original prompt stay out of public releases.
+/MEANWHILE-SF-PROMPT.md
+/EVERYDAY-LIVES.md
+/DESIGN-PLAN.md
+/DESIGN-REFERENCES.md

@@ -1,0 +1,33 @@
+dialog.instructions{--rule:#ffffff21;color:#fffaf2;font:500 15px/1.36 var(--sans);background:linear-gradient(145deg,#243439f7,#121d22fa 80%);width:min(706px,calc(100vw - 28px));max-width:none;max-height:calc(100dvh - 36px);padding:0 clamp(17px,3.9vw,32px) 23px;border:1px solid #ffffff27;border-radius:23px;box-shadow:0 23px 84px #0006;backdrop-filter:blur(25px);overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#829395 transparent}
+dialog.instructions::backdrop{background:#08121972;backdrop-filter:blur(6px)}
+.instructions header,.instructions h3,.instructions button,.instructions .binding,.instructions .binding>span+span{display:flex;align-items:center;gap:9px}
+.instructions header{padding:20px 0;color:#ffd197}
+.instructions header button{margin-left:auto;padding:8px}
+.instructions button{background:transparent;font:inherit;color:inherit;border:0;justify-content:center;padding:0;cursor:pointer;border-radius:9px}
+.instructions h2{font:660 23px/1.15 var(--sans);letter-spacing:-.04em;color:white;margin:0}
+.instructions .contexts{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;padding:4px;background:#0309105c;border:1px solid var(--rule);border-radius:13px}
+.instructions .contexts button{padding:11px 5px;font:630 14px var(--sans)}
+.instructions button:hover{background:#ffffff15}
+.instructions button[aria-pressed=true]{background:#f9d29c;color:#1c282d;box-shadow:0 2px 9px #0003}
+.instructions .bindings,.instructions footer>div{display:grid;grid-template-columns:1fr 1fr;column-gap:32px}
+.instructions h3{margin:21px 0 7px;font:bold 11.5px var(--sans);text-transform:uppercase;letter-spacing:.13em;color:#9fdbc9}
+.instructions .binding{justify-content:space-between;padding:6px 0;font-size:14px;border-bottom:1px solid #ffffff10}
+.instructions .binding>span+span{gap:4px}
+.instructions kbd{display:inline-flex;align-items:center;justify-content:center;border:1px solid #ffffff38;border-radius:5px;min-width:22px;height:22px;padding:0 5px 1px;background:#ffffff0b;box-shadow:0 1px #ffffff33;font:630 12px var(--sans);color:#fffdf5}
+.instructions p{margin:11px 0 0;font-size:13px;line-height:1.45;color:#bbcbcd}
+.instructions footer{border-top:1px solid var(--rule);margin-top:17px}
+.instructions footer h3{margin:16px 0 6px}
+.instructions button[role=switch]{justify-content:space-between;text-align:left;font-size:14px;padding:7px 2px}
+.instructions button[role=switch] b{color:#faf9f5}.instructions small{display:block;margin-top:2px;color:#bbcbcd;font-size:12px}
+.instructions button[role=switch] i{border-radius:30px;padding:3px;width:38px;background:#ffffff38}
+.instructions button[role=switch] i:after{content:'';display:block;border-radius:50%;background:#fff;width:16px;height:16px}
+.instructions button[aria-checked=true] i{background:#92d6c2}
+.instructions button[aria-checked=true] i:after{transform:translateX(16px);background:#183236}
+.immersive .weather-toggle.help-toggle{right:calc(var(--edge) + 153px)}
+@media(max-width:730px){
+ .immersive .weather-toggle.help-toggle{right:calc(var(--edge) + 132px)}
+ .instructions .contexts button{font-size:12px;flex-direction:column;gap:3px}
+ .instructions .bindings,.instructions footer>div{grid-template-columns:1fr}
+ .instructions header{position:sticky;top:0;background:#223136;z-index:1;margin:0 -17px;padding:11px 17px}
+}
+@media(max-height:680px) and (min-width:731px){.instructions header{padding:9px 0}.instructions .binding{padding:4px 0}.instructions h3{margin-top:14px}.instructions .contexts button{padding:8px 5px}}

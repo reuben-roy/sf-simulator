@@ -1,0 +1,19 @@
+.curio-link{display:flex;justify-content:flex-start}
+dialog.curio{padding:0;width:min(94vw,466px);max-height:94dvh;color:#372720;background:#fffaef;box-shadow:0 22px 70px #210f0842;font-weight:500}
+.curio::backdrop{background:#1a1919ae;backdrop-filter:blur(12px)}
+.curio-vitrine{position:relative;height:min(52dvh,442px);min-height:186px;background:#ecdfcf}
+.curio canvas{height:100%;width:100%;display:block;cursor:grab;touch-action:none}
+.curio canvas:active{cursor:grabbing}
+.curio-vitrine>div{position:absolute;left:14px;bottom:12px;display:flex;gap:6px;align-items:center}
+.curio-vitrine>button{position:absolute;top:14px;right:14px}
+.curio-vitrine>span{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)}
+.curio-vitrine button{border-radius:50%;width:43px;height:43px;display:grid;place-items:center;background:#2d2521db;color:#fffbea;box-shadow:0 3px 7px #34211414}
+.curio .curio-stub{padding:20px 23px 26px;border-top:dashed 2px #ac7952b3}
+.curio .curio-stub span{font:740 11px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:#994023}
+.curio .curio-stub h3{font-size:32px;letter-spacing:-.035em;margin:5px 0 7px}
+.curio .curio-stub p{font-size:15px;font-weight:450;color:#382b23;line-height:1.42;margin:0}
+@media(max-height:490px) and (min-width:567px){
+ dialog.curio[open]{display:grid;grid-template-columns:1fr 1fr;width:92vw}
+ .curio .curio-stub{border-top:none;border-left:2px dashed #ac7952b3}
+ .curio-vitrine{height:91dvh}
+}

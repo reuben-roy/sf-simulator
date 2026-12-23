@@ -1,0 +1,60 @@
+.latte,.mug-area{position:absolute;inset:0;touch-action:none;overflow:hidden}
+.latte{z-index:11;background:linear-gradient(0deg,#110a058f,transparent 28%,transparent 80%,#160f0577)}
+.mug-area{cursor:crosshair}
+.latte header,.latte footer,.latte .milk-recipes{position:absolute}
+.latte button,.latte header,.latte header>div,.latte footer article,.milk-recipes,.latte-card,.latte-card span,.latte-card i,.latte footer>div{display:flex;align-items:center}
+.latte button{justify-content:center;gap:8px;font-size:15px;white-space:nowrap;font-weight:650}
+.latte header{inset:var(--outer) var(--outer) auto;gap:9px;pointer-events:none}
+.latte header>div,.latte header button,.latte footer article,.milk-recipes{background:#201914ed;color:#fff5e5;pointer-events:auto;border-radius:26px;box-shadow:var(--rim)}
+.latte header button{width:43px;height:43px}
+.latte header>div{margin-right:auto;padding:9px 19px;gap:12px;line-height:1.15}
+.latte header small{display:block;margin-top:4px;color:#f0d5b5}
+.latte .milk-recipes{flex-direction:column;left:var(--outer);top:50%;transform:translateY(-50%);padding:13px 6px 6px;gap:3px}
+.milk-recipes strong{font-size:12px;color:#ddba99;margin:1px 0 8px}
+.milk-recipes button,.latte footer button{padding:0 16px;height:43px;border-radius:21px}
+.milk-recipes button{width:100%}
+.latte button:hover{background:#3d3026}
+.latte button:disabled{opacity:.6}
+.latte button[aria-pressed=true]{background:#fff1d5;color:#271c16}
+.latte footer{bottom:var(--bottom);left:50%;transform:translateX(-50%);width:max-content;max-width:100%;display:flex;align-items:center;flex-direction:column;gap:10px}
+.latte footer article{gap:3px;padding:6px}
+.latte footer>div{padding:8px 18px;border-radius:26px;gap:9px;font-weight:600;background:#180d06b3;color:#fff9e9}
+.latte kbd{font:inherit;font-size:13px;color:#e8d9c8;background:none;box-shadow:none;padding:0}
+.latte .order-latte{background:#ffc37c;color:#321c0d;margin-left:12px}
+.latte .order-latte:hover{background:#ffdd9e}
+.latte-card{margin:8px 0 13px;background:#193f39;color:#eadab8;gap:16px;padding:14px 17px;border-radius:7px}
+.latte-card canvas{border-radius:50%;width:29%;box-shadow:0 0 0 4px #fff0d6,0 4px 0 5px #151716}
+.latte-card small{display:block;color:#eed7b0}
+.latte-card b{font:italic 24px/1.21 Georgia,serif;color:white}
+.latte-card span{gap:4px;margin-top:10px}
+.latte-card i{justify-content:center;width:22px;height:22px;border:1px dashed #e8d9c8;border-radius:100%}
+@media(max-width:740px),(max-height:600px){
+ .latte{--outer:max(12px,env(safe-area-inset-top));--bottom:max(12px,env(safe-area-inset-bottom))}
+ .latte header{gap:5px}
+ .latte header button{width:36px;height:36px}
+ .latte header>div{padding:7px 12px;gap:7px;font-size:13px}
+ .latte kbd{display:none}
+ .latte footer{max-width:calc(100% - 24px)}
+ .latte footer>div{font-size:13px;text-align:center}
+ .latte button{font-size:13px}
+ .latte footer article,.milk-recipes{padding:4px}
+ .latte footer button,.milk-recipes button{font-size:13px;height:36px;padding:0 11px}
+ .latte .order-latte{margin-left:2px}
+}
+@media(max-width:740px) and (orientation:portrait){
+ .latte .milk-recipes{top:calc(var(--outer) + 51px);left:50%;transform:translateX(-50%);flex-direction:row;padding:5px}
+ .milk-recipes strong{display:none}
+ .latte footer article{justify-content:center;display:grid;grid-template-columns:repeat(3,auto);padding:6px;gap:4px}
+ .latte footer button{padding:0 15px}
+ .latte button.order-latte{grid-column:1/-1;margin:0}
+}
+@media(max-height:550px) and (orientation:landscape){
+ .latte footer>div{display:none}
+ .latte .milk-recipes{top:52%;padding:6px 4px}
+ .milk-recipes strong{margin:4px}
+}
+@media(max-width:375px){
+ .latte footer button,.milk-recipes button{font-size:12px;padding:0 8px}
+ .latte header>div svg{display:none}
+ .latte footer>div{font-size:12px;padding:6px 10px}
+}

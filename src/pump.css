@@ -1,0 +1,34 @@
+.pump-menu{
+  --receipt:#f8f5eb;
+  color:#233235;background:var(--receipt);width:min(410px,94vw);border-radius:17px;
+  overflow:auto;max-height:93dvh;margin:auto;padding:0;border:0;box-shadow:0 5px 40px #101e2250
+}
+.pump-menu::backdrop{background:#101a273d}
+.pump-menu header,.pump-menu footer,.pump-menu .pump-meter,.pump-menu .pump-choices{display:flex;align-items:center;gap:13px}
+.pump-menu header{background:#1a4343;color:#fff9ed;padding:19px 20px;border-bottom:4px solid #e7b351}
+.pump-menu header h2{color:inherit;margin:0 0 3px;font:700 20px/1.1 'DM Sans Variable',sans-serif;letter-spacing:-.04em}
+.pump-menu header small{color:#cedfd9}
+.pump-menu header>svg{color:#f4ca74;flex:none}
+.pump-menu header button{min-width:32px;min-height:32px;padding:4px;display:grid;place-items:center;border:none;margin-left:auto;border-radius:50%;color:white;background:#eff2e01f}
+.pump-menu header button:hover{background:#eff2e04a}
+.pump-menu section{margin:20px}
+.pump-menu .pump-meter{justify-content:space-between;border-radius:9px;background:#243233;color:#f3f9dd;box-shadow:inset 0 0 0 4px #0c1717;padding:15px 18px}
+.pump-menu .pump-meter div{display:grid;gap:5px;text-align:left}
+.pump-menu .pump-meter div:last-child{text-align:right}
+.pump-menu .pump-meter span{font-size:11px;letter-spacing:.055em;text-transform:uppercase;color:#c7d0b8;font-weight:650}
+.pump-menu .pump-meter strong{font:550 24px/1.1 ui-monospace,monospace;color:#e9f4ca}
+.pump-menu .pump-meter small{display:inline;font-size:13px;color:inherit}
+.pump-menu h3{margin:0 0 9px;font:700 16px/1.32 'DM Sans Variable',sans-serif;letter-spacing:-.02em}
+.pump-menu .pump-choices{gap:8px;align-items:stretch}
+.pump-menu .pump-choices button{flex:1;min-width:0;display:grid;padding:10px 3px;gap:4px;border:1px solid #e1b051;border-radius:9px;color:#302f27;background:#f9d783}
+.pump-menu .pump-choices b{font:750 18px/1.1 'DM Sans Variable',sans-serif}
+.pump-menu .pump-counter button{border-color:#405b5b42;background:#fffdf8;color:#233b3b}
+.pump-menu .pump-counter b{font-size:15px}
+.pump-menu .pump-choices span{font-size:12px}
+.pump-menu .pump-choices button:disabled{opacity:.64}
+.pump-menu .pump-choices button:is(:hover,:focus-visible):enabled{background:#214543;color:#fff;border-color:transparent}
+.pump-menu p{color:#535d5a;font-size:13px;line-height:1.46;margin:18px 20px}
+.pump-menu section p{margin:11px 0 0}
+.pump-menu footer{border-top:1px dashed #405b5b55;gap:6px;padding:14px 20px 16px;font-size:14px}
+.pump-menu footer b{margin-left:auto}
+@media(max-height:590px){.pump-menu section{margin:11px 16px}.pump-menu header,.pump-menu footer{padding:9px 16px}.pump-menu .pump-meter{padding:10px 15px}}

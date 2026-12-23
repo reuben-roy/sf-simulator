@@ -1,0 +1,64 @@
+.races{--paper:#fcf5dc;--amber:#ffd88c;--jar:rgba(19,38,35,.925);position:fixed;inset:0;z-index:33;touch-action:none;color:var(--paper);outline:0;user-select:none;-webkit-user-select:none;--sides:max(19px,env(safe-area-inset-left),env(safe-area-inset-right));--bottom:max(19px,env(safe-area-inset-bottom));--top:max(19px,env(safe-area-inset-top))}
+.race-sky{position:absolute;inset:0}
+.races[data-phase=aim] .race-sky{cursor:crosshair}
+.race-top,.race-entry,.race-switch,.race-words,.race-pair,.race-actions,.race-name small,.races button{display:flex;align-items:center;gap:7px}
+.race-top{position:absolute;top:var(--top);left:var(--sides);right:var(--sides);align-items:flex-start;justify-content:space-between;pointer-events:none}
+.race-name,.race-switch,.race-words,.race-entry,.race-pause>div,.races button.race-pin{background:var(--jar);border:1px solid #fff5c32e;border-radius:15px;backdrop-filter:blur(13px);box-shadow:0 5px 17px #1218121a}
+.race-name{padding:12px 17px}
+.race-switch,.race-words{padding:6px;pointer-events:auto;gap:4px}
+.race-name small,.race-price,.game .race-name small,.game .race-price{font-size:12px;font-weight:500;color:#e3eece}
+.race-name strong,.race-pause strong,.race-words strong{font:600 22px/1.2 'Fraunces Variable',Georgia,serif;display:block;margin-top:3px}
+.races button,.game .races button{color:var(--paper);background-color:#fff9cf05;border:1px solid #fffbec33;border-radius:10px;justify-content:center;flex:none;min-height:42px;padding:7px 13px;font-weight:650;font-size:14px;line-height:1.17;cursor:pointer;touch-action:manipulation}
+.races button:hover{background-color:#ffecbc22}
+.races button:focus-visible{outline:2px solid white;outline-offset:2px}
+.races .race-switch button{width:42px;padding:0}
+.races button[aria-pressed=true],.game .races button.race-go{background:#ffdd9e;color:#142926;border-color:#ffedac}
+.races button svg{width:19px;height:19px;stroke-width:1.8}
+.game .races button.race-pin{position:absolute;transform:translate(-50%,-100%);border-radius:40px;min-height:34px;color:var(--paper);background:var(--jar);font-size:13px;white-space:nowrap;padding:7px 12px;box-shadow:0 1px 5px #2a1a0042}
+.races button.race-pin i{width:9px;height:9px;background:#f57447;border:1px solid #fff7d273;border-radius:12px}
+.races button.race-pin+.race-pin i{background:#28a8ba}
+.game .races button.race-pin[aria-pressed=true]{color:#1b312a;background:#fff1c6}
+.race-pin:after{content:"";position:absolute;bottom:-5px;left:calc(50% - 5px);width:10px;height:10px;transform:rotate(45deg);background:inherit}
+.race-controls{position:absolute;left:50%;transform:translateX(-50%);width:min(95%,577px);bottom:var(--bottom);display:flex;flex-direction:column;align-items:stretch;gap:7px}
+.race-entry{padding:11px 13px 11px 17px;justify-content:space-between}
+.race-speech span,.race-speech b{display:block;line-height:1.35}
+.race-speech b{font-size:14px}
+.race-speech span{font-size:13px;color:#ede7d9;margin-top:2px}
+.race-price{align-self:center;padding:4px 11px;background:#0b211ec2;color:var(--paper);border-radius:30px}
+.race-words{flex:1;min-width:0;justify-content:space-between;text-align:center}
+.race-words strong{font-size:18px;margin:0}
+.race-actions .race-words button{flex:auto;padding:9px 6px}
+.race-actions .race-words button[aria-label]{flex:none;min-width:42px}
+.races button.race-go{border-radius:14px;min-height:56px;padding-inline:25px;font-size:16px}
+.races button.whistle{position:relative;overflow:hidden}
+.races button.whistle span{font-variant-numeric:tabular-nums;position:absolute;right:18px}
+.races button.whistle i{position:absolute;left:0;bottom:0;height:4px;background:#ab4a1f;transition:width .06s linear}
+.game .races button.whistle[data-now=true]{background:#93f5bf;color:#0c3422}
+.race-pause{position:absolute;inset:0;display:grid;place-items:center;background:#0f1e1e8c}
+.race-pause>div{width:min(87vw,320px);display:grid;gap:8px;padding:17px}
+.race-pause strong{text-align:center;margin:6px auto 12px}
+@media(max-width:630px),(max-height:500px){
+.races{--sides:max(9px,env(safe-area-inset-left),env(safe-area-inset-right));--top:max(10px,env(safe-area-inset-top));--bottom:max(9px,env(safe-area-inset-bottom))}
+.race-name{padding:9px 12px}.race-name strong{font-size:16px}.race-name small,.race-price{font-size:11px}
+.race-switch,.race-words{border-radius:13px;padding:4px;gap:3px}
+.races button,.game .races button{padding:6px 8px;font-size:13px;min-height:38px}
+.races button svg{width:16px;height:16px}
+.races .race-switch button,.race-actions .race-words button[aria-label]{width:37px;min-width:0}
+.race-entry{padding:9px 11px}.race-speech span{font-size:12px}.race-speech b{font-size:13px}.race-words strong{font-size:16px}
+.races button.race-go{padding-inline:14px;font-size:14px;min-height:48px}
+.game .races button.race-pin{font-size:11px;padding-inline:9px;min-height:31px}
+.race-pair{gap:3px}
+}
+@media(max-width:530px) and (min-height:501px){
+.race-controls{gap:5px}.race-actions{flex-direction:column;gap:5px;align-items:stretch}.race-price{display:none}
+.race-actions .race-words button{flex:1;padding:6px 3px}
+.race-actions .race-words button[aria-label]{flex:none}
+}
+@media(max-height:500px){
+.race-controls{width:auto;left:var(--sides);right:var(--sides);transform:none;flex-direction:row;align-items:end}
+.race-actions{flex:1;max-width:66%}.race-entry{max-width:40%}.race-speech span{font-size:11px}.race-price,.race-pair{display:none}
+.race-words strong{font-size:14px}.race-words{flex-wrap:wrap}.race-controls .race-go{padding:7px}
+.races button.whistle{flex:1}.races button.race-pin{max-width:36%}.race-words button{padding-inline:5px}
+.races[data-phase=aim] .race-entry{max-width:28%}.races[data-phase=aim] .race-entry button{display:none}
+.races[data-phase=aim] .race-actions{max-width:72%}
+}

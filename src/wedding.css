@@ -1,0 +1,115 @@
+.invitation[open],dialog.saturday-call[open]{
+ position:fixed;inset:0;display:block;width:100%;max-width:none;height:100dvh;max-height:none;
+ background:transparent;margin:0;padding:0;border:0;border-radius:0;overflow-y:auto;scrollbar-width:thin;color:#fff5df
+}
+.invitation::backdrop{background:#140f0d}
+dialog.invitation[open]{isolation:isolate;background:#140e0e}
+.invitation::before,.invitation::after{content:'';position:fixed;inset:0;pointer-events:none}
+.invitation::before{z-index:-2;inset:50% auto auto 46.8%;width:max(89vw,750px);aspect-ratio:16/9;transform:translate(-50%,-50%);background:url('../assets/last-dance.png') no-repeat center/cover;mask-image:radial-gradient(ellipse 53% 50% at 50% 50%,#000 48%,transparent 98%)}
+.invitation::after{z-index:-1;background:linear-gradient(90deg,#140f0ee8,rgba(30,17,9,.76) 21%,rgba(27,16,11,.06) 37%,rgba(15,12,12,.06) 52%,#150f0ef2 66%,#0e0d0dfb),linear-gradient(0deg,#160f0ebf,transparent 47%,#170c0c13)}
+.invited{display:grid;grid-template-columns:1.18fr 1fr;gap:8vw;min-height:100%;align-items:center;padding:5vh 6.4vw;max-width:2120px;margin:auto}
+.invited>section:first-child{align-self:stretch;display:flex;flex-direction:column}
+.invited button{display:flex;align-items:center;gap:14px}
+.invited>section>button:focus-visible{outline-offset:4px;outline-color:#ffc990}
+.invited>section:first-child>button{align-self:flex-start;gap:8px;padding:9px 17px;border-radius:55px;border:1px solid #ffefd078}
+.savethedate{margin:auto 0;padding:30px 0 max(9vh,70px)}
+.savethedate>div{text-transform:uppercase;letter-spacing:.24em;font-weight:690;font-size:12px}
+.savethedate h1{font-size:clamp(45px,min(6.1vw,11.7vh),130px);line-height:.98;letter-spacing:-.077em;font-weight:410;margin:.27em 0}
+.savethedate h1 i{color:#ffdda5;font-weight:430;font-size:1.16em}
+.savethedate h1 span{color:#ff855a}
+.savethedate p{max-width:min(27ch,26vw);font-size:clamp(16px,1.3vw,24px);text-wrap:balance}
+.guest-list{max-width:634px;width:100%}
+.guest-list h2{font-weight:420;letter-spacing:-.045em;font-size:clamp(27px,3vw,48px)}
+.guest-list>p{color:#e6ddd2;font-size:clamp(14px,1.1vw,17px);margin:10px 0 22px}
+.guest-list>button{border-top:1px solid #f8ecd92e;width:100%;padding:clamp(8px,1.5vh,19px) 0;transition:transform .13s ease-out}
+.guest-list>button:hover{color:#ffca89;transform:translateX(5px)}
+.guest-list b{font:530 clamp(21px,1.6vw,29px)/1.1 var(--serif);letter-spacing:-.035em}
+.guest-list small{font-size:clamp(12px,1vw,16px);color:#ddd8d1}
+.guest-list svg{margin-left:auto}
+@media(max-width:850px) and (orientation:portrait){
+ .invitation::before{position:absolute;left:72%;top:-4vw;transform:translateX(-50%);width:158vw;mask-image:radial-gradient(ellipse 45% 66% at 50% 33%,#000 41%,transparent 84%)}
+ .invitation::after{background:linear-gradient(180deg,transparent 20vw,#1a0e0d38 38vw,#150d0ee6 64vw,#150f0ef2 86vw,#110d0d 100vw),linear-gradient(90deg,#120f0ea9 15%,transparent 55%)}
+ .invited{display:block;min-height:auto;padding:22px 6.5vw 35px}
+ .savethedate{padding:clamp(14px,calc(20vw - 58px),66px) 0 24px}
+ .savethedate>div{font-size:clamp(9px,2.6vw,14px);letter-spacing:.18em}
+ .savethedate h1{font-size:clamp(31px,9.3vw,77px);margin:.2em 0 .32em}
+ .savethedate p{font-size:clamp(15px,3.8vw,20px);max-width:33ch;text-shadow:0 1px 4px #130b06}
+ .guest-list>p{font-size:13px;margin:5px 0 13px}
+ .guest-list>button{padding:10px 0}
+ .guest-list .face{max-width:43px;max-height:43px}
+}
+@media(max-height:610px) and (orientation:landscape){
+ .invitation::after{background:linear-gradient(90deg,#171110dd,#180d0da8 26%,#170d0e55 41%,#1a0f0ee8 59%,#0e0e0eeb)}
+ .invited{grid-template-columns:1.14fr 1fr;padding:14px 4.5vw;gap:7vw;align-items:start}
+ .invited>section:first-child{position:sticky;top:14px;align-self:start}
+ .savethedate{padding:16px 0}
+ .savethedate h1{font-size:clamp(32px,6.4vw,70px)}
+ .savethedate p{font-size:15px}
+ .guest-list button{padding:7px 0}
+ .guest-list .face{max-width:32px;max-height:32px}
+ .guest-list b{font-size:18px}
+ .guest-list small{font-size:12px}
+}
+.saturday-call::backdrop{background:transparent;backdrop-filter:none}
+.call-underlay{position:absolute;inset:0;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:3vw;
+ padding:max(env(safe-area-inset-top),3.8dvh) 4vw max(env(safe-area-inset-bottom),4.8dvh) 5vw;
+ background:linear-gradient(0deg,#140b08a6,transparent 48%),linear-gradient(270deg,#100b11a1,transparent 49%);font-size:15px;line-height:1.28}
+.call-scenery{margin-top:auto;padding-bottom:2.5vh;max-width:min(44vw,48ch);text-shadow:0 2px 12px #070303c9;color:#fff9ef}
+.call-scenery>div{font-weight:690;letter-spacing:.117em;text-transform:uppercase;font-size:12px;display:flex;align-items:center;gap:10px}
+.call-scenery>b{display:block;font:410 clamp(42px,5.1vw,86px)/1.05 var(--serif);letter-spacing:-.054em;margin:.18em 0}
+.call-scenery p{font-size:clamp(16px,1.32vw,23px);text-wrap:pretty}
+.wedding-line{display:flex;flex-direction:column;overflow:hidden;max-height:100%;width:min(42%,427px);border:5px solid #211f1f;border-radius:36px;background:#f6f4ee;
+ color:#231f1c;box-shadow:inset 0 0 0 1px #776957,0 0 0 1px #e0cfb2a1,8px 18px 58px #09050a6b;isolation:isolate;--dim:#665e5b}
+.wedding-line header,.wedding-line button,.wedding-link,.room-view .reopen-call{display:flex;align-items:center;gap:11px}
+.wedding-line button{flex-shrink:0;font-weight:690}
+.wedding-line header{padding:15px 18px 13px;border-bottom:1px solid #aa927c54}
+.wedding-line header>b,.wedding-line header b{font-size:17px;letter-spacing:-.018em}
+.wedding-line header button{margin-left:auto;background:#e6e3db;border-radius:40px;width:36px;height:36px;justify-content:center}
+.wedding-line button:hover,.wedding-line header button:hover{background:#dedbd2}
+.line-content{padding:0 20px;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.line-small{display:none}
+.call-context{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:15px 0 12px}
+.call-context b{font:520 22px/1.16 var(--serif);letter-spacing:-.04em}
+.call-context small{color:#8a4c1d;font-weight:730;white-space:nowrap}
+.wedding-line .older-calls{margin:9px auto;color:#17624e;font-size:13px}
+.call-bubble{display:flex;flex-direction:column;gap:4px;align-items:flex-start;margin:10px 0 12px}
+.call-bubble span,.message-receipt{font-size:12px;color:#695f58;font-weight:560}
+.call-bubble>span{margin-left:33px}
+.call-bubble.mine{align-items:flex-end}
+.call-bubble>div{display:flex;align-items:flex-end;gap:7px;max-width:92%}
+.call-bubble p{font-size:15px;line-height:1.34;background:#e8e3db;border-radius:16px 16px 16px 4px;padding:10px 15px 11px}
+.call-bubble.mine p{background:#255b4d;color:white;border-radius:16px 16px 4px 16px}
+.call-bubble .message-receipt{align-items:center;gap:4px;color:#255b4d;font-weight:680}
+.wedding-line .other-end{background:#f0d5ae;color:#35251b;border-radius:15px;width:100%;padding:10px 13px;margin:10px auto 14px}
+.wedding-line .other-end:hover{background:#f6c988}
+.wedding-line .other-end small{color:#745032;margin-top:0}
+.wedding-line button svg:last-child,.wedding-link svg:last-child{margin-left:auto}
+.wedding-options button{width:100%;padding:11px 2px;border-top:1px solid #886d502c}
+.wedding-line small{font-size:12.5px;margin-top:2px;display:block}
+.wedding-options button:disabled{color:#68625b}
+.wedding-options button:disabled small{color:#994328}
+.wedding-line .line-return{min-height:48px;justify-content:center;padding:10px;border-top:1px solid #aa927c50;color:#205748}
+.wedding-line .line-return svg:last-child{margin-left:0}
+.wedding-link{width:100%;padding:15px!important;margin:12px 0;font-weight:710}
+.room-view .reopen-call{position:absolute;top:calc(var(--outer) + 74px);right:var(--outer);color:#211b18;background:#ffdeb2;padding:11px 15px;font-size:14px;line-height:1.15;border-radius:25px;font-weight:710;box-shadow:var(--rim);z-index:5}
+.room-hide .reopen-call{display:none}
+@media(max-width:850px),(max-height:530px){
+ .call-scenery{display:none}
+ .call-underlay{justify-content:flex-end;padding:max(env(safe-area-inset-top),12px) 2.7vw max(env(safe-area-inset-bottom),12px);background:#190b096b}
+ .wedding-line{width:min(415px,100%);border-width:3px;border-radius:29px}
+ .line-small{display:block;font-size:14px;line-height:1.35;padding-top:11px}
+ .wedding-line header{padding:10px 14px}
+ .wedding-line header .face{max-height:32px;max-width:32px}
+ .call-context{margin:12px 0 8px}
+ .call-bubble p{font-size:14px}
+ .line-content{padding:0 15px}
+ .wedding-line .line-return{min-height:42px}
+ .wedding-options button{padding:9px 0;font-size:14px}
+ .wedding-line small{font-size:12px}
+ .room-view .reopen-call{right:14px;top:calc(var(--outer) + 62px)}
+}
+@media(max-width:473px){.call-underlay{align-items:flex-end}}
+@media(prefers-reduced-motion:no-preference){
+ .wedding-line{animation:lift-phone .27s cubic-bezier(.22,.75,.31,.99)}
+ @keyframes lift-phone{from{opacity:.35;transform:translateY(42px) rotate(1.5deg)}}
+}

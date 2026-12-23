@@ -1,0 +1,28 @@
+.at-counter{position:absolute;inset:0;pointer-events:auto;color:white;font:500 15px/1.3 var(--sans);z-index:5;--outer:max(17px,2.6vmin);--coal:#191c1fea;--cream:#fff4dc}
+.at-counter header,.at-counter header>*,.at-counter button,.at-counter .dish-progress>span,.diner-brand{display:flex;align-items:center;gap:9px;color:inherit}
+.at-counter header{position:absolute;inset:var(--outer) var(--outer) auto;justify-content:space-between}
+.at-counter header>*,.dish-progress{padding:0 16px;min-height:45px;background:var(--coal);border:1px solid #ffffff38;border-radius:13px;box-shadow:0 4px 23px #12070229;backdrop-filter:blur(12px)}
+.at-counter button{cursor:pointer;justify-content:center;font:inherit}
+.at-counter header b{font-size:15px}
+.at-counter header span{color:#ffdcb1;padding-left:11px;border-left:1px solid #fff5}
+.at-counter header button:hover{color:#ffda9f}
+.diner-card{width:min(356px,calc(100vw - 32px));padding:19px 19px 17px;border-radius:5px;position:absolute;right:max(6vw,19px);top:54%;transform:translateY(-50%) rotate(.65deg);max-height:calc(100% - 103px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background:linear-gradient(117deg,#fff5db 17%,#f1e6ca 52%,#fff5da);border:1px solid #ffe9c4;color:#2e302c;box-shadow:0 18px 64px #1d0b0277,0 2px 5px #16070442}
+.diner-brand{justify-content:space-around;font:italic 665 29px/1.15 var(--serif);letter-spacing:-.045em;color:#923922;padding:3px 0 17px;text-align:center}
+.diner-brand i{font:14px var(--serif)}
+.diner-menu{border-block:3px double #9a422d;padding:8px 0;margin:0 0 17px;display:grid;gap:1px}
+.diner-menu button{border:none;width:100%;background:transparent;letter-spacing:-.015em;justify-content:flex-start;text-align:left;padding:11px 10px;border-radius:6px;color:#332e22}
+.diner-menu button:hover{background:#75351e14}
+.diner-menu button[aria-pressed=true]{background:#773a2620;box-shadow:inset 0 0 0 1px #8b35287d}
+.diner-menu button>b{margin-left:auto;color:#823522;font:680 19px var(--serif)}
+.diner-menu span b{font:660 17px var(--serif)}
+.diner-menu small{display:block;color:#6d5949;margin-top:4px}
+.at-counter button.order-food{background:#24483e;color:#fff6e4;font-weight:650;border:none;border-radius:8px;min-height:47px;padding:12px 21px;width:100%}
+.at-counter button.order-food:hover{background:#356b5b}
+.at-counter button:disabled{opacity:.64;cursor:default}
+.at-counter .dish-progress{position:absolute;bottom:calc(var(--outer) + 3vh);left:50%;transform:translateX(-50%);width:max-content;max-width:93vw;display:flex;align-items:center;gap:16px;padding:7px 8px 7px 18px}
+.dish-progress>span{flex-wrap:wrap}
+.dish-progress small{color:#ffddac}
+.dish-progress button.order-food{width:auto;background:#ffdaa4;color:#2a3029}
+.dish-progress button.order-food:hover{background:#ffebb4}
+@media(max-width:650px){.at-counter header>*{padding:0 11px;font-size:13px;gap:6px}.at-counter header span{display:none}.at-counter header b{font-size:13px}.diner-card{left:50%;right:auto;bottom:var(--outer);top:auto;transform:translateX(-50%)}.at-counter .dish-progress{display:grid;gap:10px;padding:14px;font-size:14px}.dish-progress>span{justify-content:center}.at-counter header kbd{display:none}}
+@media(max-height:610px){.diner-card{left:auto;right:16px;top:auto;bottom:14px;transform:none;padding:10px 13px;max-height:calc(100% - 90px)}.diner-brand{font-size:21px;padding:1px 0 6px}.diner-menu button{padding:5px 7px}.diner-menu small{display:inline;margin-left:6px}.diner-menu span b{font-size:14px}.diner-menu{margin-bottom:5px}.at-counter button.order-food{padding:8px;min-height:32px}}

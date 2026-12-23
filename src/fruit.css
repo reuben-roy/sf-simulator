@@ -1,0 +1,69 @@
+.fruit-puzzle,.fruit-targets{position:absolute;inset:0}
+.fruit-puzzle{
+  color:#fff6e8;touch-action:none;
+  background:linear-gradient(#17100b73,transparent 21%,transparent 75%,#1b130593)
+}
+.produce-order,.produce-controls,.produce-target,.scale-reader,.bag-buttons,.scale-reader strong{
+  display:flex;align-items:center;gap:9px
+}
+.produce-order,.produce-controls{
+  position:absolute;left:var(--outer);right:var(--outer);
+}
+.produce-order{top:var(--outer)}
+.produce-controls{bottom:var(--bottom);justify-content:space-between}
+.produce-target,.scale-reader,.fruit-puzzle :is(.produce-order,.produce-controls) button{
+  color:#fffaf1;background:var(--plate);box-shadow:var(--rim);border-radius:15px;
+  font-size:14px;font-weight:600;min-height:45px;padding:10px 17px
+}
+.fruit-puzzle :is(.produce-order,.produce-controls) button{display:flex;align-items:center;justify-content:center;gap:8px}
+.fruit-puzzle .produce-order button{width:46px;padding:0}
+.fruit-puzzle :is(.produce-order,.produce-controls) button:not(:disabled):hover,
+.fruit-puzzle .produce-controls button.send{color:#302111;background:#ffe0a9}
+.produce-target{flex-direction:column;align-items:flex-start;gap:3px;margin-right:auto}
+.produce-target b{font-weight:660;font-size:17px}
+.produce-target small{color:#ffd497;font-size:12px}
+.scale-reader{gap:16px}
+.scale-reader strong{color:#ffd18d;font-size:21px;min-width:67px;justify-content:center;font-variant-numeric:tabular-nums}
+.fruit-targets button{
+  position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;
+  width:clamp(38px,min(12.6vw,10.7dvh),123px);aspect-ratio:1;
+  border:1px solid transparent;border-radius:50%;background:transparent;
+  color:white;pointer-events:auto;touch-action:none;padding:0;overflow:visible;
+}
+.fruit-targets button b{
+  display:grid;place-items:center;line-height:1;background:#3120109f;box-shadow:0 0 0 1px #fff9;
+  width:clamp(20px,4vw,26px);aspect-ratio:1;border-radius:50%;font-size:13px;font-weight:700
+}
+.fruit-targets button small{
+  display:block;position:absolute;color:#fff8e2;margin:0;line-height:1;top:calc(50% + 15px);padding:3px 7px 4px;
+  font-size:12px;font-weight:650;background:#21160ff0;border-radius:8px;white-space:nowrap
+}
+.fruit-targets button:is(.clue,:focus-visible){z-index:2;outline:3px solid #ffeb99;outline-offset:1px}
+.fruit-targets button[aria-pressed=true] b{background:#153f36eb}
+.fruit-targets button.clue b{background:#ffe6b4;color:#421912}
+@media(hover:hover){
+ .fruit-targets button:hover{border-color:#fff8dc9e;background:#ffedbd17}
+}
+@media(max-width:680px){
+ .produce-order,.produce-controls{gap:6px}
+ .fruit-puzzle .produce-order button{min-height:38px;width:38px;flex-shrink:0;border-radius:12px}
+ .produce-target{padding:10px 13px}
+ .produce-target b{font-size:15px}
+ .scale-reader{padding:11px 16px}
+ .produce-controls{flex-wrap:wrap;justify-content:center;gap:9px}
+ .scale-reader{width:100%;justify-content:center;gap:8px}
+ .bag-buttons{width:100%;justify-content:center}
+ .fruit-puzzle .produce-controls button{flex:1;white-space:nowrap}
+ .fruit-puzzle .produce-controls button.quick{background:#1c1814b8;flex:0}
+ .fruit-targets button small{font-size:10px;top:calc(50% + 10px);padding:2px 6px}
+}
+@media(max-width:359px),(max-height:451px){
+ .fruit-puzzle .produce-order,.fruit-puzzle .produce-controls{left:10px;right:10px}
+ .produce-order{top:8px}.produce-controls{bottom:10px}
+ .produce-target,.scale-reader,.fruit-puzzle .produce-controls button{font-size:12px;min-height:40px;padding:7px 12px;gap:5px}
+ .fruit-puzzle .produce-order button{min-height:37px;width:37px;border-radius:11px}
+ .produce-target b{font-size:13px}
+ .produce-target small{font-size:11px}
+ .fruit-targets button b{width:18px;font-size:11px}
+ .fruit-targets button small{font-size:10px;top:calc(50% + 10px);padding:2px 6px}
+}

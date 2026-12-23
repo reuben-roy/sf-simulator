@@ -1,0 +1,104 @@
+import { build } from 'esbuild'
+import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
+import { basename, resolve } from 'node:path'
+import sharp from 'sharp'
+import { gzipSync } from 'node:zlib'
+
+const out = 'dist/web'
+await mkdir(out, { recursive: true })
+const bundle = await build({
+  entryPoints: ['src/main.tsx'],
+  bundle: true,
+  write: false,
+  minify: true,
+  outdir: out,
+  platform: 'browser',
+  legalComments: 'inline',
+  target: 'es2022',
+  assetNames: '[name]',
+  loader: { '.woff2': 'file' },
+  plugins: [
+    {
+      name: 'webp-art',
+      setup(b) {
+        b.onResolve({ filter: /\.png$/ }, ({ resolveDir, path }) => ({
+          path: resolve(resolveDir, path.replace(/\.png$/, '.webp')),
+          namespace: 'webp',
+        }))
+        b.onLoad({ filter: /.*/, namespace: 'webp' }, async ({ path }) => ({
+          loader: 'file',
+          contents: await sharp(path.replace(/\.webp$/, '.png'))
+            .webp({ quality: 87 })
+            .toBuffer(),
+        }))
+      },
+    },
+  ],
+})
+const files = new Map(
+  bundle.outputFiles.map((file) => [basename(file.path), file]),
+)
+const licenses = await Promise.all(
+  [
+    'preact',
+    'three',
+    'lucide-preact',
+    '@fontsource-variable/dm-sans',
+    '@fontsource-variable/fraunces',
+  ].map(
+    async (pkg) =>
+      pkg + '\n' + (await readFile('node_modules/' + pkg + '/LICENSE', 'utf8')),
+  ),
+)
+const city = gzipSync(await readFile('src/buildings.json'), { level: 9 })
+const art = await Promise.all((await readdir('art')).filter(f=>/\.(bin|webp)$/.test(f)).sort().map(async file=>[file,await readFile('art/'+file)]))
+const packed = art.map(([file,data])=>'<script type="application/octet-stream" id="data-'+file+'">'+data.toString('base64')+'</script>').join('')
+licenses.push('Microsoft Rocketbox\n' + await readFile('assets/ROCKETBOX-LICENSE.md','utf8'), 'Environment scans by Poly Haven · CC0 1.0 · https://polyhaven.com/')
+licenses.push(await readFile('assets/VEHICLES.md','utf8'))
+const notices = licenses
+  .join('\n\n')
+  .replaceAll('&', '&amp;')
+  .replaceAll('<', '&lt;')
+const css = files
+  .get('main.css')
+  .text.replace(/url\(["']?\.\/([^"')]+)["']?\)/g, (_, name) => {
+    const mime = name.endsWith('.woff2') ? 'font/woff2' : 'image/webp'
+    return (
+      'url(data:' +
+      mime +
+      ';base64,' +
+      Buffer.from(files.get(name).contents).toString('base64') +
+      ')'
+    )
+  })
+const js = files.get('main.js').text.replaceAll('</script', '<\\/script')
+const page = (offline) => `<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light"><meta name="theme-color" content="#253338">
+<meta name="description" content="Live a different life on the streets of San Francisco. A single-player 3D life simulation.">
+<title>Meanwhile, SF — A city of 42 lives</title><link rel="icon" href="data:,">
+${offline ? '<style>' + css + '</style>' : '<link rel="stylesheet" href="./main.css"><script defer src="./main.js"></script>'}
+</head><body><script id="footprints" type="application/octet-stream"${offline ? '>' + city.toString('base64') : ' data-src="./city.bin">'}<\/script>
+${offline ? packed : ''}<div id="app"></div><noscript>Enable JavaScript in your browser to play Meanwhile, SF.</noscript>
+<template id="licenses">${notices}</template>${offline ? '<script>' + js + '</script>' : ''}</body></html>`
+
+async function publish(path, data) {
+  const temp = path + '.' + process.pid + '.tmp'
+  await writeFile(temp, data)
+  await rename(temp, path)
+}
+const standalone = page(true)
+await Promise.all([
+  ...Array.from(files, ([name, file]) =>
+    publish(out + '/' + name, file.contents),
+  ),
+  ...art.map(([name,data])=>publish(out+'/'+name,data)),
+  publish(out + '/city.bin', city),
+  publish('dist/index.html', standalone),
+])
+await publish(out + '/index.html', page(false))
+console.log(
+  'Browser game in dist/web · Standalone dist/index.html · ' +
+    (Buffer.byteLength(standalone) / 1e6).toFixed(2) +
+    ' MB',
+)

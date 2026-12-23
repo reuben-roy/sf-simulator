@@ -1,0 +1,137 @@
+dialog.lacquer{
+ --edge:max(18px,env(safe-area-inset-left));--top:max(16px,env(safe-area-inset-top));--bottom:max(16px,env(safe-area-inset-bottom));--honey:#ffe5b7;
+ --glass:rgba(38,23,23,.87);
+ width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:none;overflow:hidden;position:fixed;inset:0;
+ color:#fff8e7;background:#865f42;touch-action:none;user-select:none;border-radius:0;
+}
+.lacquer>canvas{display:block;width:100%;height:100%;outline:none;cursor:pointer;touch-action:none}
+.lacquer[data-close=true]>canvas{cursor:crosshair}
+.lacquer button{
+ border:1px solid #ffecd326;min-width:42px;min-height:42px;border-radius:12px;background:#311f20de;
+ color:inherit;font-size:14px;font-weight:670;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+ padding:9px 13px;box-shadow:0 2px 7px #18090822;white-space:nowrap
+}
+.lacquer button svg{width:18px;height:18px;flex:none}
+.lacquer button:disabled{opacity:.41}
+.lacquer button:not(:disabled):active{transform:translateY(1px)}
+.lacquer button:focus-visible{outline:2px solid #ffe386;outline-offset:2px}
+.lacquer .lac-buttons{display:flex;align-items:center;gap:6px}
+.lacquer .lac-buttons button:not(.polish-cta){padding:9px}
+.lacquer-head{display:flex;align-items:flex-start;justify-content:space-between;position:absolute;top:var(--top);left:var(--edge);right:var(--edge);pointer-events:none}
+.lacquer-head .lac-buttons,.palette>*{pointer-events:auto}
+.lacquer-head>div,.polish-note,.polish-menu>div>div,.polish-fingers,.polish-tools,.polish-room{
+ background:var(--glass);box-shadow:0 5px 28px #34131230;backdrop-filter:blur(18px);border:1px solid #ffecd32a;border-radius:16px
+}
+.lacquer-head>div{padding:11px 17px}
+.lacquer-head strong{font-size:21px;font-family:Fraunces,Georgia,serif;letter-spacing:-.02em}
+.lacquer-head small,.polish-note small{display:block;color:#ffe7c7e3;font-size:13px;margin-top:3px;line-height:1.24}
+.lacquer .palette{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ position:absolute;left:var(--edge);right:var(--edge);bottom:var(--bottom);pointer-events:none
+}
+.polish-note{padding:8px;display:flex;align-items:center;gap:12px;max-width:430px;min-height:61px}
+.polish-note>div{padding:4px 6px}
+.polish-tools button small{color:inherit;font-weight:620;line-height:1.1;margin:0}
+.polish-note>.lac-buttons{flex:0 0 auto;padding:0}
+.polish-note>div.dee-note{padding:4px 12px;min-width:241px}
+.polish-note strong{color:#fff2dd;font-size:15px;line-height:1.1}
+.polish-note button{background:#ffe4c209}
+.polish-menu,.polish-tools,.polish-fingers,.polish-actions,.polish-inks{display:flex;align-items:center;gap:8px}
+.polish-fingers{padding:5px}
+.polish-fingers button{background:transparent;padding:9px 16px}
+.polish-tools{gap:1px;padding:5px}
+.polish-tools button{flex-direction:column;min-width:58px;min-height:53px;gap:5px;background:transparent;border-color:transparent;padding:7px 6px;box-shadow:none}
+.polish-tools button[data-later=true]{opacity:.62}
+.polish-tools button small{font-size:11px}
+.polish-tools button[aria-pressed=true],.lacquer button.polish-cta{
+ background:var(--honey);color:#401f1b;border-color:#ffebcc
+}
+.lacquer .polish-cta{min-height:52px;padding-left:19px;padding-right:19px}
+.polish-inks{gap:0;padding:5px 8px}
+.polish-inks button{background:none;border:none;min-width:36px;min-height:39px;padding:4px;box-shadow:none}
+.polish-inks button i{
+ width:28px;height:28px;border-radius:50%;display:block;box-shadow:inset 1px 2px 4px #fff6,inset -2px -1px 2px #1e13143d,0 1px 4px #230b09b8
+}
+.polish-inks button[aria-pressed=true] i{outline:2px solid #fffaec;outline-offset:2px}
+.polish-room{position:absolute;bottom:calc(100% + 9px);right:0;padding:7px 14px;font-size:13px}
+.polish-confirm{display:grid;place-items:center;position:absolute;inset:0;background:#13070a66;backdrop-filter:blur(6px);padding:13px}
+.polish-confirm>div{background:var(--glass);border:1px solid #ffe2bc47;padding:24px;border-radius:23px;max-width:412px}
+.polish-confirm p{color:#f1d7c2;font-size:14px;line-height:1.4;margin:10px 0 19px}
+.polish-confirm h3{margin:0;font-size:22px}
+.polish-confirm .lac-buttons{flex-wrap:wrap}
+@media(hover:hover){
+ .lacquer button:not(.polish-cta):not(:disabled):not([aria-pressed=true]):hover{background:#935a44}
+}
+@media(max-width:1450px){
+ .lacquer[data-close=true]:not([data-saved=true]) .palette{flex-direction:column;align-items:flex-start}
+ .lacquer[data-close=true]:not([data-saved=true]) .polish-menu{width:100%;justify-content:space-between}
+}
+@media(max-width:1050px){
+ .lacquer .palette{flex-direction:column;align-items:flex-start}
+ .polish-menu{justify-content:space-between;width:100%}
+ .polish-tools{gap:0}
+ .polish-tools button{min-width:43px;padding:6px 4px}
+ .polish-inks{padding:4px}
+ .polish-inks button{min-width:33px;padding:4px 3px}
+ .polish-inks button i{width:25px;height:25px}
+}
+@media(max-width:885px){
+ dialog.lacquer{--edge:max(9px,env(safe-area-inset-left));--bottom:max(9px,env(safe-area-inset-bottom));--top:max(11px,env(safe-area-inset-top))}
+ .lacquer .palette{gap:6px;left:50%;right:auto;transform:translateX(-50%);width:min(495px,100% - var(--edge)*2)}
+ .polish-note,.polish-tools,.polish-fingers,.polish-menu{width:100%;max-width:none;gap:4px}
+ .polish-note{padding:5px 7px;min-height:50px}
+ .polish-note>div{flex:1;padding:2px 4px}
+ .polish-note>div.dee-note{min-width:0}
+ .polish-note small{font-size:12.5px}
+ .polish-note strong{font-size:14px}
+ .polish-menu{flex-direction:column;gap:6px}
+ .polish-fingers,.polish-tools{justify-content:space-between;padding:3px}
+ .polish-tools{gap:0}
+ .polish-tools button{flex:1;min-width:0;padding:6px 0;min-height:46px;gap:3px}
+ .polish-tools button small{font-size:10px;letter-spacing:-.03em}
+ .polish-fingers button{flex:1;min-width:0;font-size:13px;padding:5px}
+ .polish-actions{width:100%;justify-content:center;gap:5px}
+ .polish-inks{flex:1;justify-content:space-between}
+ .polish-inks button{min-height:39px;min-width:0;flex:1;padding:1px}
+ .polish-inks button i{width:min(6vw,30px);height:min(6vw,30px)}
+ .polish-actions .polish-cta,.lacquer .whole-hand{min-height:44px;font-size:13px;padding:7px 10px}
+ .lacquer:not([data-close=true]) .polish-cta,.lacquer[data-saved=true] .polish-cta{flex:1}
+ .lacquer-head>div{padding:8px 13px}
+ .lacquer-head strong{font-size:18px}
+ .lacquer button svg{width:17px;height:17px}
+}
+@media(max-width:430px){
+ .polish-actions .polish-cta svg{display:none}
+ .polish-tools button small{font-size:9.6px}
+ .polish-inks button i{width:min(5.46vw,24px);height:min(5.46vw,24px)}
+ .polish-inks{padding:4px}
+ .polish-note button,.lacquer-head button{min-width:36px;min-height:37px}
+ .lacquer .whole-hand{padding:6px 7px;font-size:12px;gap:4px}
+ .lacquer .lac-buttons{gap:4px}
+}
+@media(max-height:520px) and (min-width:610px){
+ dialog.lacquer{--bottom:max(6px,env(safe-area-inset-bottom));--edge:max(7px,env(safe-area-inset-left));--top:max(7px,env(safe-area-inset-top))}
+ .lacquer .palette{left:var(--edge);right:var(--edge);width:auto;transform:none}
+ .polish-note{position:absolute;bottom:calc(100% + 8px);left:0;width:174px;flex-wrap:wrap;gap:3px}
+ .polish-note>div{order:-1;flex-basis:100%}
+ .polish-note>div.dee-note{min-width:0}
+ .polish-menu{flex-direction:row;align-items:center;width:100%;gap:6px}
+ .polish-tools,.polish-fingers{flex:1;gap:0;padding:3px}
+ .polish-tools button{min-width:30px;flex:1;min-height:41px;padding:2px}
+ .polish-actions{width:auto}
+ .polish-inks{flex:1;gap:2px;padding:4px}
+ .polish-inks button{min-width:27px;min-height:34px;padding:0}
+ .polish-inks button i{width:22px;height:22px}
+ .lacquer button.polish-cta{min-height:43px;font-size:13px;padding:8px 10px}
+ .polish-cta svg{display:none}
+ .polish-note small,.lacquer-head small{font-size:11px}
+ .polish-note button,.lacquer button.whole-hand{min-height:36px;min-width:36px;font-size:12px;padding:5px 7px}
+ .lacquer-head>div{padding:7px 12px}
+ .lacquer-head strong{font-size:17px}
+}
+@media(max-height:520px) and (max-width:738px) and (min-width:610px){
+ .polish-tools button small{display:none}
+ .polish-inks{gap:0}
+ .polish-inks button{min-width:25px}
+ .polish-inks button i{width:20px;height:20px}
+}

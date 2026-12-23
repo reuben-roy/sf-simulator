@@ -1,0 +1,871 @@
+.game.immersive {
+  --glass: rgba(24, 34, 37, 0.88);
+  --rim: inset 0 0 0 1px #ffffff29, 0 5px 24px #151d2820;
+  --edge: max(19px, env(safe-area-inset-left));
+  --foot: max(19px, env(safe-area-inset-bottom));
+  --side: min(448px, 40vw);
+  display: block;
+  position: relative;
+  isolation: isolate;
+  background: #c4ced0;
+}
+.immersive .map-panel,
+.immersive .map-panel.street-open,
+.immersive .map-panel.open {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  visibility: visible;
+  width: auto;
+}
+.immersive .street {
+  --space: var(--edge);
+}
+.immersive .street:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 -65px 95px -60px #1a293853;
+  background: linear-gradient(
+    180deg,
+    #15294424,
+    transparent 19%,
+    transparent 70%,
+    #121a2220
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+.immersive .street > *:not(canvas) {
+  z-index: 1;
+}
+.immersive .bar {
+  position: absolute;
+  inset: max(var(--edge), env(safe-area-inset-top)) var(--edge) auto;
+  height: 54px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  padding: 0;
+  pointer-events: none;
+}
+.immersive .bar > * {
+  pointer-events: auto;
+}
+.immersive .brandBtn {
+  display: none;
+}
+.immersive .identity,
+.immersive .time,
+.immersive .bar > .ico,
+.immersive .meters,
+.immersive .wallet,
+.immersive nav,
+.immersive .street-name,
+.camera-toggle,
+.immersive .view-controls,
+.immersive .interact {
+  background: var(--glass);
+  backdrop-filter: blur(18px);
+  box-shadow: var(--rim);
+  color: #fffdf4;
+  border: none;
+}
+.immersive .identity {
+  border-radius: 40px 0 0 40px;
+  gap: 10px;
+  height: 100%;
+  margin: 0;
+  padding: 5px 16px 5px 5px;
+  box-shadow: none;
+}
+.immersive .identity .face {
+  box-shadow: 0 0 0 1px #fff6;
+  width: 42px !important;
+  height: 42px !important;
+}
+.immersive .identity b {
+  display: block;
+  line-height: 1.2;
+  font-size: 16px;
+  font-weight: 670;
+}
+.immersive .identity small {
+  display: block;
+  font-size: 11.5px;
+  color: #ebe7dacc;
+  max-width: 160px;
+}
+.immersive .wallet {
+  order: 1;
+  font-size: 15px;
+  height: 100%;
+  margin-left: -10px;
+  padding: 0 16px;
+  border-radius: 0 36px 36px 0;
+  gap: 7px;
+  color: #f5dbae;
+  font-weight: 650;
+  box-shadow: none;
+}
+.immersive .wallet:before {
+  content: '';
+  height: 22px;
+  width: 1px;
+  background: #fff3;
+  margin-right: 7px;
+}
+.immersive .meters {
+  order: 2;
+  display: grid;
+  border-radius: 30px;
+  gap: 4px;
+  padding: 10px 17px;
+  font-size: 10.5px;
+  height: 100%;
+}
+.immersive .meters div {
+  display: grid;
+  grid-template-columns: 43px 52px 15px;
+  gap: 6px;
+  align-items: center;
+}
+.immersive .track {
+  height: 4px;
+  width: auto;
+}
+.immersive .meters div:first-child i {
+  background: #99d7ba;
+}
+.immersive .meters div:last-child i {
+  background: #eec07f;
+}
+.immersive .time {
+  margin-left: auto;
+  order: 3;
+  font-size: 14px;
+  border-radius: 28px;
+  gap: 8px;
+  min-height: 43px;
+  padding: 0 17px;
+}
+.immersive .time svg {
+  width: 18px;
+  height: 18px;
+}
+.immersive .bar > .ico {
+  order: 4;
+  width: 43px;
+  height: 43px;
+  border-radius: 50%;
+}
+.immersive .bar > .ico svg {
+  width: 21px;
+}
+.immersive nav {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  position: absolute;
+  right: var(--edge);
+  bottom: var(--foot);
+  padding: 6px;
+  gap: 1px;
+  border-radius: 21px;
+  z-index: 6;
+  overflow: visible;
+}
+.immersive nav button {
+  gap: 4px;
+  min-height: 54px;
+  width: 60px;
+  flex: auto;
+  font-size: 11px;
+  color: #f8faf5ed;
+  border-radius: 15px;
+}
+.immersive nav button svg {
+  width: 20px;
+  height: 20px;
+}
+.immersive nav button[aria-pressed='true'] {
+  background: #f8f4e9;
+  color: #223a36;
+  box-shadow: none;
+}
+.immersive nav button:hover,
+.immersive .bar button:hover,
+.immersive .view-controls button:hover,
+.immersive .glass:hover {
+  background: #405450;
+  color: #fff;
+}
+.immersive nav .dot {
+  top: 6px;
+  right: 11px;
+}
+.immersive .street-name {
+  position: absolute;
+  left: calc(var(--edge) + 130px);
+  bottom: calc(var(--foot) + 2px);
+  font-size: 13px;
+  padding: 9px 18px 9px 12px;
+  border-radius: 24px;
+  gap: 10px;
+  pointer-events: auto;
+  line-height: 1.2;
+}
+.immersive .street-name small {
+  display: block;
+  color: #e7e5d8;
+  font-size: 11px;
+  margin: 1px 0 0;
+}
+.immersive .street-name span {
+  color: #e4bb7e;
+}
+.immersive .radar {
+  height: 119px;
+  width: 119px;
+  bottom: var(--foot);
+  left: var(--edge);
+  border: 2px solid #fff9;
+  box-shadow: 0 2px 26px #0e1b273b;
+}
+.immersive .radar.following {
+  width: 162px;
+  height: 162px;
+}
+.immersive .camera-toggle {
+  position: absolute;
+  right: var(--edge);
+  top: calc(var(--edge) + 62px);
+  width: 43px;
+  height: 43px;
+  border-radius: 50%;
+}
+.immersive .view-controls {
+  position: absolute;
+  right: var(--edge);
+  top: calc(var(--edge) + 112px);
+  bottom: auto;
+}
+.immersive .view-controls button {
+  width: 42px;
+  height: 40px;
+}
+.immersive .view-controls button + button {
+  border-top: 1px solid #fff2;
+}
+.immersive .street-point {
+  --left-bound: max(10px, env(safe-area-inset-left));
+  --right-bound: max(10px, env(safe-area-inset-right));
+  --place: clamp(calc(var(--left-bound) - var(--point)), -50%, calc(100vw - var(--point) - 100% - var(--right-bound)));
+  left:var(--point);
+  max-width:calc(100vw - var(--left-bound) - var(--right-bound));
+  transform:translate(var(--place), -100%);
+  touch-action: none;
+  user-select: none;
+  padding: 8px 14px 8px 30px;
+  border: 1px solid #fffc;
+  background: #fffdf6f5;
+  font-size: 13px;
+  color: #25302c;
+  border-radius: 22px;
+  box-shadow: 0 3px 15px #14213133;
+  font-weight: 680;
+}
+.immersive .street-point:before {
+  left: 15px;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border: 0;
+  background: #3c7a68;
+  border-radius: 2px;
+  width: 9px;
+  height: 9px;
+}
+.immersive .street-point[data-type='story']:before {
+  background: #cd5e31;
+  box-shadow: 0 0 0 3px #c25b362b;
+}
+.immersive .street-point:after {
+  left:clamp(12px, calc(-1 * var(--place)), 100% - 12px);
+  width: 2px;
+  height: 13px;
+  box-shadow: 0 1px 4px #0003;
+}
+.immersive .walkto:not([hidden]) {
+  top: calc(var(--edge) + 65px);
+  left: var(--edge);
+}
+.immersive .street-help,
+.hook {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  text-align: center;
+  font-weight: 560;
+  pointer-events: none;
+}
+.immersive .street-help {
+  font-size: 12px;
+  top: auto;
+  bottom: calc(var(--foot) + 5px);
+  line-height: 1.7;
+  padding: 6px 15px;
+  background: #172227c9;
+  color: #fff;
+  border-radius: 30px;
+}
+.street-help kbd {
+  font: inherit;
+  font-weight: 700;
+  color: #232c2e;
+  background: #faf5e8;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin: 0 3px 0 5px;
+}
+.street-help b {
+  font-weight: 620;
+}
+.hook {
+  bottom: calc(var(--foot) + 50px);
+  padding: 6px 14px;
+  color: #fff;
+  font-size: 15px;
+  text-shadow:
+    0 2px 6px #17232a,
+    0 0 13px #111,
+    0 1px 2px #112;
+}
+.immersive .interact {
+  bottom: calc(var(--foot) + 48px);
+  left: 50%;
+  font-size: 15px;
+  border-radius: 17px;
+  border: 1px solid #fff4;
+}
+.immersive .interact kbd {
+  background: #f6d9a0;
+}
+.immersive .interact:hover,
+.immersive .street-point:hover {
+  background: #ffe5b1;
+  color: #2b302c;
+}
+.immersive .interact:hover small {
+  color: #53534c;
+}
+.immersive.roaming .drawer {
+  display: none;
+}
+.immersive.panel-open .drawer {
+  position: absolute;
+  z-index: 4;
+  right: var(--edge);
+  top: 93px;
+  bottom: calc(var(--foot) + 76px);
+  width: var(--side);
+  border-radius: 22px;
+  box-shadow: 0 20px 66px #18242c40;
+  border: 1px solid #3a42441f;
+  --pad: 24px;
+  padding: 0 var(--pad) var(--pad);
+}
+.immersive.panel-open .drawer > .location-art {
+  margin-top: 0;
+}
+.immersive.panel-open .street {
+  pointer-events: none;
+}
+.immersive.panel-open .street > *:not(canvas),
+.dialogue-open .street > *:not(canvas),
+.dialogue-open nav,
+.dialogue-open .camera-toggle,
+.showing-result .street-point,
+.showing-result .street-help,
+.showing-result .hook,
+.showing-result .interact {
+  display: none;
+}
+.immersive .back-street {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  align-self: start;
+  background: var(--paper);
+  width: calc(100% + 2 * var(--pad));
+  padding: 15px var(--pad);
+  margin: 0 calc(-1 * var(--pad)) 12px;
+  font-size: 14px;
+  color: var(--rust);
+  font-weight: 680;
+  border-bottom: 1px solid #0001;
+}
+.back-street + .location-art {
+  margin-top: -12px !important;
+}
+.immersive.atlas .map-panel.open {
+  right: calc(var(--side) + 2 * var(--edge));
+  border-radius: 18px;
+  top: 93px;
+  left: var(--edge);
+  bottom: var(--foot);
+  overflow: hidden;
+}
+.immersive.atlas .map-panel.open:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid #0002;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 2;
+}
+.immersive > .result,
+.conversation {
+  position: absolute;
+  z-index: 7;
+  bottom: calc(var(--foot) + 24px);
+  left: 50%;
+  width: min(545px, calc(100% - 32px));
+  transform: translateX(-50%);
+  border-radius: 21px;
+  box-shadow: 0 14px 54px #12263555;
+  color: var(--ink);
+  background: #fffdf6f7;
+  padding: 18px 23px;
+  margin: 0;
+  border: 1px solid #fff9;
+  backdrop-filter: blur(16px);
+  animation: none;
+  overflow: auto;
+  max-height: min(74dvh, 635px);
+}
+.immersive > .result {
+  font-size: 15px;
+  bottom: calc(var(--foot) + 85px);
+}
+.immersive > .result .eyebrow,
+.conversation .snippet {
+  color: #895332;
+}
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 14px;
+}
+.result-actions .quiet {
+  margin-bottom: 0;
+}
+.reward {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #266957;
+  font-weight: 620;
+  font-size: 13px;
+}
+.conversation > .ico {
+  position: absolute;
+  top: 13px;
+  right: 12px;
+}
+.conversation .speaker {
+  padding-right: 30px;
+}
+.conversation .snippet {
+  font: italic 570 18px var(--serif);
+  margin-left: auto;
+}
+.conversation p {
+  font-size: 16px;
+  margin: 14px 0;
+  line-height: 1.45;
+}
+.conversation .choices {
+  gap: 6px;
+}
+.conversation .choice {
+  min-height: 42px;
+  padding: 10px 14px;
+  margin: 0;
+  background: #efede5;
+}
+.conversation .choice:hover {
+  background: #ffedc8;
+}
+.conversation .price {
+  color: #755132;
+  font-weight: 630;
+}
+.conversation .action-label {
+  font-size: 14px;
+}
+.immersive .building {
+  background: linear-gradient(135deg, #313f42, #6f807e);
+  color: white;
+}
+.immersive .building ~ * {
+  visibility: hidden;
+}
+.immersive.showing-result .street:after,
+.immersive.dialogue-open .street:after {
+  background: linear-gradient(0deg, #101e28aa, transparent 60%);
+}
+.immersive .joy {
+  bottom: calc(var(--foot) + 94px);
+  background: #1b292c50;
+  box-shadow: 0 0 0 2px #fff7 inset;
+}
+@media (max-width: 1260px) {
+  .immersive .street-help,
+  .immersive .interact {
+    bottom: calc(var(--foot) + 84px);
+  }
+  .hook {
+    bottom: calc(var(--foot) + 124px);
+  }
+  .immersive .radar:not(.following) {
+    width: 105px;
+    height: 105px;
+  }
+  .immersive .street-name {
+    left: calc(var(--edge) + 114px);
+  }
+}
+@media (max-width: 1000px) {
+  .game.immersive {
+    --side: min(390px, 52vw);
+    --edge: 13px;
+  }
+  .immersive .street-name {
+    left: var(--edge);
+  }
+  .immersive .radar:not(.following) {
+    display: none;
+  }
+  .immersive .radar.following {
+    top: 138px;
+    left: var(--edge);
+    bottom: auto;
+    width: 125px;
+    height: 125px;
+  }
+  .immersive .meters {
+    display: none;
+  }
+  .immersive .time {
+    height: 42px;
+  }
+  .immersive .time span {
+    font-size: 13px;
+  }
+  .immersive .street-help span {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .game.immersive {
+    --edge: 12px;
+    --foot: max(10px, env(safe-area-inset-bottom));
+    --side: calc(100% - 2 * var(--edge));
+  }
+  .immersive .bar {
+    height: 43px;
+    gap: 5px;
+  }
+  .immersive .identity {
+    height: 42px;
+    padding: 3px 9px 3px 3px;
+    gap: 7px;
+  }
+  .immersive .identity .face {
+    width: 35px !important;
+    height: 35px !important;
+  }
+  .immersive .identity b {
+    font-size: 14px;
+    max-width: 87px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  .immersive .identity small,
+  .immersive .time svg,
+  .immersive .wallet svg,
+  .immersive .wallet:before {
+    display: none;
+  }
+  .immersive .wallet {
+    height: 42px;
+    margin-left: -5px;
+    padding: 0 12px 0 0;
+    font-size: 13px;
+  }
+  .immersive .time {
+    min-height: 36px;
+    height: 38px;
+    padding: 0 12px;
+    gap: 3px;
+  }
+  .immersive .time span {
+    font-size: 0;
+  }
+  .immersive .time b {
+    font-size: 13px;
+    margin: 0;
+  }
+  .immersive .bar > .ico,
+  .immersive .camera-toggle {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+  }
+  .immersive .camera-toggle {
+    top: 65px;
+  }
+  .immersive .view-controls {
+    top: 110px;
+  }
+  .immersive .view-controls button {
+    width: 38px;
+    height: 36px;
+  }
+  .immersive .street-name {
+    font-size: 12px;
+    bottom: auto;
+    top: 66px;
+    padding: 6px 12px;
+    gap: 6px;
+    max-width: 68%;
+  }
+  .immersive .street-name small {
+    display: none;
+  }
+  .immersive .walkto:not([hidden]) {
+    top: 104px;
+    max-width: 76%;
+    font-size: 12px;
+  }
+  .immersive .radar.following {
+    width: 95px;
+    height: 95px;
+    top: 151px;
+  }
+  .immersive nav {
+    left: var(--edge);
+    border-radius: 18px;
+    bottom: var(--foot);
+    height: 61px;
+    gap: 0;
+    padding: 4px;
+  }
+  .immersive nav button {
+    font-size: 10.5px;
+    min-height: 52px;
+    min-width: 0;
+    width: auto;
+    flex: 1;
+    border-radius: 14px;
+  }
+  .immersive .joy {
+    width: 82px;
+    height: 82px;
+    bottom: calc(var(--foot) + 84px);
+    left: 19px;
+  }
+  .immersive .street-help,
+  .immersive .interact {
+    max-width: calc(100% - 145px);
+    left: auto;
+    transform: none;
+    right: var(--edge);
+    bottom: calc(var(--foot) + 85px);
+    font-size: 12px;
+    padding: 9px 12px;
+  }
+  .immersive .interact {
+    min-width: 152px;
+    font-size: 14px;
+    bottom: calc(var(--foot) + 90px);
+  }
+  .hook {
+    font-size: 14px;
+    width: 90%;
+    white-space: normal;
+    bottom: calc(var(--foot) + 177px);
+    line-height: 1.32;
+  }
+  .immersive .street-point {
+    font-size: 12px;
+    padding: 7px 11px 7px 25px;
+  }
+  .immersive .street-point:before {
+    left: 12px;
+  }
+  .immersive.panel-open .drawer {
+    top: 65px;
+    bottom: calc(var(--foot) + 72px);
+    border-radius: 17px;
+    --pad: 17px;
+  }
+  .immersive.atlas .map-panel.open {
+    inset: 65px var(--edge) auto;
+    height: 32dvh;
+  }
+  .immersive.atlas .drawer {
+    top: calc(75px + 32dvh);
+  }
+  .conversation,
+  .immersive > .result {
+    width: calc(100% - 22px);
+    padding: 15px 16px;
+    max-height: 53dvh;
+    bottom: var(--foot);
+    border-radius: 17px;
+  }
+  .immersive > .result {
+    bottom: calc(var(--foot) + 72px);
+  }
+  .conversation p {
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .conversation .speaker .snippet {
+    font-size: 14px;
+    text-align: right;
+  }
+  .conversation .choice {
+    padding: 9px 10px;
+  }
+  .conversation .choice .price {
+    font-size: 12px;
+  }
+}
+@media (max-height: 560px) {
+  .conversation {
+    max-height: 84dvh;
+    width: min(405px, 62vw);
+    left: auto;
+    right: 10px;
+    transform: none;
+    bottom: 10px;
+    padding: 14px;
+  }
+  .immersive .street-help,
+  .hook {
+    display: none;
+  }
+  .immersive nav button {
+    min-height: 45px;
+  }
+  .immersive .interact,
+  .immersive > .result {
+    bottom: 79px;
+  }
+  .immersive.panel-open .drawer {
+    top: 67px;
+    bottom: 75px;
+  }
+  .immersive.atlas .map-panel.open {
+    top: 67px;
+  }
+  .immersive .joy {
+    bottom: 82px;
+    width: 70px;
+    height: 70px;
+  }
+}
+.rides,.hud-note,.pedals{position:absolute;display:flex;align-items:center;color:#fff;font:600 14px/1.1 'DM Sans Variable',sans-serif}
+.rides{gap:6px;right:var(--edge);bottom:calc(var(--foot) + 76px)}
+.rides button,.mph:not(:empty),.pedals button,.hud-note{display:flex;align-items:center;justify-content:center;background:#111a20d9;box-shadow:inset 0 0 0 1px #ffffff2b,0 3px 13px #0002;backdrop-filter:blur(14px);color:#fff;padding:12px;min-height:41px;gap:8px;border:0;border-radius:10px;touch-action:none}
+.rides kbd{font-size:11px;opacity:.85;padding:2px 5px;border:1px solid #ffffff63;border-radius:4px}
+.rides button:hover,.pedals button:active{background:#f4deb1;color:#13242c}
+.mph{font-variant-numeric:tabular-nums}
+.hud-note{bottom:calc(var(--foot) + 18px);left:50%;transform:translateX(-50%);pointer-events:none;text-align:center;white-space:nowrap}
+.pedals{display:none}
+.street:is([data-vehicle=car],[data-vehicle=bike]) .joy{display:none}
+@media(pointer:coarse),(max-width:730px){
+ .rides{right:var(--edge);top:112px;bottom:auto;flex-direction:column;align-items:flex-end}
+ .rides kbd{display:none}
+ .rides button{padding:11px 10px;font-size:12px}
+ .pedals{display:flex;justify-content:flex-start;left:var(--edge);right:var(--edge);bottom:calc(var(--foot) + 94px);gap:6px;pointer-events:none}
+ .pedals button{pointer-events:auto;width:54px;height:62px}
+ .pedals button:nth-child(3){margin-left:auto}
+ .pedals button:is([aria-label=Brake],[aria-label=Handbrake]){font-size:11px;padding:4px}
+ .street[data-vehicle=car] .pedals button{width:min(13.4vw,62px);min-width:0}
+ .hud-note{bottom:calc(var(--foot) + 169px);white-space:normal;width:max-content;max-width:86%;font-size:12px}
+}
+.immersive .weather-toggle{position:absolute;top:calc(var(--edge) + 62px);right:calc(var(--edge) + 51px);width:43px;height:43px;border-radius:50%;background:var(--glass);box-shadow:var(--rim);color:white;backdrop-filter:blur(12px)}
+@media(max-width:730px){.immersive .weather-toggle{top:65px;right:calc(var(--edge) + 44px);width:38px;height:38px}}
+.turn:not(:empty){position:absolute;top:var(--edge);left:50%;transform:translateX(-50%);background:#163733ed;color:#eefbf6;border-radius:14px;padding:15px 21px;font-weight:660;font-size:16px;letter-spacing:.01em;box-shadow:var(--rim);max-width:35%;line-height:1.3;text-align:center}
+.rides .follow[aria-pressed=true]{background:#146153e6}
+@media(max-width:1180px){.turn:not(:empty){top:calc(var(--edge) + 67px);padding:10px 15px;font-size:14px;max-width:54%}}
+@media(max-width:730px){.turn:not(:empty){top:108px;left:var(--edge);transform:none;max-width:51%;font-size:12px;text-align:left}.rides .mph:not(:empty){font-size:11px}.rides .follow{padding:9px}}
+
+/* Transport, the camera rack and conversation share one control area. */
+.dialogue-open :is(.rides,.pedals,.turn,.weather-toggle,.hud-note),
+.panel-open :is(.rides,.pedals,.turn,.weather-toggle,.hud-note){display:none}
+.immersive .view-controls:not([hidden]) { z-index:6 }
+.immersive .radar.following~.view-controls{z-index:6}
+.immersive .street:has(.radar.following) .street-name{left:calc(var(--edge) + 172px)}
+.rides {pointer-events:none}
+.rides button{pointer-events:auto}
+@media(max-width:1000px) {
+  .immersive .street:has(.radar.following) .street-name{left:var(--edge)}
+}
+@media(pointer:coarse),(max-width:730px) {
+  .view-controls:not([hidden])~.rides{display:none}
+  .immersive .street:is([data-vehicle=car],[data-vehicle=bike]) .interact{
+    bottom:calc(var(--foot) + 161px);
+    right:var(--edge);max-width:84%
+  }
+  .street:has(.interact) .hud-note{display:none}
+  .immersive .street:is([data-vehicle=car],[data-vehicle=bike]) .walkto:not([hidden]){
+    background:#203036ed;top:154px;width:max-content;max-width:50%;
+    font-size:11.5px; white-space:normal; line-height:1.25; padding:8px 12px
+  }
+  .immersive .street:is([data-vehicle=car],[data-vehicle=bike]) .radar.following{
+    top:210px
+  }
+  .rides .mph{font-size:12px}
+  .immersive .pedals button{width:min(14vw,68px)}
+}
+
+.immersive .weather-toggle.audio-toggle{right:calc(var(--edge) + 102px)}
+.rides .radio[aria-pressed=true]{color:#ffe6ad; background:#744126cc}
+@media(max-width:730px) {
+ .immersive .weather-toggle.audio-toggle{right:calc(var(--edge) + 88px)}
+ .immersive .street-name{max-width:calc(100vw - 140px - 2 * var(--edge))}
+ .immersive .street-name div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .rides .radio{min-width:40px;order:4}
+}
+/* The street buttons stay usable immediately after a trip. */
+@media(min-width:731px) and (max-width:1440px) and (pointer:fine),(min-width:731px) and (max-height:560px) and (pointer:fine) {
+  .immersive>.result{bottom:calc(var(--foot) + 136px);max-height:calc(100dvh - var(--foot) - 157px)}
+}
+@media(pointer:coarse) and (max-height:560px){
+  .immersive>.result{width:min(50vw,403px);bottom:81px;max-height:calc(100dvh - 155px);padding:11px 16px}
+}
+
+/* The recording view keeps simulation and input running without overlays. */
+.immersive.roaming:not(.outing,.showing-result,.dialogue-open):has(.street[data-film=yes]) > :is(header,nav,.drawer,.bar,.status),
+.immersive.roaming .street[data-film=yes] > :not(canvas){visibility:hidden;pointer-events:none}
+.immersive.roaming .street[data-film=yes] > canvas{cursor:none;outline:none}
+@media(max-height:580px){
+  .immersive .view-controls:not([hidden]){
+    display:grid;grid-template-columns:repeat(2,1fr);max-height:calc(100dvh - 135px);overflow:auto
+  }
+}

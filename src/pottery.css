@@ -1,0 +1,91 @@
+dialog.pottery {
+  --edge:max(22px,env(safe-area-inset-left));
+  --top:max(20px,env(safe-area-inset-top));
+  --bottom:max(23px,env(safe-area-inset-bottom));
+  user-select:none;-webkit-user-select:none;position:fixed;inset:0;border-radius:0;
+  background:#453125;color:#fff5e6;max-width:none;max-height:none;width:100%;height:100%;
+  margin:0;padding:0;overflow:hidden;touch-action:none;
+}
+.pottery canvas{display:block;width:100%;height:100%;outline:none;touch-action:none;cursor:grab}
+.pottery canvas:active{cursor:grabbing}
+.pottery[data-step=glaze] canvas{cursor:crosshair}
+.pottery button,.clay-location,.clay-readout,.clay-hues,.clay-dialog>div{
+  color:inherit;background:#261d17ed;box-shadow:inset 0 0 0 1px #fff0d625,0 4px 16px #2a170b25;border-radius:13px;
+  backdrop-filter:blur(12px);font-size:15px;line-height:1.3
+}
+.pottery button {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:45px;min-height:45px;
+  padding:10px 13px;font-weight:630;white-space:nowrap;pointer-events:auto;
+}
+.pottery button[aria-pressed=true]{background:#d5ecdb;color:#1c392c}
+.pottery button:disabled{opacity:.48}
+.pottery button:not(:disabled):hover{box-shadow:inset 0 0 0 2px #fff2cc9c}
+.pottery button:focus-visible{outline:3px solid white;outline-offset:2px}
+.pottery .pot-primary{background:#ffd391;color:#2f1b0d;font-weight:750;padding:12px 20px}
+.pottery svg{width:19px;height:19px}
+.clay-top,.clay-nav,.clay-readout,.clay-tools,.clay-buttons,.clay-confirm,.clay-level,.clay-hues{
+ display:flex;align-items:center;gap:6px
+}
+.clay-panel,.clay-top{position:absolute;left:var(--edge);right:max(var(--edge),env(safe-area-inset-right));pointer-events:none}
+.clay-top{top:var(--top);justify-content:space-between;align-items:flex-start}
+.clay-location{padding:11px 16px;min-width:154px}
+.clay-location strong{font:610 22px/1.05 var(--serif)}
+.pottery small{display:block;font:450 14px/1.23 var(--sans);color:#ffe4bd;margin-top:4px;letter-spacing:normal}
+.clay-panel{bottom:var(--bottom);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.clay-readout{justify-content:space-between;gap:16px;padding:8px 9px 8px 16px}
+.clay-readout>div:first-child{max-width:283px}
+.clay-buttons{gap:17px}
+.clay-tools button,.clay-level button{background:#2b231ee8}
+.clay-tools button{min-width:42px;min-height:42px;padding:9px;background:#fff5dc1c}
+.clay-hues{padding:3px 6px;gap:1px}
+.clay-hues button{padding:3px;box-shadow:none!important;min-width:41px;min-height:41px;border-radius:50%;backdrop-filter:none}
+.clay-hues i{display:block;width:33px;height:33px;border-radius:50%;box-shadow:inset -3px -3px 2px #15080343,inset 3px 4px 4px #fff7df5c}
+.clay-dialog{display:grid;place-items:center;position:absolute;inset:0;backdrop-filter:blur(6px);background:#26190655}
+.clay-dialog>div{width:min(353px,93vw);padding:22px}
+.clay-dialog h3{font:550 26px/1.1 var(--serif);margin:0}
+.clay-dialog p{line-height:1.44;margin:12px 0}
+.clay-dialog button{width:100%;margin-top:8px}
+@media (max-width:1190px){
+  .clay-panel{flex-direction:column;gap:7px}
+  .clay-readout{max-width:min(503px,100%);width:100%;gap:6px;padding:6px 9px 6px 13px}
+  .clay-readout>div:first-child{max-width:340px}
+  .clay-readout small{font-size:13px}
+}
+@media (max-width:720px){
+ dialog.pottery{--edge:max(10px,env(safe-area-inset-left));--bottom:max(13px,env(safe-area-inset-bottom));--top:max(11px,env(safe-area-inset-top))}
+ .clay-location{padding:9px 10px;min-width:0}
+ .clay-location strong{font-size:18px}
+ .clay-location small{font-size:12px}
+ .clay-buttons{gap:6px;flex-wrap:wrap;justify-content:center;width:min(100%,410px)}
+ .clay-confirm{width:100%;justify-content:center}
+ .clay-level,.clay-confirm,.clay-nav{gap:4px}
+ .pottery button,.pottery .pot-primary{padding:10px;font-size:14px;min-width:42px;min-height:43px}
+ .clay-readout,.pottery .clay-readout b{font-size:14px}
+ .pottery .clay-hues button{min-width:37px;min-height:37px;padding:3px}
+ .clay-hues i{width:30px;height:30px}
+ .pottery .clay-confirm button{flex:1}
+ .clay-readout small{font-size:12.5px}
+}
+@media(max-width:369px){
+ dialog.pottery{--edge:6px}
+ .pottery button,.pottery .pot-primary{padding:8px 7px;min-width:37px;font-size:13px;min-height:41px;gap:4px}
+ .clay-location small{font-size:10px}
+ .clay-nav,.clay-level{gap:3px}
+ .clay-hues{padding:2px 4px}
+ .pottery .clay-hues button{min-width:33px;min-height:33px;padding:2px}
+ .clay-hues i{width:27px;height:27px}
+}
+@media(max-height:499px) and (min-width:608px){
+ dialog.pottery{--edge:max(9px,env(safe-area-inset-left));--bottom:max(7px,env(safe-area-inset-bottom));--top:max(8px,env(safe-area-inset-top))}
+ .clay-location{padding:7px 11px}
+ .clay-location strong{font-size:17px}
+ .clay-location small{font-size:11px}
+ .clay-panel{justify-content:center}
+ .clay-readout{position:absolute;left:0;bottom:56px;flex-direction:column;width:148px;align-items:flex-start;gap:4px;padding:7px 9px;font-size:13px}
+ .clay-readout small{font-size:11.5px}
+ .pottery button,.pottery .pot-primary{min-height:38px;min-width:38px;padding:8px 9px;font-size:13px}
+ .clay-buttons{width:auto;gap:7px}
+ .clay-level,.clay-nav,.clay-confirm{gap:4px;width:auto}
+ .clay-hues>button{padding:3px}
+ .clay-hues i{width:27px;height:27px}
+}

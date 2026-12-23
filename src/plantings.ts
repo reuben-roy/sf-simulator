@@ -1,0 +1,131 @@
+import * as T from 'three'
+import {nearStall} from './food-fronts'
+import {fuelAt} from './fuel'
+import {islandCanopy} from './island'
+import {bytes,inflate} from './pack'
+import { type Batch } from './geometry'
+import { along, distance, ground, nearest, onLand, park, type Road, seeded, type XY } from './terrain'
+import { type Collider, collides } from './buildings'
+import { palm,tree } from './trees'
+import { inPlaza } from './concourse'
+import { type Outdoors } from './outdoors'
+
+const records=new Map<number,number[]>()
+const key=(x:number,z:number)=>Math.floor(x/128)+256*Math.floor(z/128)
+let pending:Promise<void>|undefined
+export function treeSurvey(){
+  if(!pending)pending=bytes('plots.bin').then(inflate).then(data=>{
+    const view=new DataView(data)
+    for(let i=0;i+5<=data.byteLength;i+=5){
+      const x=view.getInt16(i,true)*.5,z=view.getInt16(i+2,true)*.5
+      const k=key(x,z)
+      if(!records.has(k))records.set(k,[])
+      records.get(k)!.push(x,z,view.getUint8(i+4))
+    }
+  }).catch(e=>{pending=undefined;throw e})
+  return pending
+}
+
+const canopyHeight=(code:number)=>Math.min(15,3.05+Math.sqrt(code&31)*1.465+(code>>5===5?2:0))
+const nearTrees=(x:number,z:number,range:number,visit:(x:number,z:number,code:number,d:number)=>void)=>{
+  for(let i=x-range;i<x+range+128;i+=128){
+    for(let j=z-range;j<z+range+128;j+=128){
+      const list=records.get(key(i,j))
+      if(!list)continue
+      for(let k=0;k<list.length;k+=3){
+        const d=Math.hypot(list[k]-x,list[k+1]-z)
+        if(d<=range)visit(list[k],list[k+1],list[k+2],d)
+      }
+    }
+  }
+}
+
+// Survey coordinates are snapped to the sidewalk where our street
+// cross-section is a little wider or narrower than the physical curb.
+export function plantStreet(m:Batch,x:number,z:number,roads:Road[],houses:Collider[]){
+  const local=roads.filter(r=>nearest(x,z,[r]).dist<212)
+  const born:XY[]=[]
+  nearTrees(x,z,170,(tx,tz,code,d)=>{
+    if(d<5||inPlaza(tx,tz)||!local.length)return
+    const {road:r,t,dist}=nearest(tx,tz,local)
+    if(dist>r.width+7.5||t<5||r.len-t<5||dist<1.25)return
+    const dir=Math.sign((tz-r.a[1])*r.dx-(tx-r.a[0])*r.dz)
+    const xy=along(r,t,(r.width+.69)*dir)
+    const [a,b]=xy
+    if(fuelAt(a,b,2.6)||nearStall(a,b)||nearRoad(a,b)||collides(houses,a,b)||born.some(p=>distance(xy,p)<3.33))return
+    born.push(xy)
+    const random=seeded(tx*83131+tz*33773+1123)
+    if((code>>5)===1)palm(m,a,b,4+canopyHeight(code)*.795)
+    else tree(m,a,b,random,d<53,r,canopyHeight(code),code>>5)
+  })
+  function nearRoad(a:number,b:number){
+    const q=nearest(a,b,local)
+    return q.dist<q.road.width+.38
+  }
+  return born
+}
+
+// Use a camera-facing canopy for the silhouettes beyond the local district.
+// One typed array per part of town serves every hilltop and waterfront.
+const silhouettes=new Map<number,Float32Array>()
+function groves(){
+  if(silhouettes.size)return
+  const lists=new Map<number,number[]>()
+  function put(x:number,z:number,h:number,y=ground(x,z)-.85){
+    const id=Math.floor(x/1088)+128*Math.floor(z/1088)
+    if(!lists.has(id))lists.set(id,[])
+    lists.get(id)!.push(x,y,z,h)
+  }
+  for(const list of records.values())for(let i=0;i<list.length;i+=3){
+    put(list[i],list[i+1],canopyHeight(list[i+2])*1.22)
+  }
+  const r=seeded(1237)
+  for(let x=-8260;x<3260;x+=21)for(let z=-4680;z<6620;z+=21){
+    if(!park(x,z)||!onLand(x,z))continue
+    if(x< -7950||z<-3850&&x>-4100)continue
+    const h=11+r()*10
+    for(let j=0;j<3;j++)put(x+r()*21,z+r()*21,h+r()*4)
+  }
+  for(let x=-470;x< -53;x+=3.45)for(let z=-6470;z< -6103;z+=3.26){
+    const xx=x+r()*3,zz=z+r()*3
+    if(!onLand(xx,zz))continue
+    const canopy=islandCanopy(xx,zz)
+    if(canopy&&r()<.72+.24*Math.sin(xx*.058+zz*.071))put(xx,zz,canopy.h*(.65+r()*.88),canopy.y)
+  }
+  for(const [k,v] of lists)silhouettes.set(k,new Float32Array(v))
+}
+export function distantForest(air:Outdoors){
+  groves()
+  const forest=new T.Group()
+  const material=new T.MeshLambertMaterial({map:air.canopy,alphaTest:.18,side:T.DoubleSide})
+  material.onBeforeCompile=s=>{
+    s.vertexShader='attribute vec4 specimen; varying float shade;\n'+s.vertexShader
+    .replace('#include <begin_vertex>',`
+      float d=length(specimen.xz-cameraPosition.xz);
+      float seed=fract(sin(dot(specimen.xz,vec2(.53,.89)))*147.127);
+      vec2 right=normalize(vec2(viewMatrix[0].x,viewMatrix[2].x));
+      vec2 trail=right*position.x*specimen.w*1.064;
+      vec3 transformed=specimen.xyz+vec3(trail.x,(position.y+.5)*specimen.w,trail.y);
+      vMapUv=vec2((min(2.,floor(seed*3.))+.018+uv.x*.965)/3.,.5+(1.-uv.y)*.49);
+      shade=(.72+.49*seed)*(.75+uv.y*.3);
+      if(d<167.||d>6400.)transformed=vec3(0.,-500.,0.);
+    `)
+    s.fragmentShader='varying float shade;\n'+s.fragmentShader.replace('#include <normal_fragment_begin>',`
+      #include <normal_fragment_begin>
+      normal=normalize(mat3(viewMatrix)*vec3(.174,1.,.07));
+      diffuseColor.rgb*=shade*vec3(.94,1.06,1.14);
+    `)
+  }
+  const plane=new T.PlaneGeometry()
+  for(const [k,contents] of silhouettes){
+    const z=Math.round(k/128),x=k-z*128
+    const g=new T.InstancedBufferGeometry()
+    for(const name of ['position','normal','uv'])g.setAttribute(name,plane.getAttribute(name))
+    g.setIndex(plane.index)
+    g.setAttribute('specimen',new T.InstancedBufferAttribute(contents,4))
+    g.instanceCount=contents.length/4
+    g.boundingSphere=new T.Sphere(new T.Vector3((x+.5)*1088,115,(z+.5)*1088),878)
+    forest.add(new T.Mesh(g,material))
+  }
+  return forest
+}

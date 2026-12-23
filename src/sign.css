@@ -1,0 +1,43 @@
+dialog.letter-shop{
+  background:#fcf5e7;
+  border:1px solid #fff8e8a8;
+  color:#19302e;
+  width:min(835px,93vw);
+  padding:0;
+  overflow:auto;
+  max-height:94svh;
+  box-shadow:0 27px 98px #090f16ad;
+  border-radius:18px
+}
+dialog.letter-shop[open]{display:grid;grid-template-columns:45% 1fr}
+.letter-shop::backdrop{background:#07152178;backdrop-filter:blur(4px)}
+.letter-close{position:absolute;right:14px;top:14px;background:#fff5e3;border:1px solid #ccbfad;z-index:1}
+.letter-notes{padding:42px 32px 29px}
+.letter-notes h2{margin:9px 0 10px;font:500 clamp(30px,3.7vw,44px)/1.15 var(--serif);letter-spacing:-.046em}
+.letter-notes h2 i{color:var(--rust)}
+.letter-notes p{font-size:15.5px;line-height:1.53}
+.letter-easel{display:flex;align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(ellipse at 20% 0,#c2ab77,#735034 85%);padding:29px}
+.letter-easel canvas{width:100%;touch-action:none;border:3px solid #a88251;box-shadow:1px 5px #6c4729,0 12px 24px #1d1306a8;transform:rotate(-1deg);cursor:crosshair}
+.letter-progress{width:100%;display:flex;gap:5px;margin-top:28px}
+.letter-progress span{flex:1;height:3px;background:#0809085e}
+.letter-progress i{display:block;height:100%;background:#ffe2a7}
+.letter-colors,.letter-go{display:flex;align-items:center;gap:8px;margin:16px 0 10px}
+.letter-colors button{font-size:12px;display:flex;gap:5px;align-items:center;border:1px solid #c7c5b4;border-radius:80px;padding:7px 9px}
+.letter-colors button[aria-pressed=true]{background:#f3e0b3;border-color:#af8452}
+.letter-colors i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1px solid #0d292c46}
+.letter-notes small{display:block;color:#525454;font-size:13px;min-height:38px}
+.letter-go{margin-top:8px}
+.letter-go .primary{flex:1;justify-content:center;background:#144540;color:#fef1cd}
+.letter-deposit{color:#9b3824;font-weight:700;font-size:14px;padding:6px 0}
+@media(max-width:750px){
+  dialog.letter-shop[open]{display:block;width:min(96vw,450px)}
+  .letter-notes{padding:17px 20px}
+  .letter-notes p{font-size:14px}
+  .letter-easel{padding:11px}
+  .letter-easel canvas{width:min(27svh,65vw)}
+  .letter-progress{margin-top:13px;width:min(27svh,65vw)}
+  .letter-colors{margin:10px 0 8px;gap:4px}
+  .letter-colors button{padding:5px;gap:3px;font-size:11px}
+  .letter-colors i{width:14px;height:14px}
+  .letter-go{margin-bottom:1px}
+}

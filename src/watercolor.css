@@ -1,0 +1,68 @@
+.paint-bay,.paint-area{position:absolute;inset:0;touch-action:none}
+.paint-area{cursor:crosshair}
+.paint-bay .paint-bar,.paint-controls,.paint-actions,.paint-set{display:flex;gap:7px;align-items:center}
+.paint-bay .paint-bar{position:absolute;top:var(--outer);left:var(--outer);right:var(--outer);align-items:flex-start;pointer-events:none}
+.paint-bar>*{pointer-events:auto}
+.paint-title,.paint-bar button,.paint-actions button,.paint-actions b,.paint-set{
+  background:#131e22e8;backdrop-filter:blur(14px);box-shadow:var(--rim);color:#fff6e7;
+  border:0;border-radius:14px;display:flex;padding:0 13px;align-items:center;gap:8px;
+  min-height:45px;justify-content:center;font-size:14px;font-weight:660
+}
+.paint-bar button:disabled{color:#a4a198}
+.paint-bar button:enabled:hover,.paint-actions button:enabled:hover{filter:brightness(1.2)}
+.paint-bar button{min-width:44px}
+.paint-title{display:grid;text-align:left;gap:2px;margin-right:auto;padding:11px 16px;line-height:1.32}
+.paint-title strong{font-size:17px;font-weight:710}
+.paint-title small{color:#e1d5bd;font-weight:500;font-size:13px}
+.paint-controls{position:absolute;bottom:var(--bottom);left:50%;transform:translateX(-50%);gap:16px;white-space:nowrap}
+.paint-set{gap:0;padding:7px 10px;border-radius:19px}
+.paint-set button{padding:4px;width:43px;height:43px;display:grid;place-items:center;touch-action:manipulation}
+.paint-set button i{
+  border-radius:100%;width:32px;height:32px;display:grid;place-items:center;color:white;
+  box-shadow:inset 1px 1px 3px #0e1b2150,0 0 0 1px #ffffff3b;
+}
+.paint-set button[aria-pressed="true"] i{box-shadow:0 0 0 2px #182227,0 0 0 4px #fff7df}
+.paint-set button:hover i{filter:brightness(1.16)}
+.paint-actions button{font-size:15px;min-height:54px;padding:0 19px}
+.paint-actions .paint-main{color:#182526;background:#fae8c0}
+.paint-main kbd{font-family:inherit;border:1px solid #24282a62;border-radius:5px;padding:2px 5px;color:#343b34;font-size:10px}
+.paint-bay .inscription{
+  display:flex;align-items:center;justify-content:space-between;
+  text-align:left;width:100%;line-height:1.3;font-family:Georgia,serif;
+  color:#3b3933;font-size:16px;font-style:italic;padding:10px 12px;border-radius:8px
+}
+.inscription svg{flex-shrink:0}
+.paint-bay .inscription[aria-pressed=true]{background:#d0e3db;color:#1e4e44}
+.paint-bay .room-back .indoor-action b{margin-right:auto}
+.paint-bay .room-back h4{margin:23px 0 7px}
+.bay-card{position:relative;display:block;width:100%;padding:0;margin:10px 0 6px;box-shadow:0 6px 11px -4px #36291d3a;border-radius:0}
+.bay-card canvas{display:block;width:100%;height:auto}
+.bay-card svg{position:absolute;top:4px;right:4px;padding:6px;background:#10191bb8;color:#fff;border-radius:8px;box-sizing:content-box}
+@media(max-width:680px) and (min-height:511px){
+ .paint-controls{flex-direction:column;gap:10px}
+ .paint-actions button{min-height:46px}
+}
+@media(max-width:680px),(max-height:510px){
+ .paint-bay .paint-bar{gap:4px}
+ .paint-title{padding:8px 10px}
+ .paint-title strong{font-size:14px}
+ .paint-title small{font-size:11px}
+ .paint-bar button{min-width:39px;min-height:40px;padding:0 8px}
+ .paint-bar span,.paint-main kbd{display:none}
+ .paint-set{padding:4px 6px}
+ .paint-set button{width:min(12vw,43px);height:42px}
+ .paint-set button i{width:min(8.5vw,31px);height:min(8.5vw,31px)}
+ .paint-actions button{font-size:14px;padding:0 14px}
+}
+@media(max-height:510px){
+ .paint-bar{top:10px}
+ .paint-controls{bottom:8px;gap:10px}
+ .paint-actions button{min-height:44px}
+ .paint-set button{width:min(6.2vw,42px)}
+ .paint-set button i{width:min(4.8vw,30px);height:min(4.8vw,30px)}
+}
+@media(max-width:600px) and (max-height:510px){
+ .paint-actions button{padding:0 9px;font-size:12px}
+ .paint-actions svg{display:none}
+ .paint-title small{display:none}
+}

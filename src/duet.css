@@ -1,0 +1,26 @@
+.dance-stage{position:absolute;inset:0;touch-action:none;z-index:11;overflow:hidden;background:linear-gradient(0deg,#12070991,transparent 25%,transparent 85%,#110d1230)}
+.dance-stage header{position:absolute;top:var(--outer);left:var(--outer);right:var(--outer);display:flex;gap:8px;align-items:center}
+.dance-stage header>div,.dance-cue,.dance-stage header button{background:#170f11da;box-shadow:0 9px 35px #180d082e,inset 0 0 0 1px #fff2;backdrop-filter:blur(11px);border-radius:17px;color:#fff8f2}
+.dance-stage header>div{padding:13px 18px;margin-right:auto;font-size:15px;font-weight:640}
+.dance-stage button{border:none;min-height:43px;background:#fff1;color:inherit;display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;gap:7px;padding:4px 16px;border-radius:12px}
+.dance-stage header button{width:44px;padding:2px}
+.dance-cue{position:absolute;left:50%;bottom:var(--bottom);transform:translateX(-50%);padding:18px 21px;width:min(calc(100% - 24px),443px);text-align:center}
+.dance-cue h3{font:450 24px/1.1 var(--serif);letter-spacing:-1px;margin:0;color:#fff4e0}
+.dance-cue p{font-size:14px;color:#edd9c7;margin:9px 0 15px}
+.dance-stage button.dance-action{background:#ffdd9f;color:#422512}
+.dance-stage button:hover{background:#fff3d8;color:#351e14}
+.dance-tempo,.dance-pick{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dance-tempo span{flex:1;font-weight:600;font-size:14px;text-align:left}
+.dance-tempo span:last-child{text-align:right;font-size:13px;color:#ffe2b9}
+.dance-tempo div{display:flex;gap:6px}
+.dance-tempo i{width:10px;height:10px;border-radius:10px;border:1px solid #fff6e4}
+.dance-tempo i.step-on{background:#ffd887;box-shadow:0 0 9px #e2a33d}
+.dance-pick button{flex:1;padding:4px}
+.dance-limits{height:3px;margin:14px 0;background:#ffffff24}
+.dance-limits i{display:block;height:100%;background:#ffce8d}
+@media(max-width:470px){.dance-cue{padding:16px 13px}.dance-pick button,.dance-tempo span{font-size:13px}.dance-cue h3{font-size:21px}.dance-cue p{font-size:13px}}
+@media(max-height:520px) and (orientation:landscape){
+ .dance-stage header>div{display:none}.dance-stage header{justify-content:end}
+ .dance-cue{width:238px;left:12px;bottom:12px;padding:12px;transform:none}
+ .dance-pick{gap:6px;flex-direction:column}.dance-pick button{width:100%}.dance-cue h3{font-size:19px}.dance-cue p,.dance-tempo span,.dance-tempo span:last-child{font-size:12px}
+}
