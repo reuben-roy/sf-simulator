@@ -1,3 +1,4 @@
+import {gamePage} from './game-page.mjs'
 import {chromium,webkit} from 'playwright'
 import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
@@ -13,7 +14,7 @@ await mkdir(out,{recursive:true})
 try{
   for(const [kind,place] of [['food','La Taqueria'],['stall','Machu Picchu Cafe'],['gas','City Fuel']]){
     const touch=kind==='stall'
-    const page=await browser.newPage({offline:root.startsWith('file:'),viewport:touch?{width:390,height:844}:{width:1440,height:918},hasTouch:touch,isMobile:touch})
+    const page=await gamePage(browser,{offline:root.startsWith('file:'),viewport:touch?{width:390,height:844}:{width:1440,height:918},hasTouch:touch,isMobile:touch})
     const errors=[]
     page.setDefaultTimeout(20000)
     const shot=async name=>{await page.waitForTimeout(220);await page.screenshot({path:out+'/'+kind+'-'+name+'.jpg',quality:94})}

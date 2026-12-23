@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {gamePage} from './game-page.mjs'
 import {chromium,webkit} from 'playwright'
 import {pathToFileURL} from 'node:url'
 import {mkdir,readFile} from 'node:fs/promises'
@@ -18,7 +19,7 @@ try{
     ['touch',url+id+'.html?as=Grace','electric',390,844]
   ]){
     const mobile=name==='touch'
-    const page=await browser.newPage({viewport:{width,height},hasTouch:mobile,isMobile:mobile,offline:name==='offline'})
+    const page=await gamePage(browser,{viewport:{width,height},hasTouch:mobile,isMobile:mobile,offline:name==='offline'})
     page.on('pageerror',e=>issues.push(e.message))
     page.on('requestfailed',r=>issues.push([r.url().slice(0,94),r.failure()?.errorText]))
     page.on('console',m=>{if(m.type()==='error')issues.push(m.text().slice(0,290))})

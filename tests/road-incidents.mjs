@@ -1,3 +1,4 @@
+import {gamePage} from './game-page.mjs'
 import {chromium,webkit} from 'playwright'
 import {serve} from '../tools/serve.mjs'
 import {mkdir} from 'node:fs/promises'
@@ -13,7 +14,7 @@ await mkdir(out,{recursive:true})
 try{
   for(const [kind,x,z,yaw] of [['Signpost',1030.83,-1953.39,-.2012],['Pedestrian',1025.44,-1976.16,-2.678]]){
     const sign=kind==='Signpost'
-    const page=await browser.newPage({viewport:sign?{width:811,height:991}:{width:1400,height:905},offline:root.startsWith('file:')})
+    const page=await gamePage(browser,{viewport:sign?{width:811,height:991}:{width:1400,height:905},offline:root.startsWith('file:')})
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     page.setDefaultTimeout(22000)
