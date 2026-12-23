@@ -1,3 +1,4 @@
+import {homeViews} from './home-view'
 import {loadAddresses,neighborhood as districtName} from './directory'
 import {waitingAt,greeting} from './pickup'
 import {morningChoice} from './morning'
@@ -266,6 +267,7 @@ export async function explore(
       map: frontages(),
     }),
   }
+  const homes=homeViews(scene,air,!!software)
   const nightLights=air.uniforms.darkness
   let conditionsIndex:Conditions=inputs().weather,baseFog=.00278
   function weather(){
@@ -2079,6 +2081,8 @@ export async function explore(
     boats.tick(renderer,camera,time,!software&&!ride,dt,live.scope)
     sky.position.copy(camera.position)
     camera.updateMatrixWorld()
+    const windows=homes.update(district.homes,camera,x,y+1.62,z)
+    if(canvas.dataset.windows!==String(windows))canvas.dataset.windows=String(windows)
     hud.compass.style.transform = 'rotate(' + (yaw - Math.PI) + 'rad)'
     if (time - lastHUD > (moving || drag.id !== -1 ? 0.025 : 0.10)) {
       lastHUD = time
@@ -2202,6 +2206,7 @@ export async function explore(
       autos.reset()
     crowds.reset()
       cable?.destroy()
+      homes.dispose()
       diners.dispose()
       counters.dispose()
       vendor.dispose()

@@ -14,7 +14,7 @@ with ZipFile(output, "w", compression=ZIP_DEFLATED, compresslevel=7) as bundle:
             bundle.write(file, file.relative_to(root))
     for name in ["README.md", "MAP-SOURCES.md", "Play Meanwhile SF.command", "package.json", "package-lock.json", "tsconfig.json", ".gitignore"]:
         bundle.write(root / name, name)
-    for folder in ["assets", "tools", "src", "tests", "art"]:
+    for folder in ["assets", "tools", "tools/homes", "src", "tests", "art"]:
         for file in sorted((root / folder).glob("*")):
             if file.is_file() and file.suffix in {".md", ".json", ".css", ".tsx", ".ts", ".mjs", ".png", ".py", ".bin", ".webp"}:
                 bundle.write(file, file.relative_to(root))

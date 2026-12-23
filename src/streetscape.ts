@@ -540,7 +540,7 @@ export function* growDistrict(x: number, z: number, mat: Batches) {
     return true
   })
   const shops=paths.shops.filter(door=>!collides(houses,...door.p)&&!collides(houses,...door.sill))
-  return { area, houses, parked, furniture, roads: around, lights:solid.lights,stairs:paths.stairs,entrances:paths.entrances,shops,trunks,posts,signs }
+  return { area, houses, homes:walls.homes, parked, furniture, roads: around, lights:solid.lights,stairs:paths.stairs,entrances:paths.entrances,shops,trunks,posts,signs }
 }
 
 export function neighborhood(x: number, z: number, mat: Batches) {

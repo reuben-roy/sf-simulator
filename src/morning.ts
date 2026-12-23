@@ -25,3 +25,13 @@ export function harknessRun():Run{
     parked:{mode:'bike',p:[1606.48,5836.87],yaw:2.572}
   }}
 }
+
+// Noa's camera-height walk. A separate replayable timeline keeps the scene
+// link from moving an existing resident or consuming their morning.
+export function windowRun():Run{
+  const place='street~-247235~-156568'
+  return {first:41,steps:['road:bike:8462:'+place],street:{
+    lead:41,step:1,mode:'foot',place,metre:0,route:'',x:-2472.35,z:-1565.68,yaw:-2.045,eyes:true,
+    parked:{mode:'bike',p:[-2469.76,-1567.03],yaw:-2.896}
+  }}
+}

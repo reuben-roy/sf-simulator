@@ -90,7 +90,7 @@ import {
   decode,
   type Slot,
 } from './saves'
-import { morningRun,harknessRun } from './morning'
+import { morningRun,harknessRun,windowRun } from './morning'
 import { meeting } from './encounters'
 import { pending } from './crossings'
 import { invitationsFor } from './circles'
@@ -573,12 +573,12 @@ function Game() {
     const from=query.get('continue')
     const selection=(from||query.get('as'))?.trim().toLowerCase()
     if(query.has('choose'))return
-    const lunch=!selection&&(query.get('scene')==='harkness'||edition==='05-counter'&&!query.get('scene'))
-    const morning=!lunch&&!selection&&(!edition||document.documentElement.dataset.seat==='29')
-    const lead=selection?people.find(p=>p.name.toLowerCase()===selection||String(p.id)===selection)?.id:lunch?31:morning?29:Number(document.documentElement.dataset.seat)
+    const scene=query.get('scene')||(edition==='05-counter'?'harkness':edition==='09-windows'?'windows':'')
+    const example=selection?undefined:scene==='harkness'?harknessRun():scene==='windows'?windowRun():undefined
+    const morning=!example&&!selection&&(!edition||document.documentElement.dataset.seat==='29')
+    const lead=selection?people.find(p=>p.name.toLowerCase()===selection||String(p.id)===selection)?.id:example?.first??(morning?29:Number(document.documentElement.dataset.seat))
     if(!lead)return
-    const example=lunch?harknessRun():undefined
-    const prior=example?initial.saves.find(s=>s.run.first===31&&s.run.steps[0]===example.steps[0]&&s.run.steps[1]===example.steps[1]):from?continueLife(lead,initial.saves):selection?initial.saves.find(s=>s.run.first===lead):lastPlayed(initial.saves)
+    const prior=example?initial.saves.find(s=>s.run.first===example.first&&example.steps.every((step,i)=>s.run.steps[i]===step)):from?continueLife(lead,initial.saves):selection?initial.saves.find(s=>s.run.first===lead):lastPlayed(initial.saves)
     if(prior){
       begin(prior.run,prior.key,true)
       if(!prior.key)setNotice('Copied this life into the new build. Your previous checkpoint is unchanged.')

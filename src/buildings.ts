@@ -1,3 +1,4 @@
+import {homePanes} from './home-panes'
 import {diningDoors} from './food-fronts'
 import {replacesRoof} from './fuel'
 import {parcelNumber} from './directory'
@@ -370,6 +371,9 @@ export function modelBuilding(
       r = l,
     ) {
       if (b - a < 0.08 || t - y < 0.045) return
+      if(facade && near<98 && (row===0 || row===1) && y>=natural-.01 && l===0 && r===0){
+        homePanes(walls.homes,at,seed,i,Math.round((y-natural)/fHeight),a,b,y,t,row,col,n)
+      }
       walls.quad(
         at(b, y, r),
         at(a, y, l),
@@ -663,6 +667,7 @@ export function modelBuilding(
             shade,
           )
         }
+        if(near<98)homePanes(walls.homes,at,seed,i,f,a,b,y,t,7,choice,4,depth)
         panel(a, l, y, t, 7, choice, shade, 1, 0, depth)
         panel(l, r, y, t, 7, choice + 1, shade, 2, depth)
         panel(r, b, y, t, 7, choice + 3, shade, 1, depth, 0)

@@ -1,3 +1,4 @@
+import {glassPixels,type HomePane} from './home-panes'
 import {residentialPaint} from './door-paint'
 import * as T from 'three'
 import { ground, seeded } from './terrain'
@@ -13,6 +14,7 @@ export const surface = (x: number, z: number, h = 0): V => [
 // City geometry is batched into a handful of meshes per neighborhood.
 export class Batch {
   lights:V[]=[]
+  homes:HomePane[]=[]
   panes:import('./shop-pixels').Pane[]=[]
   private values = new Float32Array(8 * 2048)
   private used = 0
@@ -387,10 +389,7 @@ export function frontages(): T.CanvasTexture {
           } else {
             const bay = band === 7,
               twin = band === 1 && i % 3 !== 0
-            const w = bay ? 208 : twin ? 195 : 145,
-              x = 128 - w / 2,
-              y = bay ? 23 : 34,
-              h = bay ? 177 : 157
+            const {w, y, h} = glassPixels(band,i), x = 128 - w / 2
             const surround = i % 4 === 2 ? '#d9dbd3' : white
             fade('#2f3e4c66', '#39465200', x - 18, y - 17, w + 44, h + 62)
             fill('#7b8382', x - 10, y - 10, w + 20, h + 20)
