@@ -1,8 +1,46 @@
+import {makeFigure} from './figures'
+import type {Scene} from 'three'
+import type {ShopDoor} from './pathways'
 import type {Batch,V} from './geometry'
 import {kiosks} from './food-fronts'
 import type {Pathways} from './pathways'
 import {lettering} from './local-signs'
 import {colorsByShop} from './shop-names'
+
+export const counterHost=(slot:number)=>-1-((slot*7+4)%11)
+
+export function kioskVendors(scene:Scene){
+  const serving=new Map<ShopDoor,ReturnType<typeof makeFigure>>()
+  const retire=(door:ShopDoor)=>{
+    serving.get(door)?.dispose()
+    serving.delete(door)
+  }
+  let last:ShopDoor[]|undefined,update=0
+  function tick(shops:ShopDoor[],x:number,z:number,time:number){
+    if(last!==shops||time>update){
+      for(const d of serving.keys()){
+        if(!shops.includes(d)||Math.hypot(d.center[0]-x,d.center[1]-z)>42)retire(d)
+      }
+      for(const d of shops){
+        if(!d.stall||serving.has(d)||Math.hypot(d.center[0]-x,d.center[1]-z)>36)continue
+        const person=makeFigure(counterHost(d.slot),true)
+        const depth=Math.min(.54,d.width*.211)
+        person.root.position.set(d.center[0]-Math.sin(d.yaw)*depth,d.height,d.center[1]-Math.cos(d.yaw)*depth)
+        person.root.rotation.y=d.yaw
+        scene.add(person.root)
+        serving.set(d,person)
+      }
+      last=shops
+      update=time+.34
+    }
+    for(const [d,p] of serving){
+      const a=Math.atan2(x-d.center[0],z-d.center[1])-d.yaw
+      p.root.rotation.y=d.yaw+Math.sin(a)*.48
+      p.step(time,false)
+    }
+  }
+  return {tick,dispose:()=>{for(const d of serving.keys())retire(d)}}
+}
 
 const table=0xd4b279,tile=0xffeecb,metal=0x737c7d,slate=0x25342e
 export function marketStalls(batch:Batch,paths:Pathways,x:number,z:number){

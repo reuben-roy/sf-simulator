@@ -35,6 +35,7 @@ import {followLane,reservePath} from './assist'
 import {roadside,work} from './places'
 import {rateLabel,travelCost,nearVan,carShare} from './journey'
 import {conditions,lighting,type Conditions} from './weather'
+import {kioskVendors} from './market-stalls'
 import {neighborhoodLife} from './neighbors'
 import {traffic,chassis,poseRoad} from './traffic'
 import {type Box,overlaps} from './clearance'
@@ -319,6 +320,7 @@ export async function explore(
   const autos=traffic(motors,id,groundShadow)
   const crowds=neighborhoodLife(id,groundShadow)
   const diners=foodYard(groundShadow)
+  const counters=kioskVendors(scene)
   scene.add(crowds.root,diners.root)
   const rentalCars=new Map<T.Group,Parked>()
   const displaced=new Map<number,Parked>()
@@ -1550,7 +1552,7 @@ export async function explore(
       const d=distance([x,z],focusedShop.p)
       const label=entryName(focusedShop)
       const kind='venue' in focusedShop?'Entrance':businesses[focusedShop.slot%12]
-      setAction({id:'shop',label:(d<1.7?'Enter ':'Walk to ')+label,sub:privateEntry?
+      setAction({id:'shop',label:('stall' in focusedShop&&focusedShop.stall?'Order at ':d<1.7?'Enter ':'Walk to ')+label,sub:privateEntry?
         '#'+privateEntry.number+' is private · Food '+Math.ceil(d)+' m away':kind+(d<1.7?' · Open':' · '+Math.ceil(d)+' m')})
     }else {
       focusedShop=undefined
@@ -1880,6 +1882,7 @@ export async function explore(
     const rightOfWay=ride?(following&&trip?reservePath(ride,trip,observer):[]):crossingPriority(x,z)
     autos.tick(dt,time,[x,z],district.roads,district.parked,[observer,...streetObjects,...crowds.people],rightOfWay)
     diners.tick(time,dt,[x,z])
+    counters.tick(district.shops,x,z,time)
     vendor.tend(time,[x,z])
     if (
       Math.hypot(shadowX - x, shadowZ - z) > 4.7 || time-shadowAt>(software?.33:.13)||
@@ -2174,6 +2177,7 @@ export async function explore(
     crowds.reset()
       cable?.destroy()
       diners.dispose()
+      counters.dispose()
       vendor.dispose()
       transport.destroy()
       avatar.dispose()

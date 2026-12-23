@@ -6,9 +6,10 @@ import {shopTitle} from './shop-access'
 import {colorsByShop} from './shop-names'
 import {counterActions,hasMenu} from './neighborhood-counter'
 import {placeSetting} from './place-setting'
+import {counterHost} from './market-stalls'
 import {makeFigure} from './figures'
 import {skyline} from './room-shell'
-import {pendant} from './retail'
+import {chalk,pendant} from './retail'
 import type {V} from './geometry'
 
 const oak=0x643a25,black=0x28231f,brass=0xbc904a,cream=0xffebc6
@@ -133,17 +134,79 @@ function neighbor(k:RoomKit,id:number,x:number,z:number,angle:number,height=0,co
   })
 }
 
+// A kiosk is only the depth of a serving hatch. The player stays outside.
+function walkUp(k:RoomKit,d:ShopDoor,paint:number,person:number){
+  k.halfWidth=1.57
+  k.length=3.55
+  k.start={x:-.1,y:1.601,z:-.84,yaw:-.148,tilt:-.122}
+  const f=k.carpentry,m=k.hardware
+  const finish=k.finish(0xdda870,'ash',[3,1.6])
+  const chalkboard=0x233633
+  k.box([0,.964,-1.765],[3.15,.099,.882],finish,.015)
+  k.box([0,.42,-1.84],[3.057,1.02,.586],paint,.009)
+  k.box([0,1.376,-3.115],[3.143,2.76,.106],chalkboard,0)
+  for(let i=-13;i<=13;i++)f.box([i*.115,.526,-1.527],[.018,.931,.019],oak)
+  f.box([0,.916,-1.524],[3.117,.043,.049],brass)
+  f.box([0,.428,-3.031],[3.035,.842,.113],paint)
+  k.box([0,.82,-2.94],[3.108,.062,.47],finish,.005)
+  k.box([0,-.049,-1.36],[8.55,.094,4.714],k.finish(0x9b8c77,'tile',[6,4]),0)
+  k.box([0,2.409,-2.138],[3.148,.067,2.202],cream,0)
+  for(let i=-5;i<=5;i++){
+    const color=i%2?cream:paint
+    f.box([i*.289,2.336,-1.434],[.289,.035,1.093],color)
+    f.box([i*.289,2.229,-.891],[.289,.222,.026],color)
+  }
+  for(const side of [-1,1]){
+    const x=side*1.515
+    m.rod([x,.034,-1.652],[x,2.394,-1.652],.044,0x869493,10)
+    f.box([x,1.236,-2.51],[.106,2.472,1.147],paint)
+    pendant(k,side*.847,2.286,-1.964,paint,.566)
+    for(let i=0;i<4;i++){
+      const u=side*(.5+i*.115)
+      const color=[0x445337,0x672b17,0x9e4d2c,0x51371a][i]
+      k.porcelain.rod([u,.851,-2.861],[u,1.011,-2.861],.04,color,12,.037)
+      k.porcelain.rod([u,1.011,-2.861],[u,1.081,-2.861],.037,color,12,.017)
+      k.porcelain.rod([u,.891,-2.861],[u,.962,-2.861],.041,cream,12)
+      m.rod([u,1.081,-2.861],[u,1.094,-2.861],.019,brass,12)
+    }
+  }
+  const rows=counterActions(k.world,d.slot,d.listing).map(a=>[a.label,'$'+Math.abs(a.cost??0)])
+  chalk(k,[-.911,1.624,-3.032],0,1.033,.92,'On the menu',rows)
+  chalk(k,[.911,1.624,-3.032],0,1.033,.92,shopTitle(d),[['Order here','↓'],['Takeaway','✓'],['San Francisco','CA']],'#263333')
+  for(let i=0;i<3;i++){
+    const u=-.91+i*.139
+    for(let j=0;j<9-i;j++){
+      const y=1.014+j*.016
+      k.porcelain.rod([u,y,-1.741],[u,y+.118,-1.741],.034,cream,14,.052)
+      k.porcelain.rod([u,y+.116,-1.741],[u,y+.123,-1.741],.054,0xbc9374,14)
+    }
+  }
+  k.box([.629,1.042,-1.82],[.343,.056,.241],black,.017)
+  k.box([.629,1.166,-1.84],[.278,.197,.048],black,.024)
+  k.decal([.629,1.17,-1.814],.244,.161,g=>{
+    g.fillStyle='#283e3c';g.fillRect(0,0,360,240)
+    g.fillStyle='#ffefb3';g.font='bold 42px sans-serif';g.textAlign='center'
+    g.fillText('TAP TO PAY',180,93,320)
+    g.strokeStyle='#c3ded3';g.lineWidth=7
+    for(const r of [16,32,48]){g.beginPath();g.arc(180,190,r,pi*1.27,pi*1.73);g.stroke()}
+  },[0,0,0],k.static,360,240)
+  neighbor(k,person,.057,-2.476,-.11,0,true)
+  k.serving=placeSetting(k,9)
+  k.mark('order',[0,1.074,-1.53],'Order at the window',['@menu'],k.serving.eye)
+}
+
 export function shopInterior(k:RoomKit,d:ShopDoor){
   k.kind='shop'
   k.home=false
   k.shop=d
   const {slot}=d,i=slot%12
   const color=colorsByShop[i][Math.floor(slot/12)]
+  const person=counterHost(slot)
+  if(d.stall)return walkUp(k,d,color,person)
   furnishShop(k,i,true)
   layout(k,i)
   storefront(k,d,color)
   skyline(k)
-  const person=-1-((slot*7+4)%11)
   if(i===9){
     neighbor(k,person,.337,-2.638,-.14,0,true)
     neighbor(k,-4,-1.544,-.76,pi-.05,.331)

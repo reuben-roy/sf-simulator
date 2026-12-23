@@ -9,13 +9,14 @@ type Props={
   w:World
   name:string
   slot:number
+  stall?:boolean
   table:ReturnType<typeof placeSetting>
   buy:(a:Act)=>void
   menu:Act[]
   close:()=>void
   sound?:(what:'plate'|'sip'|'bite'|'bowl')=>void
 }
-export function LunchMenu({w,name,slot,table,buy,menu,close,sound}:Props){
+export function LunchMenu({w,name,slot,stall,table,buy,menu,close,sound}:Props){
   const [selected,pick]=useState(Math.max(0,menu.findIndex(a=>!disabled(w,a))))
   const [paid,receipt]=useState<{action:Act;food:number;energy:number;count:number}|null>(null)
   const [bites,chew]=useState(0)
@@ -95,7 +96,7 @@ export function LunchMenu({w,name,slot,table,buy,menu,close,sound}:Props){
     </article>:<div class="dish-progress">
       <span>{done?<Check size={18}/>:<Icon size={18}/>}<b>{paid.action.label}</b><small>{done?credit:duration(item.minutes)+' · '+dollars(-(item.cost||0))+' paid'}</small></span>
       <button class="order-food" disabled={busy} onClick={serve}>
-        {done?'Stand up':drink?'Take a sip':current==='soba'||current==='udon'?'Taste the noodles':'Take a bite'} <kbd>E</kbd>
+        {done?stall?'Step away':'Stand up':drink?'Take a sip':current==='soba'||current==='udon'?'Taste the noodles':'Take a bite'} <kbd>E</kbd>
       </button>
     </div>}
   </section>

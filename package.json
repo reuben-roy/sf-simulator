@@ -20,6 +20,7 @@
     "test:cast": "node tests/browser-cast.mjs",
     "test:routes": "ROAM_ALL=1 tsx --test tests/roam.test.ts",
     "test:driving": "node tests/street-driving.mjs",
+    "test:business": "node tests/business.mjs",
     "test:map": "node tests/first-drive.mjs",
     "test:directory": "DIRECTORY_ALL=1 tsx --test tests/directory-drives.test.ts tests/sites.test.ts",
     "test:drive": "DRIVE_ALL=1 TRAFFIC_ALL=1 tsx --test tests/drives.test.ts"

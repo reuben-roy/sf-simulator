@@ -284,7 +284,7 @@ export function walkIn(canvas:HTMLCanvasElement,house:WalkIn,read:()=>IndoorFram
           aim.tilt=-.714;aim.yaw=.111
         }else{
           aim.x=x-.1;aim.y=y+.654;aim.z=z+.802
-          aim.yaw=ratio<.86?0:-.362
+          aim.yaw=ratio<.86?0:k.shop?.stall?-.243:-.362
           aim.tilt=ratio<.86?-.015:-.178
         }
       }

@@ -212,8 +212,8 @@ export default function Room(props:RoomProps) {
       room.current=r
       setSpots([...r.k.hot.values()])
       move.current=walkIn(film,r,()=>live.current,c.signal)
-      if(props.shop||r.k.front&&['market','bakery','cafe'].includes(r.k.kind))live.current.audio?.shopbell()
-      const activity=props.startAt&&r.k.hot.get(props.startAt)
+      if(props.shop&&!props.shop.stall||r.k.front&&['market','bakery','cafe'].includes(r.k.kind))live.current.audio?.shopbell()
+      const activity=props.shop?.stall?r.k.hot.get('order'):props.startAt&&r.k.hot.get(props.startAt)
       if(activity&&activity.key!=='duet')useSpot(activity)
       const guest=reply&&r.k.hot.get('actor-'+reply.from)
       if(guest){move.current.examine(guest);hint(false)}
@@ -292,9 +292,10 @@ export default function Room(props:RoomProps) {
       <button onClick={props.toggleSound} aria-label={props.sound?'Mute room':'Room sound on'}>{props.sound?<Volume2 size={18}/>:<VolumeX size={18}/>}</button>
       <button aria-label="Close scene" title="Leave (Esc)" onClick={props.exit}><DoorOpen size={19}/><span>Leave</span></button>
     </header>}
-    {eating&&props.shop&&room.current?.k.serving&&<LunchMenu w={w} name={shopTitle(props.shop)} slot={props.shop.slot} menu={props.acts}
+    {eating&&props.shop&&room.current?.k.serving&&<LunchMenu w={w} stall={props.shop.stall} name={shopTitle(props.shop)} slot={props.shop.slot} menu={props.acts}
       table={room.current.k.serving} buy={props.take} sound={what=>props.sound?.table(what)} close={()=>{
         move.current?.cancel();order(false)
+        if(props.shop?.stall)props.exit()
       }}/>}
     {duet&&room.current?.k.performance&&room.current.k.band&&<LastNumber w={w} band={room.current.k.band} routine={room.current.k.performance} audible={!!props.sound} toggle={props.toggleSound} finish={a=>{
       move.current?.cancel();dance(false)
