@@ -104,7 +104,8 @@ try {
     .click()
   await click(p, /^Muni/)
   await click(p, 'Dismiss')
-  await p.locator('.interact').filter({ hasText: 'Crissy Field' }).waitFor()
+  await p.locator('.street-name').filter({ hasText: 'Crissy Field' }).waitFor()
+  await btn(p, 'Interact · Call the dog races').waitFor()
   await scene(p, 'bridge')
   await click(p, 'Map')
   await p
