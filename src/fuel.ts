@@ -25,7 +25,7 @@ function station([code,x,z,yaw,half,back,drive,mask]:[string,number,number,numbe
     fixtures.push({x,z,r:Math.hypot(w,h)+.66,points})
   }
   for(const u of islands)block(u,0,1.348,.517)
-  block(...price,.431,.729)
+  block(...price,.431,.82)
   for(let j=0;j<mask.length;j+=2)sheds.add(mask[j]*100000+mask[j+1])
   return {code,site,at,local,x,z,c,s,middle,drive,back,half,yaw,price,fixtures,islands,pump}
 }

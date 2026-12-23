@@ -206,15 +206,18 @@ function forecourt(a:Station,m:Batch,p:Paving,signs:SignWriter,distance:number){
   const level=pavement(px,pz)
   box(px,pz,level-.223,.858,.432,1.635,0x9b9891)
   box(px,pz,level+.172,.861,.084,1.639,0xddd5c6)
-  box(px,pz,level+.201,.386,4.776,.775,main)
-  box(px,pz,level+1.92,.55,2.77,1.928,main)
-  box(px,pz,level+2.12,.315,2.752,.38,main)
-  box(px,pz,level+4.625,.629,.159,2.011,accent)
+  // Where a short driveway puts the sign under the canopy its pedestal
+  // is shorter. Keep the lettering and the fuel grades at full size.
+  const cap=pz-1.01<depth?Math.max(.758,high-level-3.49):1.92
+  box(px,pz,level+.201,.386,cap+2.65,.775,main)
+  box(px,pz,level+cap,.55,2.77,1.928,main)
+  box(px,pz,level+cap+.2,.315,2.658,.38,main)
+  box(px,pz,level+cap+2.705,.629,.159,2.011,accent)
   for(const dir of [-1,1]){
-    sign(branding,fascia,px+.286*dir,pz,level+3.793,0,-dir*.934,.831)
+    sign(branding,fascia,px+.286*dir,pz,level+cap+1.873,0,-dir*.934,.831)
     const grades=[['Regular','5.00'],['Plus','5.19'],['Premium','5.39']]
     for(const [i,[name,value]] of grades.entries()){
-      sign('price-'+i,priceLine(name,value),px+.296*dir,pz,level+3.185-i*.572,0,-dir*.861,.498)
+      sign('price-'+i,priceLine(name,value),px+.296*dir,pz,level+cap+1.265-i*.572,0,-dir*.861,.498)
     }
   }
 }

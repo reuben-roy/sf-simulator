@@ -4,7 +4,7 @@ import {survey,district} from '../tools/site-survey'
 import {modelBuilding,nearbyBuildings} from '../src/buildings'
 import {Batch} from '../src/geometry'
 import {Pathways,type ShopDoor} from '../src/pathways'
-import {type XY,distance,project} from '../src/terrain'
+import {type XY,distance,project,nearAsphalt} from '../src/terrain'
 import {business,destinationQuery,localSites,searchDirectory} from '../src/directory'
 import {shopTitle,walkToShop} from '../src/shop-access'
 import {atCounter,diningStyle,foodAccess,kiosks} from '../src/food-fronts'
@@ -93,6 +93,18 @@ test('restaurant signs and dishes agree when visiting different kitchens',()=>{
     assert.ok(acts[0].outcome.startsWith(a.label))
   }
 })
+test('gas pumps, signs and driveways respect both sides of divided streets',()=>{
+  for(const a of stations){
+    for(const obj of a.fixtures){
+      for(const p of [[obj.x,obj.z] as XY,...obj.points])
+        assert.ok(!nearAsphalt(...p,.38),a.site.address+' fixture overlaps a road')
+    }
+    for(let u=-a.half;u<=a.half;u+=.26)for(let v=0;v<a.drive-.15;v+=.29){
+      assert.ok(!nearAsphalt(...a.at(u,v),0),a.site.address+' pavement overlaps a lane')
+    }
+  }
+})
+
 test('all fuel stops have collision-free arrivals, a safe exit and a working pump',()=>{
   const w=replay(run),body=activeBody(w.lead)
   const missing:string[]=[]

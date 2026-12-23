@@ -1,7 +1,7 @@
 import {writeFileSync} from 'node:fs'
 import {survey,parcels,district,round} from './site-survey'
 import {type Listing,cleanName} from '../src/directory'
-import {along,contains,distance,ground,nearest,onLand,type XY} from '../src/terrain'
+import {along,contains,distance,ground,nearAsphalt,nearest,onLand,type XY} from '../src/terrain'
 
 // The building survey includes solid volumes for the open roofs over
 // pumps. Rebuild these as drivable canopies at the registered parcels.
@@ -77,12 +77,27 @@ function choose(site:Listing){
   }
   return pick
 }
+// The chosen street may be the far carriageway of a divided road.
+// Sweep the full forecourt width up to the first edge of asphalt.
+function apron(record:unknown[]){
+  const [,x,z,yaw,half,,depth]=record as [string,number,number,number,number,number,number]
+  const c=Math.cos(yaw),s=Math.sin(yaw)
+  for(let v=0;v<depth;v+=.10)for(let i=-24;i<=24;i++){
+    const u=i*half/24
+    if(nearAsphalt(x+u*c+v*s,z-u*s+v*c,.04)){
+      if(v<4.9)throw Error('Insufficient driveway for '+record[0])
+      return round(Math.min(depth,v))
+    }
+  }
+  return depth
+}
 const entries=(await survey(true)).filter(e=>e.kind==='gas')
 const out=[]
 for(const site of entries){
   const result=choose(site)
   if(result){
     console.log(result.details)
+    result.record[6]=apron(result.record)
     out.push(result.record)
   }else console.log('NO LOT',site.code,site.address,...site.point)
 }
