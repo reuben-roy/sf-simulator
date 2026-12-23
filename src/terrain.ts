@@ -155,6 +155,39 @@ export function streets() {
   }
   return roads
 }
+// Include the full paved width and eight metres of sidewalk in each cell.
+// Queries at corners must see crossing and parallel roads, even on a bend.
+const roadCells = new Map<number, Road[]>()
+const emptyCell: Road[] = []
+const tile = (n: number) => Math.floor(n / 32)
+export function streetsAt(x: number, z: number) {
+  if (!roadCells.size) for (const r of streets()) {
+    const radius = r.width + 8
+    const xmin = tile(Math.min(r.a[0], r.b[0]) - radius)
+    const xmax = tile(Math.max(r.a[0], r.b[0]) + radius)
+    const zmin = tile(Math.min(r.a[1], r.b[1]) - radius)
+    const zmax = tile(Math.max(r.a[1], r.b[1]) + radius)
+    for (let ix = xmin; ix <= xmax; ix++) for (let iz = zmin; iz <= zmax; iz++) {
+      const key = ix + iz * 2048
+      let near = roadCells.get(key)
+      if (!near) roadCells.set(key, near = [])
+      near.push(r)
+    }
+  }
+  return roadCells.get(tile(x) + tile(z) * 2048) ?? emptyCell
+}
+// An intersection includes both road surfaces. In particular, a point can be
+// closest to the centreline of an alley while well inside the crossing street.
+export function coveredByRoad(x: number, z: number, roads: Road[], inset: number) {
+  return roads.some(r => {
+    const dx = x - r.a[0], dz = z - r.a[1], half = r.width - inset
+    if (Math.abs(dx) > r.len + half || Math.abs(dz) > r.len + half) return false
+    const along = Math.max(0, Math.min(dx * r.dx + dz * r.dz, r.len))
+    return (dx - along * r.dx) ** 2 + (dz - along * r.dz) ** 2 <= half * half
+  })
+}
+export const nearAsphalt = (x: number, z: number, clearance: number) =>
+  coveredByRoad(x, z, streetsAt(x, z), -clearance)
 export function along(r: Road, p: number, off = 0): XY {
   return [r.a[0] + r.dx * p - r.dz * off, r.a[1] + r.dz * p + r.dx * off]
 }

@@ -6,7 +6,7 @@ import {inCrossing} from './zebra'
 import { collides, type Collider } from './buildings'
 import { insideLandmark } from './landmarks'
 import { obstacle } from './locomotion'
-import { along,ground,nearest,onLand,type Road,type XY } from './terrain'
+import { along,coveredByRoad,ground,nearest,onLand,type Road,type XY } from './terrain'
 import {laneWidth, angleBetween} from './lanes'
 import {overlaps,type Box} from './clearance'
 import type { Parked } from './streetscape'
@@ -53,16 +53,6 @@ export function riding(mode:Transport,p:XY,yaw:number):VehicleState{
 }
 export function offset([x,z]:XY,heading:number,forward:number,right:number):XY {
   return [x+Math.sin(heading)*forward-Math.cos(heading)*right,z+Math.cos(heading)*forward+Math.sin(heading)*right]
-}
-// An intersection includes both road surfaces. In particular, a point can be
-// closest to the centreline of an alley while well inside the crossing street.
-function coveredByRoad(x: number, z: number, roads: Road[], inset: number) {
-  return roads.some(r => {
-    const dx = x - r.a[0], dz = z - r.a[1], half = r.width - inset
-    if (Math.abs(dx) > r.len + half || Math.abs(dz) > r.len + half) return false
-    const along = bound(dx * r.dx + dz * r.dz, 0, r.len)
-    return (dx - along * r.dx) ** 2 + (dz - along * r.dz) ** 2 <= half * half
-  })
 }
 export function legalRoadPosition(point:XY,angle:number,mode:Transport,area:District) {
   const car=mode==='car'

@@ -2,7 +2,7 @@ import type { Material,WebGLProgramParametersWithUniforms } from 'three'
 import type { Outdoors } from './outdoors'
 import { DoubleSide, MeshLambertMaterial, type Mesh } from 'three'
 import { Batch, texture, type V } from './geometry'
-import { ground, seeded, type Road } from './terrain'
+import { ground, nearAsphalt, seeded, type Road } from './terrain'
 
 type Random = () => number
 const tau = Math.PI * 2
@@ -287,7 +287,7 @@ function spread(b:Batch,base:V,index:number,heading:number,width:number,height:n
 
 export function tree(m:Batch,x:number,z:number,r:Random,close:boolean,road?:Pick<Road,'dx'|'dz'>,height?:number,species=0) {
   const seed=Math.floor(r()*4294967296)
-  if(typeof document==='undefined')return
+  if(typeof document==='undefined'||nearAsphalt(x,z,.38))return
   const rand=seeded(seed)
   const grove=seed<4096 && !road
   const broad=rand()>.54 || grove
@@ -331,6 +331,7 @@ export function tree(m:Batch,x:number,z:number,r:Random,close:boolean,road?:Pick
 }
 
 export function palm(m: Batch, x: number, z: number, height: number): void {
+  if(nearAsphalt(x,z,.38))return
   const r = seeded(x * 913 + z * 8737),
     y = ground(x, z)
   const foot: V = [x, y - 0.19, z]

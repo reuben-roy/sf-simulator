@@ -14,7 +14,7 @@ import {marketStalls} from './market-stalls'
 import {nearStall,stallBounds} from './food-fronts'
 import {forecourts} from './fuel-pumps'
 import {fuelAt,nearbyFixtures} from './fuel'
-import {plantStreet} from './plantings'
+import {parkTree,plantStreet} from './plantings'
 import {inPlaza,musicSquare} from './concourse'
 import {trackwork} from './rails'
 import {grass} from './grass'
@@ -25,6 +25,7 @@ import { Batch, surface, type V } from './geometry'
 import {
   ground,
   junction,
+  nearAsphalt,
   along,
   seeded,
   park,
@@ -233,11 +234,11 @@ function localRoad(
         pole = t + s * 10.7
       plaque(t + s * 11.42, -(w - 0.34) * s, 0.89, 0.49, 0.091, 3)
       const hydrantAt=along(r,t+s*10.86,-u)
-      if(!fuelAt(...hydrantAt,1.4)){
+      if(!fuelAt(...hydrantAt,1.4)&&!nearAsphalt(...hydrantAt,.22)){
         posts.push({p:hydrantAt,angle:0,width:.148,length:.148,reason:'Hydrant'})
         hydrant(solid, r, t + s * 10.86, -u)
       }
-      if(fuelAt(...along(r,pole,u),1.4))continue
+      if(fuelAt(...along(r,pole,u),1.4)||nearAsphalt(...along(r,pole,u),.2))continue
       posts.push({p:along(r,pole,u),angle:0,width:.053,length:.053,reason:'Signpost'})
       solid.rod(pos(pole, u, 0.13), pos(pole, u, 2.61), 0.047, 0x565b59, 5)
       if (!r.major) {
@@ -266,7 +267,7 @@ function localRoad(
       if (Math.abs(tx - t) < 119) {
         const off = wireSide * (w + 0.46)
         const [a, b] = along(r, t, off)
-        if (!fuelAt(a,b,1.35)&&!nearStall(a,b)&&Math.hypot(x - a, z - b) > 5.75){
+        if (!fuelAt(a,b,1.35)&&!nearStall(a,b)&&!nearAsphalt(a,b,.24)&&Math.hypot(x - a, z - b) > 5.75){
           supports.push(t)
           posts.push({p:[a,b],angle:0,width:.16,length:.16,reason:'Utility pole'})
         }
@@ -283,7 +284,7 @@ function localRoad(
       plaque(t, side * (w + 1.27 + offset * 0.86), 0.81, 0.52, 0.206, 6)
       if (offset > 0.55)
         plaque(t + 5.8, side * (0.7 + offset * 0.55), 0.94, 0.94, 0.085, 2)
-      if (offset > 0.65) {
+      if (offset > 0.65 && !nearAsphalt(...along(r,t,(w+.52)*side),.18)) {
         const u = (w + 0.52) * side
         solid.rod(pos(t, u, 0.15), pos(t, u, 2.61), 0.03, 0x56635d, 4)
         solid.box(...pos(t, u, 1.95), 0.45, 0.64, 0.04, 0xecebe4, dx, dz)
@@ -298,7 +299,7 @@ function localRoad(
         v = rand()
       const d = Math.hypot(px - x, pz - z)
       if (
-        d > 138 || inCrossing([px,pz]) ||fuelAt(px,pz,1.85)||nearStall(px,pz)||
+        d > 138 || nearAsphalt(px,pz,.38) || inCrossing([px,pz]) ||fuelAt(px,pz,1.85)||nearStall(px,pz)||
         (side === wireSide && supports.some((n) => Math.abs(n - t) < 3.2)) ||
         d < 8.2 ||
         meadow(px, pz) ||
@@ -424,6 +425,7 @@ export function* growDistrict(x: number, z: number, mat: Batches) {
   const area = new T.Group()
   const paths=new Pathways()
   const posts:Box[]=[]
+  const parkTrunks:XY[]=[]
   const paving = new Paving(),
     solid = new Batch(),
     walls = new Batch()
@@ -459,18 +461,18 @@ export function* growDistrict(x: number, z: number, mat: Batches) {
       if (
         inPark &&
         !meadow(i, j) &&
-        Math.hypot(i - x, j - z) < 245 &&
-        Math.hypot(i + 8 - x, j + 8 - z) > 21
+        Math.hypot(i - x, j - z) < 245
       ) {
-        const random = seeded(i * 6899 + j * 3589)
-        const tx = i + random() * 16,
-          tz = j + random() * 16
+        const stem=parkTree(i,j)
+        if(!stem)continue
+        const {x:tx,z:tz,random}=stem
         if (
-          random() > 0.23 &&
           Math.hypot(tx - parkStart[0], tz - parkStart[1]) > 32 &&
           !inCommons(tx,tz) && !inPlaza(tx,tz) && !onTrail(tx, tz)
-        )
+        ) {
+          parkTrunks.push([tx,tz])
           tree(solid, tx, tz, random, Math.hypot(i - x, j - z) < 78)
+        }
       }
     }
   }
@@ -523,7 +525,8 @@ export function* growDistrict(x: number, z: number, mat: Batches) {
   houses.push(...stallBounds(x,z,170))
   marketStalls(solid,paths,x,z)
   if(typeof document!=='undefined'&&typeof document.createElement==='function')paths.signs.install(area)
-  const trunks=plantStreet(solid,x,z,around,houses)
+  const trunks=plantStreet(solid,x,z,houses)
+  trunks.push(...parkTrunks)
   yield
   paving.add(area, mat.paint)
   yield

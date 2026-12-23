@@ -4,7 +4,7 @@ import {fuelAt} from './fuel'
 import {islandCanopy} from './island'
 import {bytes,inflate} from './pack'
 import { type Batch } from './geometry'
-import { along, distance, ground, nearest, onLand, park, type Road, seeded, type XY } from './terrain'
+import { along, distance, ground, nearAsphalt, nearest, onLand, park, streetsAt, seeded, type XY } from './terrain'
 import { type Collider, collides } from './buildings'
 import { palm,tree } from './trees'
 import { inPlaza } from './concourse'
@@ -42,26 +42,38 @@ const nearTrees=(x:number,z:number,range:number,visit:(x:number,z:number,code:nu
 
 // Survey coordinates are snapped to the sidewalk where our street
 // cross-section is a little wider or narrower than the physical curb.
-export function plantStreet(m:Batch,x:number,z:number,roads:Road[],houses:Collider[]){
-  const local=roads.filter(r=>nearest(x,z,[r]).dist<212)
+export function sidewalkTree(x:number,z:number){
+  const local=streetsAt(x,z)
+  if(!local.length)return
+  const {road:r,t,dist}=nearest(x,z,local)
+  if(dist>r.width+7.5||t<5||r.len-t<5||dist<1.25)return
+  const side=Math.sign((z-r.a[1])*r.dx-(x-r.a[0])*r.dz)
+  const p=along(r,t,(r.width+.69)*side)
+  if(nearAsphalt(...p,.38)||fuelAt(...p,2.6)||nearStall(...p))return
+  return {p,r}
+}
+
+export function parkTree(i:number,j:number){
+  const random=seeded(i*6899+j*3589)
+  const x=i+random()*16,z=j+random()*16
+  if(random()<=.23||!park(x,z)||!onLand(x,z)||nearAsphalt(x,z,.85))return
+  if(fuelAt(x,z,2.6)||nearStall(x,z))return
+  return {x,z,random}
+}
+
+export function plantStreet(m:Batch,x:number,z:number,houses:Collider[]){
   const born:XY[]=[]
   nearTrees(x,z,170,(tx,tz,code,d)=>{
-    if(d<5||inPlaza(tx,tz)||!local.length)return
-    const {road:r,t,dist}=nearest(tx,tz,local)
-    if(dist>r.width+7.5||t<5||r.len-t<5||dist<1.25)return
-    const dir=Math.sign((tz-r.a[1])*r.dx-(tx-r.a[0])*r.dz)
-    const xy=along(r,t,(r.width+.69)*dir)
-    const [a,b]=xy
-    if(fuelAt(a,b,2.6)||nearStall(a,b)||nearRoad(a,b)||collides(houses,a,b)||born.some(p=>distance(xy,p)<3.33))return
+    if(inPlaza(tx,tz))return
+    const spot=sidewalkTree(tx,tz)
+    if(!spot)return
+    const {p:xy,r}=spot,[a,b]=xy
+    if(collides(houses,a,b)||born.some(p=>distance(xy,p)<3.33))return
     born.push(xy)
     const random=seeded(tx*83131+tz*33773+1123)
     if((code>>5)===1)palm(m,a,b,4+canopyHeight(code)*.795)
     else tree(m,a,b,random,d<53,r,canopyHeight(code),code>>5)
   })
-  function nearRoad(a:number,b:number){
-    const q=nearest(a,b,local)
-    return q.dist<q.road.width+.38
-  }
   return born
 }
 
@@ -72,12 +84,16 @@ function groves(){
   if(silhouettes.size)return
   const lists=new Map<number,number[]>()
   function put(x:number,z:number,h:number,y=ground(x,z)-.85){
+    if(nearAsphalt(x,z,.38))return
     const id=Math.floor(x/1088)+128*Math.floor(z/1088)
     if(!lists.has(id))lists.set(id,[])
     lists.get(id)!.push(x,y,z,h)
   }
   for(const list of records.values())for(let i=0;i<list.length;i+=3){
-    put(list[i],list[i+1],canopyHeight(list[i+2])*1.22)
+    const x=list[i],z=list[i+1],h=canopyHeight(list[i+2])*1.22
+    const spot=sidewalkTree(x,z)
+    if(spot)put(...spot.p,h)
+    else put(x,z,h)
   }
   const r=seeded(1237)
   for(let x=-8260;x<3260;x+=21)for(let z=-4680;z<6620;z+=21){
