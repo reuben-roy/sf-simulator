@@ -155,7 +155,9 @@ export function pool(palette:Finishes){
     if(wheel)motion=neutral
     const same=motion===neutral&&staticPaint.get(key)
     if(same)return same
-    const m=new T.MeshLambertMaterial({color:tint,side:T.DoubleSide,transparent:glass,depthWrite:!glass,forceSinglePass:true})
+    // The cabin and shell share edges. Rendering the back of an interior
+    // trim panel can otherwise cover the paint below the rear window.
+    const m=new T.MeshLambertMaterial({color:tint,side:glass?T.DoubleSide:T.FrontSide,transparent:glass,depthWrite:!glass,forceSinglePass:true})
     m.customProgramCacheKey=()=>glass?'fleet-glass':'fleet-shell'
     m.onBeforeCompile=s=>{
       districtShader(s,palette.air)
