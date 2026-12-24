@@ -131,6 +131,13 @@ try{
   console.log('Arrived',counts(end),'after',Date.now()-start,'ms','visible',await street.getAttribute('data-rubble'))
   await writeFile(out+'/tower.json',JSON.stringify({mid,end}))
   await snap('resident')
+  const hint=page.locator('.street-help')
+  if(phone){
+    assert.match(await hint.innerText(),/Stick to walk.*Drag to look/)
+    assert.equal(await hint.locator('kbd').count(),0)
+  }else{
+    assert.equal(await hint.locator('kbd').filter({hasText:/^[MI]$/}).count(),2)
+  }
   console.log('Dispatch',await page.locator('[data-rescue]').getAttribute('data-rescue'))
   await page.waitForFunction(()=>document.querySelector('[data-rescue]')?.dataset.rescue==='on scene')
   await page.waitForTimeout(3100)

@@ -68,6 +68,7 @@ export default function Street(
   const turn=useRef<HTMLDivElement>(null)
   const [following,setFollowing]=useState(false)
   const [hint, setHint] = useState(true)
+  const [touch] = useState(() => matchMedia('(pointer: coarse)'))
   const [compact,collapse]=useState(false)
   const [dismissed,dismiss]=useState(false)
   const offer=morningChoice(props.world)&&here(props.world).key==='powell'
@@ -325,10 +326,12 @@ export default function Street(
       )}
       {ready && hint && !props.guide && !action && (
         <button class="street-help" onClick={() => setHint(false)}>
-          <span>
-            <kbd>W A S D</kbd> Walk <kbd>⇧</kbd> Run ·{' '}
-          </span>
-          <b>Drag</b> to look · <kbd>M</kbd> Map · <kbd>I</kbd> Instructions
+          {touch.matches ? <><b>Stick</b> to walk · <b>Drag</b> to look</> : <>
+            <span>
+              <kbd>W A S D</kbd> Walk <kbd>⇧</kbd> Run ·{' '}
+            </span>
+            <b>Drag</b> to look · <kbd>M</kbd> Map · <kbd>I</kbd> Instructions
+          </>}
         </button>
       )}
     </div>
