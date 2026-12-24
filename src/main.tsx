@@ -45,7 +45,7 @@ import {
   Footprints,
 } from 'lucide-preact'
 import { people, person, type Person } from './people'
-import { place, work, same, destinations, close, type Place } from './places'
+import { place, work, same, destinations, close, roadside, type Place } from './places'
 import {
   maxSteps,
   replay,
@@ -69,7 +69,7 @@ import {
   opportunities,
   arrivals,
   conversation,
-  disabled,
+  disabled as baseDisabled,relief,
   execute,
   bond,
   friends,
@@ -118,7 +118,7 @@ import {sheetMusic,songbook,sheetBass} from './last-dance'
 import {FilmStill} from './FilmViewer'
 import Room from './Room'
 import type {ThroughWindow} from './rooms'
-import {roomKind,hasInterior} from './room-kit'
+import {roomKind,hasInterior as furnished} from './room-kit'
 import {KiteGame} from './KiteGame'
 import {launch,type Flight} from './flight'
 import {borrow,type Scope} from './optics'
@@ -136,6 +136,11 @@ import {PennyPalace} from './PennyPalace'
 import './marquee.css'
 import {Breakaway,BreakawayLink} from './breakaway/Breakaway'
 import './breakaway/overlay.css'
+import './structures/aftermath.css'
+import {inAftermath} from './structures/ledger'
+import {damage,readAftermath,type Incident} from './structures/city'
+import {nearest as nearestRoad,along as roadPoint,onLand as isLand} from './terrain'
+import {HardHat,ArrowLeft} from 'lucide-preact'
 import {Instructions} from './Instructions'
 import {counterActions} from './neighborhood-counter'
 import type {ShopDoor} from './pathways'
@@ -394,6 +399,21 @@ function SelectLife({
     </div>
   )
 }
+function hasInterior(w:World,venue:boolean){
+  return !damage?.has(here(w))&&furnished(w,venue)
+}
+function disabled(w:World,a:Act){
+  return damage?.blocks(a,here(w),atHome(w),atWork(w))||baseDisabled(w,a)
+}
+function approach(call:Incident){
+  let at=damage!.approach(call)
+  if(!isLand(...at)){
+    const {road,t}=nearestRoad(...call.at)
+    at=roadPoint(road,t,road.width+1.58)
+    if(!isLand(...at))at=roadPoint(road,t)
+  }
+  return at
+}
 function Game() {
   const [initial] = useState(readShelf)
   const [saves, setSaves] = useState(initial.saves)
@@ -581,6 +601,20 @@ function Game() {
     const lead=selection?people.find(p=>p.name.toLowerCase()===selection||String(p.id)===selection)?.id:example?.first??(morning?29:Number(document.documentElement.dataset.seat))
     if(!lead)return
     const prior=example?initial.saves.find(s=>s.run.first===example.first&&example.steps.every((step,i)=>s.run.steps[i]===step)):from?continueLife(lead,initial.saves):selection?initial.saves.find(s=>s.run.first===lead):lastPlayed(initial.saves)
+    if(damage?.focus&&query.get('visit')==='latest'){
+      const incident=damage.focus
+      const [x,z]=approach(incident)
+      const place=roadside([x,z]),yaw=Math.atan2(incident.at[0]-x,incident.at[1]-z)
+      const first=prior?replay(prior.run).lead:lead
+      const url=new URL(location.href)
+      url.searchParams.delete('visit')
+      history.replaceState(history.state,'',url)
+      if(isLand(x,z)){
+        const street={lead:first,step:1,place,x,z,yaw,mode:'foot' as const,eyes:false,route:'',metre:0}
+        begin({first,steps:['visit:'+place],street},undefined,true)
+        return
+      }
+    }
     if(prior){
       begin(prior.run,prior.key,true)
       if(!prior.key)setNotice('Copied this life into the new build. Your previous checkpoint is unchanged.')
@@ -716,6 +750,7 @@ function Game() {
           </button>
         )}
         {!flat&&<BreakawayLink save={()=>freeze.current?.()}/>}
+        {damage&&<a class="quiet" href="?scene=life" onClick={()=>freeze.current?.()}><ArrowLeft/> Return to the regular city</a>}
         {!flat && (
           <button
             class="quiet"
@@ -935,6 +970,8 @@ function Game() {
     showPalace(a?routine?'rina':'day':'practice')
   }
   function take(a: Act,arrived=false,entry?:'door'|FastTrip) {
+    const closed=damage?.blocks(a,here(w),atHome(w),atWork(w))
+    if(closed){setNotice(closed);return}
     if(enRoute&&a.group!=='road'&&a.group!=='incident'){setNotice('Finish your trip first.');return}
     if(!arrived&&!flat&&!roomFailed&&!expanded){
       const start={localmission:'set',localferry:'slips',localbread:'dough',localgrove:'boxes'}[a.id]
@@ -1222,6 +1259,11 @@ function Game() {
             </div>
           </Scenic>
         </div>
+        {damage?.has(loc)&&<section class="chapter closure"><div class="eyebrow"><HardHat size={16}/> Aftermath</div>
+          <h3>{atHome(w)?'Home evacuated':atWork(w)?'Shift canceled':'Closed for repairs'}</h3>
+          <p>Crews have closed this building. You can still reach the street outside.</p>
+          {list(relief(w))}
+        </section>}
         {invitationLink}
         {stopAt(loc.key)&&<section class="chapter"><div class="eyebrow"><TramFront size={16}/> California Street</div><h2>Board the cable car</h2>{list(cableTrips(w))}</section>}
         {group('commission').length>0&&<section class="chapter">
@@ -1371,13 +1413,14 @@ function Game() {
             <ChevronLeft size={17} /> All destinations
           </button>
           <h2>{spot.name}</h2>
+          {damage?.has(spot)&&<p class="closure"><HardHat size={16}/> Closed for repairs. You can visit the street outside.</p>}
           {preview&&<TripButton trip={preview} go={jump} now={w.now}/>}
           <p class="map-copy">
             {spot.listing?[spot.listing.code?spot.listing.address:'',spot.hood,spot.listing.zip].filter(Boolean).join(' · '):spot.key.startsWith('street~')?'Dropped pin · '+spot.hood:localSpot(spot)?.about ||
               (isJob ? p.tasks.join(' · ') : spot.hood)}
           </p>
-          {spot.listing?.kind==='food'&&<p class="fine">{isStall(spot.listing.code!)?'Walk-up counter':'Restaurant'} · {enRoute?'Park and press E at the entrance.':'Press E to order when you arrive.'}</p>}
-          {spot.listing?.kind==='gas'&&<p class="fine">Pull up to a pump and get out to prepay for fuel or buy a snack.</p>}
+          {!damage?.has(spot)&&spot.listing?.kind==='food'&&<p class="fine">{isStall(spot.listing.code!)?'Walk-up counter':'Restaurant'} · {enRoute?'Park and press E at the entrance.':'Press E to order when you arrive.'}</p>}
+          {!damage?.has(spot)&&spot.listing?.kind==='gas'&&<p class="fine">Pull up to a pump and get out to prepay for fuel or buy a snack.</p>}
           {isJob && (
             <p class="fine">
               Shift at {clock(p.shift[0] * 60)} · {p.shift[1]}h ·{' '}
@@ -1447,6 +1490,13 @@ function Game() {
         <h2>Explore the city</h2>
         <FindAddress {...directory} here={actual??loc} value={query} change={setQuery} select={pickListing} known={matches} open={key=>go('City',key)}/>
         {!query&&<p class="map-copy">Search or tap the map to drop a pin.</p>}
+        {!query&&damage&&<section class="closure">
+          <h3><HardHat size={17}/> Aftermath</h3>
+          <p>{damage.routes.roads.size} road sections affected · {damage.dispatch.length} sites under repair</p>
+          {damage.dispatch.slice(0,4).map(call=><button key={call.id} class="quiet" onClick={()=>go('City',roadside(approach(call)))}>
+            <MapPin size={15}/>{call.street} · {call.site.kind==='mast'?'utility pole':call.site.kind}<ArrowUpRight size={16}/>
+          </button>)}
+        </section>}
         {!flat&&!query&&<FastLinks world={w} pose={pose} go={jump}/>}
         {!query&&<h3 class="stops-label">All destinations</h3>}
         {!query&&!enRoute&&(stopAt(loc.key)?<section class="chapter"><div class="eyebrow"><TramFront size={16}/> California Street</div>{list(cableTrips(w))}</section>:<button class="choice cable-link" onClick={()=>go('City','powell')}><TramFront size={19}/><span class="action-label">California Street cable car<small>Board at Powell · Ride to Chinatown or the waterfront</small></span><ArrowRight size={16}/></button>)}
@@ -1930,6 +1980,9 @@ function Game() {
         (result && wide ? ' showing-result' : '')
       }
     >
+      {damage&&wide&&!expanded&&!menu&&!instructions&&!talk&&!result&&<button class="response-link" onClick={()=>go(damage!.has(loc)?'Today':'City')}>
+        <HardHat size={17}/><span>Aftermath{damage.has(loc)?' · Building closed':''}</span>
+      </button>}
       {chase&&<DogRaces game={chase} theo={id===1} sound={sound} toggle={toggleSound} end={done=>{
         setChase(null)
         if(done&&chase.act)take(callRace(w,chase.act,packToss(chase.toss)),true)
@@ -2193,9 +2246,16 @@ function Game() {
 const bootOptions=new URLSearchParams(location.search)
 // The downloadable stunt edition changes the default only. Existing
 // links to a life, a saved run or an address still go to the regular city.
-const lifeLink=['as','continue','choose','to','view'].some(key=>bootOptions.has(key))
+const lifeLink=['as','continue','choose','to','view','city'].some(key=>bootOptions.has(key))
 const stunt=bootOptions.get('scene')==='breakaway'||(edition==='11-breakaway'&&!bootOptions.has('scene')&&!lifeLink)
-render(stunt?<Breakaway/>:<Game />, document.getElementById('app')!)
+const root=document.getElementById('app')!
+if(!stunt&&inAftermath()){
+  render(<div class="aftermath-loading" role="status"><HardHat size={29}/> Checking the streets…</div>,root)
+  void readAftermath().then(()=>render(<Game/>,root)).catch(error=>{
+    console.error(error)
+    render(<div class="aftermath-loading" role="alert">Couldn’t open Aftermath.<a href="?scene=life">Return to the regular city</a></div>,root)
+  })
+}else render(stunt?<Breakaway/>:<Game/>,root)
 if (document.getElementById('footprints')?.dataset.src)
   void buildings().catch(() => {
     // The street retries on entry and can fall back to the map.

@@ -24,15 +24,15 @@ export function split(site:Site,block:Block,pose:Pose,impact:V,speed:number,slot
   const w=hit[a]/size[a]+.5
   const n=Math.min(slots,clamp(Math.round(size[a]/Math.max(3.4,size[c]*.88)),2,5))
   const hash=(Math.round(Math.abs(impact[0]*11+impact[2]*17+mid[a]))%8)*4
-  const seam=seams[hash+n-2]
-  const pieces=slice(b,a,w<.5?seam:seam.map(x=>1-x).reverse())
+  const strips=size[c]>4.6&&slots>=n*2?slice(b,c,seams[hash]):[b]
   const fragments:Bounds[]=[]
-  const splitAcross=size[c]>4.6&&slots>=n*2
-  for(const [i,cut] of pieces.entries()){
-    const pieces2=splitAcross?slice(cut,c,seams[(hash+4*i)%32]):[cut]
-    for(const p of pieces2){
-      if(size[d]>7.5&&slots>=n*4)fragments.push(...slice(p,d,seams[(hash+4*(1+i))%32]))
-      else fragments.push(p)
+  for(const [i,strip] of strips.entries()){
+    const bays=size[d]>7.5&&slots>=n*4?slice(strip,d,seams[(hash+4*(1+i))%32]):[strip]
+    for(const [j,bay] of bays.entries()){
+      // Different bracing lines fail on different floors, so a broken
+      // section never separates into four identical horizontal rings.
+      const seam=seams[(hash+4*(i+2*j))%32+n-2]
+      fragments.push(...slice(bay,a,w<.5?seam:seam.map(x=>1-x).reverse()))
     }
   }
   const impulse=Math.min(7,speed*(.32-.11*materials[site.material].ductility))
@@ -40,14 +40,18 @@ export function split(site:Site,block:Block,pose:Pose,impact:V,speed:number,slot
   const shifts=fragments.map(bounds=>{
     const separation=turn(minus(center(bounds),mid),pose.q)
     const outward=norm([separation[0],separation[1]*.38,separation[2]])
-    const v=scale(outward,impulse)
+    const toContact=minus(impact,pose.p)
+    const proximity=1/(1+Math.hypot(...minus(toContact,separation))/Math.max(...size))
+    const v=scale(outward,impulse*(.44+.89*proximity))
     drift=plus(drift,scale(v,volume(bounds)/volume(b)))
-    return {bounds,v,separation}
+    const axis=cross(norm(separation),norm(toContact))
+    const spin=scale(axis,impulse*proximity*1.53/Math.max(1.5,...extent(bounds)))
+    return {bounds,v,separation,spin}
   })
-  return shifts.map(({bounds,v,separation})=>({
+  return shifts.map(({bounds,v,separation,spin})=>({
     bounds,pose:{
       p:plus(pose.p,separation),q:pose.q,
-      v:plus(plus(pose.v,cross(pose.w,separation)),minus(v,drift)),w:pose.w,
+      v:plus(plus(pose.v,cross(pose.w,separation)),minus(v,drift)),w:plus(pose.w,spin),
     },
   }))
 }

@@ -22,6 +22,8 @@
     "test:routes": "ROAM_ALL=1 tsx --test tests/roam.test.ts",
     "test:driving": "node tests/street-driving.mjs",
     "test:incidents": "node tests/road-incidents.mjs",
+    "test:aftermath": "node tests/aftermath.mjs",
+    "test:destruction": "node tests/destruction.mjs",
     "test:engines": "node tests/physics-engines.mjs",
     "test:breakaway": "node tests/breakaway.mjs",
     "test:sunbreak": "node tests/sunbreak.mjs",

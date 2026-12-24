@@ -22,7 +22,7 @@ export function buildLayout(site:Site):Layout{
   const nz=small?1:clamp(Math.ceil(d/6),3,7)
   const dx=w/nx,dz=d/nz
   const pitch=site.piers?Math.min(w,d)*.42:Math.sqrt(dx*dz)
-  const n=small||deck?1:clamp(Math.round(h/4.6),1,26)
+  const n=small||deck||site.piers?1:clamp(Math.round(h/4.6),1,26)
   const floors=Array.from({length:n+1},(_,i)=>i*h/n)
   const columns:Column[]=[]
   function column(x:number,z:number,a:number,b:number,spanX:number,spanZ:number,share:number){

@@ -5,6 +5,7 @@ import {coffeeFront} from './coffee-front'
 import {eventFront} from './venue-exterior'
 import {innes} from './bake-street'
 import {rehearsalExterior} from './loft'
+import {damage} from './structures/city'
 import { type Front, fronts } from './fronts'
 import { drawF,lettering,type Letter } from './lettering'
 import {texture,type V} from './geometry'
@@ -292,7 +293,7 @@ export function shops(palette:Finishes){
     const at:XY=[x,z]
     for(const f of fronts){
       let front=visible.get(f)
-      const show=distance(f.center,at)<145
+      const show=distance(f.center,at)<145&&!damage?.closed.has(f.id)
       if(show&&!front){
         front=buildFront(f,palette)
         visible.set(f,front)

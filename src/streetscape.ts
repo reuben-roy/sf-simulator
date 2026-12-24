@@ -1,3 +1,6 @@
+import {yard,plots,details,industrial} from './structures/yard'
+import {skylineStructures} from './structures/landscape'
+import {fixture,type StreetFixture} from './structures/catalog'
 import type {Box} from './clearance'
 import {signField,streetPost} from './street-signs'
 import {patioXY,courtyardTrees} from './kiln-court'
@@ -38,6 +41,7 @@ import {
 } from './terrain'
 import {
   type Collider,
+  footprint,
   collides,
   nearbyBuildings,
   modelBuilding,
@@ -62,7 +66,7 @@ function localRoad(
   z: number,
   p: Paving,
   solid: Batch,
-  furniture: Furniture[],posts:Box[],
+  furniture: Furniture[],posts:Box[],parts?:Parts,
 ) {
   const { dx, dz, width: w, len } = r
   const tx = (x - r.a[0]) * dx + (z - r.a[1]) * dz
@@ -237,13 +241,16 @@ function localRoad(
       const hydrantAt=along(r,t+s*10.86,-u)
       if(!fuelAt(...hydrantAt,1.4)&&!nearAsphalt(...hydrantAt,.22)){
         posts.push({p:hydrantAt,angle:0,width:.148,length:.148,reason:'Hydrant'})
+        const first=solid.count
         hydrant(solid, r, t + s * 10.86, -u)
+        if(parts)solid.mark(fixture(posts.at(-1)!)!,parts,first)
       }
       if(fuelAt(...along(r,pole,u),1.4)||nearAsphalt(...along(r,pole,u),.2))continue
       posts.push(streetPost(along(r,pole,u),Math.atan2(s*dx,s*dz),r.major))
     }
   }
   const supports: number[] = []
+  const poles:StreetFixture[]=[]
   const wireSide = r.seed % 2 || r.major ? -1 : 1
   if (len > 45 && r.name!=='The Embarcadero' && Math.hypot(x + 2410, z - 1708) > 75 && !meadow(x, z)) {
     const step = (len - 30) / Math.max(1, Math.round((len - 30) / 39))
@@ -254,11 +261,17 @@ function localRoad(
         if (!fuelAt(a,b,1.35)&&!nearStall(a,b)&&!nearAsphalt(a,b,.24)&&Math.hypot(x - a, z - b) > 5.75){
           supports.push(t)
           posts.push({p:[a,b],angle:0,width:.16,length:.16,reason:'Utility pole'})
+          if(parts)poles.push(fixture(posts.at(-1)!)!)
         }
       }
-    supports.forEach((t, i) =>
-      utilityPole(solid, r, wireSide * (w + 0.46), t, supports[i + 1] ?? t),
-    )
+    supports.forEach((t,i)=>{
+      const start=solid.count
+      let wires=0
+      utilityPole(solid,r,wireSide*(w+.46),t,supports[i+1]??t,parts?()=>{
+        solid.mark(poles[i],parts,start);wires=solid.count
+      }:undefined)
+      if(parts&&poles[i+1])solid.mark({lines:[poles[i].site.id,poles[i+1].site.id]},parts,wires)
+    })
   }
   for (const side of [-1, 1]) {
     const decal = seeded(r.seed + side * 7253)
@@ -294,6 +307,7 @@ function localRoad(
       if(v<.59)continue
       else if (v < 0.8) {
         posts.push({p:[px,pz],angle:0,width:.1,length:.1,reason:'Street light'})
+        const first=solid.count
         const top = pos(t, off, 6.25)
         solid.rod([px, y, pz], top, 0.094, 0x495356, 6, 0.065)
         solid.rod(top, pos(t, off - side * 1.88, 6.43), 0.066, 0x545f60, 5)
@@ -318,8 +332,9 @@ function localRoad(
         solid.lights.push(pos(t,off-side*2,6.11))
         if (v > 0.67) {
           solid.box(px, y + 1.92, pz, 0.49, 0.68, 0.07, 0xe8e9df, dx, dz)
-          plate(t, off - side * 0.049, 2.09, 0.49, 0.68, 1)
+          if(!parts)plate(t, off - side * 0.049, 2.09, 0.49, 0.68, 1)
         }
+        if(parts)solid.mark(fixture(posts.at(-1)!)!,parts,first)
       } else if (d < 105) {
         const p: XY = [px, pz]
         if (v < 0.89) {
@@ -494,18 +509,27 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) 
   yield
   for (let i = 0; i < around.length; i++) {
     if (i % 6 === 0) yield
-    localRoad(around[i], x, z, paving, solid, furniture,posts)
+    localRoad(around[i], x, z, paving, solid, furniture,posts,parts)
   }
   const roofs=mat.roofs?new Batch():undefined
   const buildings = nearbyBuildings(x, z, 466)
+  if(parts){
+    yard(x,z,solid,paving,parts)
+    for(const b of plots)if(Math.hypot(b[1]-x,b[2]-z)<466)buildings.push(b)
+  }
   yield
   for (let i = 0; i < buildings.length; i++) {
     if (i % 20 === 0) yield
     const b = buildings[i]
     const firstWall=walls.count,firstTrim=solid.count,firstRoof=roofs?.count??0
     if(parts)paths.signs.owner=b
-    modelBuilding(b, walls, solid, Math.hypot(b[1] - x, b[2] - z), houses,paths,roofs)
+    const course=!!parts&&plots.includes(b)
+    if(course&&b[0]>38){
+      industrial(b,solid,walls)
+      houses.push({x:b[1],z:b[2],r:Math.hypot(b[3],b[4])+.3,points:footprint(b)})
+    }else modelBuilding(b, walls, solid, Math.hypot(b[1] - x, b[2] - z), houses,paths,roofs)
     if(parts){
+      if(course&&b[0]<=38)details(solid,b)
       walls.mark(b,parts,firstWall)
       solid.mark(b,parts,firstTrim)
       roofs?.mark(b,parts,firstRoof)
@@ -524,6 +548,7 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) 
   yield
   paving.add(area, mat.paint)
   const signs=signField(posts,area,mat.paint)
+  if(parts)for(const post of posts)if(post.reason==='Signpost')parts.set(fixture(post)!,[])
   yield
   const lawn=grass(x,z,around,mat.paint)
   if(lawn)area.add(lawn)
@@ -535,6 +560,7 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) 
   area.add(walls.mesh(mat.windows))
   if(roofs&&mat.roofs)area.add(roofs.mesh(mat.roofs))
   yield
+  if(parts){skylineStructures(area,parts,mat.paint);yield}
   const far = new Batch(), farWindows=new Batch()
   for (const b of skyline) {
     const d = Math.hypot(b[1] - x, b[2] - z)
@@ -555,11 +581,11 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) 
     return true
   })
   const shops=paths.shops.filter(door=>!collides(houses,...door.p)&&!collides(houses,...door.sill))
-  return { area, houses, homes:walls.homes, parked, furniture, roads: around, lights:solid.lights,stairs:paths.stairs,entrances:paths.entrances,shops,trunks,posts,signs }
+  return { area, parts, houses, homes:walls.homes, parked, furniture, roads: around.length?around:[nearest(x,z).road], lights:solid.lights,stairs:paths.stairs,entrances:paths.entrances,shops,trunks,posts,signs }
 }
 
-export function neighborhood(x: number, z: number, mat: Batches) {
-  const it = growDistrict(x, z, mat)
+export function neighborhood(x: number, z: number, mat: Batches, parts?:Parts) {
+  const it = growDistrict(x, z, mat, parts)
   for (;;) {
     const state = it.next()
     if (state.done) return state.value

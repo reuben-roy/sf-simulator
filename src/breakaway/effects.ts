@@ -2,8 +2,8 @@ import * as T from 'three'
 import {ground,seeded} from '../terrain'
 import {type Stage} from './stage'
 import {clamp,middle,type Target} from './space'
+import {spall} from './spall'
 import {particles} from './particles'
-import {fracture,remains} from './fracture'
 import {cascade} from './water'
 
 type Motion={root:T.Object3D;duration:number;advance:(age:number)=>void;dispose:()=>void}
@@ -18,9 +18,9 @@ const spray=[0x9ecbda,0x86b2be,0xd8f3f7,0xbee0e9]
 export function effects(stage:Stage){
   const {lot,scene}=stage
   const fx=particles(scene,stage.air.uniforms.sunVector.value)
+  const glass=spall(scene,stage.air.uniforms.sunVector.value)
   const rand=seeded(129081)
-  const ongoing:Event[]=[],wreckage:{mesh:T.Mesh;parent?:object}[]=[]
-  const ruinMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  const ongoing:Event[]=[]
   const fire:{p:T.Vector3;life:number;age:number;next:number;size:number;parent?:object;base:number;fall:number}[]=[]
   let shake=0,slow=0
   function run(m:Motion){
@@ -29,14 +29,6 @@ export function effects(stage:Stage){
   function radial(r:number,y:number){
     const a=rand()*Math.PI*2
     return vec(r*Math.sin(a),y,r*Math.cos(a))
-  }
-  function scoreMark(t:Target,base:number){
-    const mesh=remains(t,base,ruinMat)
-    scene.add(mesh);wreckage.push({mesh,parent:t.parent})
-    if(wreckage.length>140){
-      const oldest=wreckage.shift()!.mesh
-      oldest.removeFromParent();oldest.geometry.dispose()
-    }
   }
   function burst(p:T.Vector3,k=1){
     fx.flash(p,740*k*k,.49)
@@ -92,67 +84,54 @@ export function effects(stage:Stage){
       fx.puff(u,radial(2,1+rand()*5),1.81+rand()*2.87,1.4,2,.74,.81+rand()*.94)
     }
   }
-  function tumble(t:Target,base:number){
-    const obj=stage.objects.get(t.key)
-    if(!obj)return
-    const root=obj.clone(true)
-    const foot=root.getObjectByName('trestle')
-    if(t.car){
-      for(const child of [...root.children])if(child instanceof T.Mesh&&child.material instanceof T.MeshBasicMaterial)root.remove(child)
+  function shear(p:T.Vector3){
+    if(p.distanceToSquared(stage.camera.position)>232**2)return
+    glass.emit(p,ground(p.x,p.z),.9,64)
+    for(let i=0;i<6;i++)fx.puff(p.clone().add(radial(rand()*3,rand()*3)),radial(4,rand()*5-2),5+rand()*9,3.3+rand()*1.74,i%3?4:1,.63,rand()*.28)
+  }
+  function impact(p:T.Vector3,speed:number,mass=95){
+    const scale=clamp(Math.cbrt(mass/170),.16,1)
+    const k=clamp(speed/11,.36,1.62)*scale
+    const base=ground(p.x,p.z)
+    const big=speed>10&&mass>52
+    const pulse=big?Math.min(2.36,speed/9)*scale:k
+    const count=big?14:4
+    for(let i=0;i<count;i++){
+      const v=radial(pulse*(4+rand()*10),pulse*(1.5+rand()*4))
+      const u=p.clone().addScaledVector(v,big?.25:.088)
+      fx.puff(u,v,(3+rand()*5)*pulse,(big?3.7:1.15)+rand()*1.52,1,.59,rand()*.47)
+      if(big&&i%2)fx.puff(u.clone(),radial(pulse*4,1.4+rand()*5),pulse*(4+rand()*5),5+rand()*2,4,.43,rand()*.8)
     }
-    const origin=root.position.clone(),tank=t.kind==='tank'
-    const speed=radial(tank?2.61:2+rand()*3,tank?2.7:5.51+rand()*3.4)
-    const duration=tank?2.75:1.89
-    const spin=(rand()-.5)*4+.3,side=rand()>.5?1:-1
-    run({root,duration,advance(age){
-      const v=clamp(age/duration,0,1)
-      if(t.parent&&lot.broken.has(t.parent))base=ground(t.x,t.z)
-      const h=origin.y+speed.y*age-9.83*age*age
-      const bounce=Math.max(0,Math.sin((age-.91)*9.2))*Math.exp(-Math.max(0,age-.87)*2)
-      root.position.copy(origin).addScaledVector(speed,Math.min(age,1.47))
-      root.position.y=Math.max(base+bounce*.86,h)
-      if(foot){
-        foot.scale.y=Math.max(.006,(root.position.y-base)/8)
-        foot.visible=age<.95
-      }
-      root.rotation.set(Math.min(age*age*.811,1.41)*side,t.yaw+age*spin*.296,age*(tank?-.24:spin),'YXZ')
-      root.scale.set(1,1-.88*clamp((v-.49)*2,0,1),1).multiplyScalar(Math.min(1,4.8*(1-v)))
-    },dispose(){root.removeFromParent()}})
+    glass.emit(p,base,pulse,big?198:Math.ceil(34*scale))
+    chips(p,base,Math.ceil(6*k),false,k*.84)
+    shake=Math.max(shake,.21*k/(1+p.distanceTo(stage.camera.position)*.017))
   }
   function breakApart(t:Target,point:T.Vector3){
     const flat=ground(t.x,t.z)
     const unsupported=t.parent&&lot.broken.has(t.parent)
     const base=t.kind==='building'||unsupported?flat:t.kind==='fuel'?flat+.18:t.deck??t.bottom
-    // An earlier blast may have left a scorch mark and debris on this roof.
-    // Clear them with their supporting slab. Let any burning debris fall.
-    if(t.kind==='building')for(let i=wreckage.length-1;i>=0;i--){
-      const {mesh,parent}=wreckage[i]
-      if(parent!==t.key)continue
-      mesh.removeFromParent();mesh.geometry.dispose();wreckage.splice(i,1)
-    }
     const hit=point.clone()
     const center=middle(t)
     const size=t.radius
-    const shell=lot.parts.get(t.key)
-    if(shell?.length)run(fracture(t,shell,hit,base))
-    else tumble(t,base)
-    if(!unsupported)scoreMark(t,base)
     if(t.kind==='tank'){
       burst(hit,.67)
       splash(center,base)
       chips(center,base,63,true)
-    }else if(t.kind==='building'){
+    }else if(t.kind==='mast'||t.kind==='light'||t.kind==='sign'||t.kind==='hydrant'){
+      chips(hit,flat,18,t.kind!=='mast',.67)
+      if(t.kind==='hydrant')for(let j=0;j<45;j++)fx.puff(hit,radial(1.85,4+rand()*8),.93+rand(),1.27,2,.82,j*.031)
+    }else if(t.kind==='building'||t.kind==='bridge'||t.kind==='viaduct'||t.kind==='pylon'){
       burst(hit,.94)
-      const high=t.top-base
-      chips(hit,base,100,false)
-      for(let i=0;i<Math.min(76,14+size*1.57);i++){
+      const high=t.top-hit.y
+      chips(hit,flat,100,false)
+      for(let i=0;i<Math.min(76,14+size*(t.kind==='building'?1.57:.54));i++){
         const a=t.points[i%t.points.length],b=t.points[(i+1)%t.points.length],f=rand()
         const x=a[0]+(b[0]-a[0])*f,z=a[1]+(b[1]-a[1])*f
-        const c=vec(x,ground(x,z)+.36,z)
+        const c=vec(x,Math.max(hit.y,ground(x,z))+.36,z)
         const v=vec(x-t.x,0,z-t.z).normalize().multiplyScalar(rand()*8+2);v.y=1.3+rand()*4.14
         fx.puff(c,v,clamp(size*.45,3,8)+rand()*4,3+rand()*3.1,1,.83,.274+rand()*1.67)
         if(i%4===0){
-          c.y=base+high*rand()
+          c.y=hit.y+Math.min(high,5.6)*rand()
           chips(c,flat,6,false)
           fx.puff(c,radial(3.5,1.8),6.34,3.2,3,.6,rand()*.66)
         }
@@ -191,16 +170,15 @@ export function effects(stage:Stage){
       fx.puff(f.p.clone().add(radial(rand()*1.5,.21)),radial(1.5,3.4),k*(2.25+rand()),1.42,0,.86)
       fx.puff(f.p,radial(2,6.48),k*(3.26+rand()*2.2),4.93,3,.86,.28)
     }
-    fx.tick(dt,stage.camera)
+    glass.tick(dt);fx.tick(dt,stage.camera)
   }
   function reset(){
     for(const {run}of ongoing)run.dispose()
-    for(const {mesh} of wreckage){mesh.removeFromParent();mesh.geometry.dispose()}
-    fire.length=ongoing.length=wreckage.length=0
-    fx.reset();shake=slow=0
+    fire.length=ongoing.length=0
+    glass.clear();fx.reset();shake=slow=0
   }
-  return {fx,breakApart,burst,ricochet,tick,reset,
+  return {fx,shear,impact,breakApart,burst,ricochet,tick,reset,
     get shake(){return shake},get rate(){return slow>0?.51:1},
-    dispose(){reset();fx.dispose();ruinMat.dispose()},
+    dispose(){reset();glass.dispose();fx.dispose()},
   }
 }

@@ -1,5 +1,5 @@
 import {bytes,inflate} from '../pack'
-import type {Command,Frame} from './model'
+import type {Command,Frame,V} from './model'
 import type {Batch,Reply,openSimulation} from './worker'
 
 // Keep exactly one step outstanding. A slow worker must never accumulate a
@@ -39,11 +39,11 @@ export async function physicsClient(consume:(f:Frame)=>void,onError:(message:str
       if(c.type==='reset'){epoch++;queue.length=0;active=false;dt=0}
       queue.push(c)
     },
-    tick(seconds:number){
+    tick(seconds:number,viewer?:V){
       if(ended||(!active&&!pending&&!queue.length))return
       dt=Math.min(.15,dt+seconds)
       if(pending||!queue.length&&dt<1/60)return
-      const msg:Batch={epoch,commands:queue.splice(0),seconds:dt,buffer:reuse}
+      const msg:Batch={epoch,viewer,commands:queue.splice(0),seconds:dt,buffer:reuse}
       // A command arriving between ticks must be evaluated at least once.
       if(msg.commands.length)msg.seconds=Math.max(msg.seconds,1/60)
       dt=0;pending=true;reuse=undefined

@@ -52,6 +52,7 @@ export function signField(posts:Box[],area:T.Group,paint:T.Material){
   const pieces=posts.filter((b):b is Sign=>b.reason==='Signpost')
   const active=new Set<Sign>()
   const frames=new Map<Sign,()=>void>()
+  const slots=new Map<Box,{index:number;meshes:T.InstancedMesh[]}>()
   for(const bus of [false,true]){
     const batch=pieces.filter(s=>s.bus===bus)
     if(!batch.length)continue
@@ -80,6 +81,7 @@ export function signField(posts:Box[],area:T.Group,paint:T.Material){
           mesh.instanceMatrix.needsUpdate=true
         }
       }
+      slots.set(b,{index,meshes})
       frames.set(b,apply)
       b.onYield=()=>active.add(b)
       apply()
@@ -90,6 +92,20 @@ export function signField(posts:Box[],area:T.Group,paint:T.Material){
     }
   }
   return {
+    detach(post:Box){
+      const ref=slots.get(post)
+      if(!ref)return
+      const root=new T.Group()
+      root.position.set(post.p[0],ground(...post.p)+.184,post.p[1])
+      root.rotation.y=post.angle
+      for(const mesh of ref.meshes){
+        const m=new T.Mesh(mesh.geometry,mesh.material)
+        m.castShadow=true;root.add(m)
+        mesh.setMatrixAt(ref.index,matrix.makeScale(0,0,0));mesh.instanceMatrix.needsUpdate=true
+      }
+      slots.delete(post);frames.delete(post as Sign);active.delete(post as Sign)
+      return root
+    },
     restore(saved?:Record<string,number>){
       for(const [b,apply] of frames){
         const direction=saved?.[b.key]

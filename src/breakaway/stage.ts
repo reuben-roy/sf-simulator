@@ -33,6 +33,8 @@ import {canopyOffset} from './aim'
 import {membrane} from './tar'
 import {fixtures} from './props'
 import {Backlot} from './backlot'
+import {inYard} from '../structures/yard'
+import {isFixture} from '../structures/catalog'
 
 export async function stage(canvas:HTMLCanvasElement){
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'})
@@ -108,7 +110,7 @@ export async function stage(canvas:HTMLCanvasElement){
     obj.removeFromParent()
   }
   function add(t:Target){
-    if(lot.resolve(t)!==t||objects.has(t.key)||t.kind==='building'||t.kind==='fuel')return
+    if(lot.resolve(t)!==t||objects.has(t.key)||t.kind==='building'||t.kind==='fuel'||isFixture(t.key)||t.kind==='rubble')return
     const d=Math.hypot(t.x-lot.center[0],t.z-lot.center[1])
     let obj:T.Group
     if(t.car){
@@ -121,15 +123,18 @@ export async function stage(canvas:HTMLCanvasElement){
     objects.set(t.key,obj);scene.add(obj)
   }
   function stream(x:number,z:number,instant=false){
-    if(lot.stream(x,z,instant)){
+    const installed=lot.stream(x,z,instant)
+    if(installed){
       for(const k of objects.keys())discard(k)
       for(const t of lot.targets.values())add(t)
+      lot.didInstall?.()
       renderer.shadowMap.needsUpdate=true
       lastRoad=[Infinity,Infinity]
     }
     if(Math.abs(x-lastRoad[0])+Math.abs(z-lastRoad[1])>4.4){
       lastRoad=[x,z];pavement=underfoot(lot.block,lastRoad)
     }
+    return installed
   }
   function vehicle(t?:Target){
     if(ride){motors.release(ride);ride.removeFromParent();ride=undefined}
@@ -200,8 +205,16 @@ export async function stage(canvas:HTMLCanvasElement){
     air.uniforms.oceanTime.value=time
     if(renderer.shadowMap.needsUpdate||time-lastShadow>(software?.22:.069)){
       const dir=air.uniforms.sunVector.value
+      const range=inYard(x,z)?171:44
+      const shadow=sun.shadow.camera
+      if(shadow.right!==range){
+        Object.assign(shadow,{left:-range,right:range,top:range,bottom:-range,far:range>50?612:260})
+        shadow.updateProjectionMatrix()
+      }
       sun.position.set(x+dir.x*108,y+Math.max(.18,dir.y)*108,z+dir.z*108)
-      sun.target.position.set(x,y,z);renderer.shadowMap.needsUpdate=true;lastShadow=time
+      sun.target.position.set(x,y,z)
+      if(range>50){sun.target.position.set(3805,24,2720);sun.position.copy(sun.target.position).addScaledVector(dir,300)}
+      renderer.shadowMap.needsUpdate=true;lastShadow=time
     }
     return lot.cast(camera.position,direction,280,gun?.key)
   }

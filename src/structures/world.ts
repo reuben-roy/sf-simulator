@@ -98,6 +98,22 @@ export class Simulation{
   apply(command:Command){
     if(command.type==='reset'){this.reset();return}
     if(command.type==='scene'){this.scene(command.scene);return}
+    if(command.type==='kick'){
+      const {id,blow}=command
+      let part=this.live.get(id)
+      if(!part)for(const r of this.regions.values()){
+        const p=r.rubble.find(a=>a.id===id)
+        if(!p)continue
+        r.rubble=r.rubble.filter(a=>a.id!==id);this.merge(r)
+        part=this.spawn(r,p.bounds,p,p.generation,p.id,p.mass)
+        break
+      }
+      if(part){
+        const amount=blow.power*clamp(36/Math.sqrt(part.mass),.2,12)
+        this.engine.impulse(part.body,blow.at,scale(plus(blow.direction,[0,.35,0]),amount*part.mass))
+      }
+      return
+    }
     this.strike(this.region(command.site),command.blow)
   }
   private spawn(r:Region,bounds:Bounds,pose:Pose,generation:number,id=this.next++,weight?:number){
@@ -142,6 +158,16 @@ export class Simulation{
       this.engine.impulse(piece.body,last.at,scale(last.direction,Math.min(mass*3.6,mass*last.power*.8)))
     }
     this.output.cuts.push({site:site.id,cut:f.low,point:f.point,direction:f.direction})
+    if(site.kind==='pylon')for(const next of this.regions.values()){
+      const {links,size,base}=next.site
+      if(!links?.includes(site.id)||next.state?.top===0)continue
+      const graph=next.graph??=new Structure(next.site,next.state)
+      const gap=Math.hypot(base[0]-site.base[0],base[2]-site.base[2])
+      // Short hangers transfer the full loss. More remote spans can
+      // redistribute load through the opposing cable and the deck.
+      links.forEach((anchor,i)=>{if(anchor===site.id)graph.weaken(0,i,clamp(size[2]*2/gap,0,1))})
+      this.hot.add(next)
+    }
   }
   private check(r:Region,dt:number){
     const graph=r.graph!
@@ -224,16 +250,17 @@ export class Simulation{
       if(power<.18)continue
       this.strike(r,{at:c.point,direction,power,mode:crush?'crush':'impact'})
       r.strikes=12
-      this.output.contacts.push({at:c.point,energy:c.speed,site:from.tag.site,other:r.site.id})
+      this.output.contacts.push({at:c.point,energy:c.speed,mass:from.mass,site:from.tag.site,other:r.site.id})
     }
     for(const [id,c] of strongest){
       const a=this.live.get(id)
       if(!a)continue
       if(c.speed>3.1&&a.age>.065&&this.output.contacts.length<12)
-        this.output.contacts.push({at:c.point,energy:c.speed,site:a.site})
+        this.output.contacts.push({at:c.point,energy:c.speed,mass:a.mass,site:a.site})
       this.fracture(a,c)
     }
   }
+  focus(point:V){this.viewer=point}
   private distant(p:V){return (this.viewer[0]-p[0])**2+(this.viewer[2]-p[2])**2>245**2}
   private settle(dt:number){
     const changed=new Set<Region>()

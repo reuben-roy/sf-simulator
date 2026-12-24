@@ -3,7 +3,10 @@ import {contains,ground,type XY} from '../terrain'
 import type {Gable} from '../buildings'
 import type {Parked} from '../lanes'
 
-export type Kind='building'|'fuel'|'tank'|'car'|'turret'|'freight'|'generator'
+import {rayBox,slice} from '../structures/rubble'
+import type {Cuboid} from '../structures/rigid'
+import type {V,Site,StructureKind} from '../structures/model'
+export type Kind=StructureKind|'rubble'
 export type Target={
   key:object
   kind:Kind
@@ -13,7 +16,10 @@ export type Target={
   top:number
   points:XY[]
   radius:number
-  strength:number
+  site?:Site
+  piece?:number
+  box?:Cuboid
+  corners?:V[]
   gables?:Gable[]
   parent?:object
   deck?:number
@@ -32,16 +38,17 @@ export function rectangle(x:number,z:number,w:number,d:number,yaw=0):XY[]{
   const s=Math.sin(yaw),c=Math.cos(yaw)
   return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[x+.5*(a*w*c+b*d*s),z+.5*(b*d*c-a*w*s)])
 }
-export function prism(kind:Kind,key:object,x:number,z:number,bottom:number,top:number,points:XY[],strength=1,yaw=0):Target{
+export function prism(kind:Kind,key:object,x:number,z:number,bottom:number,top:number,points:XY[],yaw=0):Target{
   let radius=0
   for(const [u,v] of points)radius=Math.max(radius,Math.hypot(u-x,v-z))
-  return {key,kind,x,z,bottom,top,points,radius,strength,yaw}
+  return {key,kind,x,z,bottom,top,points,radius,yaw}
 }
 export const covers=(b:Target,x:number,z:number)=>(b.x-x)**2+(b.z-z)**2<=b.radius*b.radius&&contains(b.points,x,z)
 export const middle=(t:Target)=>new Vec(t.x,(t.top+t.bottom)*.5,t.z)
 
 // Feet and sight lines use the very same gables as the rendered facade.
 export function surface(t:Target,x:number,z:number){
+  if(t.box)return t.top+.1-rayBox(t.box,[x,t.top+.1,z],[0,-1,0],t.top-t.bottom+.2)
   let top=t.top
   if(t.gables)for(const g of t.gables){
     const dx=x-g.ax,dz=z-g.az
@@ -75,6 +82,7 @@ export function crossing(b:Target,o:Vec,d:Vec,limit:number){
   const dx=b.x-o.x,dz=b.z-o.z,n=d.x*d.x+d.z*d.z
   const t=n>1e-8?clamp((dx*d.x+dz*d.z)/n,0,limit):0
   if((dx-t*d.x)**2+(dz-t*d.z)**2>b.radius*b.radius+.0001)return Infinity
+  if(b.box)return rayBox(b.box,[o.x,o.y,o.z],[d.x,d.y,d.z],limit)
   let nearest=Infinity
   if(b.gables&&Math.max(o.y,o.y+d.y*limit)>b.top){
     for(const g of b.gables)nearest=Math.min(nearest,ridge(b,g,o,d,limit))
@@ -101,7 +109,6 @@ export function crossing(b:Target,o:Vec,d:Vec,limit:number){
 export class Space{
   readonly targets=new Map<object,Target>()
   readonly broken=new Set<object>()
-  readonly damage=new Map<object,number>()
   floor=(x:number,z:number)=>ground(x,z)+.1
   add(t:Target){
     if(!this.broken.has(t.key))this.targets.set(t.key,t)
@@ -110,15 +117,17 @@ export class Space{
   remove(key:object){
     this.targets.delete(key)
     this.broken.add(key)
-    this.damage.delete(key)
   }
   // Find the highest surface the feet just crossed, never the top of an
   // unrelated building high above the player.
   height(x:number,z:number,ceiling:number,ignore?:object){
     let y=this.floor(x,z)
     for(const t of this.targets.values()){
-      if(t.key===ignore||t.top>ceiling||t.top<=y&&!t.gables)continue
-      if(covers(t,x,z))y=Math.max(y,surface(t,x,z))
+      if(t.key===ignore||t.top>ceiling&&!t.box||t.top<=y&&!t.gables)continue
+      if(covers(t,x,z)){
+        const h=surface(t,x,z)
+        if(h<=ceiling||!t.box)y=Math.max(y,h)
+      }
     }
     return y
   }
@@ -153,14 +162,16 @@ export class Space{
     for(const t of this.targets.values()){
       if(t.key===ignore||t.bottom>=p.y+height||t.top<=p.y+.08||
         (p.x-t.x)**2+(p.z-t.z)**2>(t.radius+r)**2)continue
+      const points=t.corners?slice(t.corners,p.y+.08,p.y+height):t.points
+      if(points.length<3)continue
       let near=Infinity,dx=0,dz=0
-      for(let i=0,j=t.points.length-1;i<t.points.length;j=i++){
-        const a=t.points[j],b=t.points[i],u=b[0]-a[0],w=b[1]-a[1]
+      for(let i=0,j=points.length-1;i<points.length;j=i++){
+        const a=points[j],b=points[i],u=b[0]-a[0],w=b[1]-a[1]
         const s=clamp(((p.x-a[0])*u+(p.z-a[1])*w)/Math.max(.000001,u*u+w*w),0,1)
         const x=p.x-a[0]-u*s,z=p.z-a[1]-w*s,dist=x*x+z*z
         if(dist<near){near=dist;dx=x;dz=z}
       }
-      const inside=contains(t.points,p.x,p.z)
+      const inside=contains(points,p.x,p.z)
       if(near>=r*r&&!inside)continue
       const d=Math.max(.000001,Math.sqrt(near)),sign=inside?-1:1
       dx*=sign/d;dz*=sign/d

@@ -583,6 +583,7 @@ export function utilityPole(
   off: number,
   t: number,
   next: number,
+  wires?:()=>void,
 ) {
   const { dx, dz } = r
   const P = (s: number, k: number, h: number) => surface(...along(r, s, k), h)
@@ -615,6 +616,7 @@ export function utilityPole(
     m.rod(P(t, can, 6.84), P(t, can, 7.07), 0.064, 0x384341)
     m.rod(P(t, can, 7.07), P(t, off, 7.19), 0.018, 0x313739, 3)
   }
+  wires?.()
   if (next - t > 8) {
     for (const [h, shift] of [
       [8.11, 0.92],

@@ -1,3 +1,4 @@
+import {yardStreets} from './structures/access'
 import {coveHeight} from './shoregrade'
 import heights from './terrain.json'
 import geography from './geography.json'
@@ -152,6 +153,10 @@ export function streets() {
         seed: roads.length * 29123,
       })
     }
+  }
+  for(const link of yardStreets(roads)){
+    roads.push(link)
+    for(const p of [link.a,link.b])joints.set(jointKey(p),(joints.get(jointKey(p))??0)+1)
   }
   return roads
 }

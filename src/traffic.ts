@@ -21,13 +21,19 @@ export function poseRoad(group:T.Group,x:number,z:number,angle:number){
   group.rotation.set(-Math.atan((front-back)/3.2),angle,
     Math.atan((ground(x+dz*.5,z-dx*.5)-ground(x-dz*.5,z+dx*.5))/1.6),'YXZ')
 }
+import {closures} from './structures/detours'
+let routing:typeof closures
 const successors=[new Map<Link,Link|undefined>(),new Map<Link,Link|undefined>()]
 function chooseNext(road:Link,bus:boolean){
+  if(routing!==closures){
+    routing=closures
+    for(const cache of [...successors,...range])cache.clear()
+  }
   const selected=successors[Number(bus)]
   if(selected.has(road))return selected.get(road)
   let best:Link|undefined,weight=Infinity
   for(const e of road.end){
-    if(e.width<1||e.road===road.road||e.road.width<4||bus&&!e.road.major)continue
+    if(closures?.blocks(e)||e.width<1||e.road===road.road||e.road.width<4||bus&&!e.road.major)continue
     const angle=Math.abs(angleBetween(e.yaw,road.yaw))
     if(angle>(bus?.74:1.27))continue
     const cost=angle+(e.road.name===road.road.name?0:.43)
@@ -114,6 +120,7 @@ export function traffic(motors:ReturnType<typeof motorWorks>,id:number,shadow:(r
       const snap=candidates[Math.floor(k/2)]
       const dir=k%2===0?1:-1
       const r=snap.road,link=direction(r,dir)
+      if(closures?.blocks(link))continue
       if(link.width<1||used.has(link))continue
       const transit=r.major&&serial%4===0&&through(link,true)
       const seed=((id*17+serial*73)%1811)/1811
@@ -231,10 +238,18 @@ export function traffic(motors:ReturnType<typeof motorWorks>,id:number,shadow:(r
         struckCar(v.mesh,v.motion,time)
         continue
       }
+      if(closures&&v.after&&closures.blocks(v.after)){
+        v.after=chooseNext(v.road,v.mesh.name==='bus')
+        v.turn=curveWidth(v.road,v.after)
+      }
       const left=v.road.road.len-v.t
       const bend=v.after?Math.abs(angleBetween(v.road.yaw,v.after.yaw)):0
       let desired=v.after?bend>.54&&left<14?4.89:v.target:Math.min(v.target,Math.max(0,(left-5)*.66))
       v.stoppedFor=desired<.3?"end":""
+      if(closures){
+        const gap=closures.ahead(v.road,v.t)-v.length-1.35
+        if(gap<19){desired=Math.min(desired,Math.sqrt(6.4*Math.max(0,gap)));v.stoppedFor='Debris'}
+      }
       if(holds.has(v)){desired=Math.min(desired,holds.get(v)!);v.stoppedFor="Merge"}
       const test=sample(v,v.t+Math.min(v.speed*dt+.13,1.42))
       // Keep a braking gap. The close comparison uses the next heading too,

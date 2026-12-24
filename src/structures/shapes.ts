@@ -3,7 +3,22 @@ import {buildLayout,damageCells} from './lattice'
 import type {Cuboid} from './rigid'
 
 export function cuboid(s:Site,b:Bounds):Cuboid{
-  return {p:world(s,center(b)),q:yawQ(s.yaw),size:extent(b)}
+  const m=center(b),size=extent(b)
+  const yaw=yawQ(s.yaw),g=s.grade
+  if(g){
+    if(s.clearance&&b.hi[1]<=s.clearance){
+      size[1]=Math.max(.05,size[1]+g*m[2])
+      m[1]=b.lo[1]+size[1]/2
+    }else{
+      // Incline only the deck. Piers reach its underside vertically.
+      m[1]+=g*m[2]
+      const pitch=-Math.atan(g)/2,c=Math.cos(pitch),t=Math.sin(pitch)
+      const q:Q=[yaw[3]*t,yaw[1]*c,-yaw[1]*t,yaw[3]*c]
+      size[2]*=Math.hypot(1,g)
+      return {p:world(s,m),q,size}
+    }
+  }
+  return {p:world(s,m),q:yaw,size}
 }
 export function pavement(t:GroundTile):Cuboid{
   const [x,y,z]=norm([-t.slopeX,1,-t.slopeZ])
@@ -45,6 +60,10 @@ export function standing(s:Site,state?:State):Bounds[]{
     return [...posts,whole(s,s.clearance,top)]
   }
   let boxes=[whole(s,0,top)]
+  if(s.portal){
+    const w=s.portal/2
+    boxes=subtract(boxes[0],{lo:[-w,0,-s.size[2]],hi:[w,top-4,s.size[2]]})
+  }
   if(state?.damage.length){
     const grid=buildLayout(s)
     for(const {bounds,loss} of damageCells(s,state,grid))if(loss>=1)

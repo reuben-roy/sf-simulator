@@ -17,6 +17,9 @@ import {mission} from './mission'
 import {civicGround} from './civic'
 import {portGround} from './embarcadero'
 import {crossingPriority,port as ferryBlock} from './zebra'
+import {damage} from './structures/city'
+import {inYard} from './structures/yard'
+import {aftermath,clearSpot} from './structures/aftermath'
 import {historicDistrict} from './heritage'
 import {breeze} from './breeze'
 import {bayRaces} from './bay-races'
@@ -283,7 +286,13 @@ export async function explore(
   prepareGrass(mat.paint,air)
   const bay=ocean(air,atmosphere)
   const boats=harbor(scene,atmosphere,bay.material,sun,light,signal,resize)
-  const heritage=historicDistrict(scene,mat.paint,air)
+  const heritage=damage?()=>{}:historicDistrict(scene,mat.paint,air)
+  const wreckage=damage&&aftermath(scene,damage)
+  const venues=damage?venueEntries.filter(v=>!damage!.closed.has(v.venue.id)):venueEntries
+  function service(p:XY,range:number){
+    const station=closeFuel(p,range)
+    return station&&damage?.tenants.has(station.code)?undefined:station
+  }
   scene.add(horizon(mat.paint), bay)
   const contacts=contactShadows(),groundShadow=contacts.add
   const plaza=mission(scene,palette,air,groundShadow,signal)
@@ -563,7 +572,7 @@ export async function explore(
       advise('Braking to a stop',1.5)
       return
     }
-    const lot=closeFuel(ride.p,5.7)
+    const lot=service(ride.p,5.7)
     const preferCurb=lot?Math.sin(ride.yaw-lot.yaw)<0:locKey.startsWith('street~')||!!atStop()?.key.startsWith('street~')
     const p=exitVehicle(ride,{...district,dynamic:[...autos.list,...crowds.people]},coffee,preferCurb)
     if(!p){approachOnExit=false;advise('No room to get out. Pull forward.');return}
@@ -879,7 +888,8 @@ export async function explore(
     if (district) disposeGroup(district.area)
     props.removeFromParent()
     center = [px, pz]
-    district = built ?? neighborhood(px, pz, mat)
+    district = built ?? neighborhood(px, pz, mat,damage?new Map():undefined)
+    if(wreckage)canvas.dataset.rubble=String(wreckage.apply(district,[px,pz])??0)
     district.signs.restore(inputs().world.downSigns)
     scene.add(district.area)
     stores.visit(px,pz,inputs().world)
@@ -981,6 +991,7 @@ export async function explore(
 
     if(distant)distant.visible=scenic
     if (moved || distance(center, [x, z]) > 10 || !rentalCars.size) loadDistrict(x, z)
+    if(damage)[x,z]=clearSpot([x,z],district,damage)
     const obstructed = (a: number, b: number) =>
       collides(district.houses, a, b) ||
       collides(district.houses, a - 0.68, b) ||
@@ -999,7 +1010,7 @@ export async function explore(
         if (!overlap) break
         yaw -= sign * 0.07
       }
-    lodging=atHome(w)&&(player(w).hasRoom||![13,18,19].includes(id))?
+    lodging=!damage?.has(here(w))&&atHome(w)&&(player(w).hasRoom||![13,18,19].includes(id))?
       findDoorway(e.at,district.entrances,district.houses,id):undefined
     const listing=here(w).listing
     const entry=listing?.kind==='food'?district.shops.find(s=>s.tenants?.includes(listing.code!)):undefined
@@ -1239,7 +1250,7 @@ export async function explore(
       const under=stores.layer.children.find(o=>o.visible&&o.position.distanceTo(camera.position)<28&&cast.intersectObject(o,true).length)
       if(under){
         const front=fronts.find(f=>f.id===under.name)!
-        const site=venueEntries.find(e=>e.venue===front)
+        const site=venues.find(e=>e.venue===front)
         const letter=front.id==='grove'&&canLetter(inputs().world)&&same(here(inputs().world).xy,place(front.id).xy)
         if(site&&!letter&&distance(site.p,[x,z])<25){
           visitShop(site)
@@ -1355,7 +1366,7 @@ export async function explore(
       exits.map((e) => e.p),meetAt,parked?.p,coffee,
     )
     const near = nearest(x, z, district.roads)
-    const streetName =
+    const streetName = damage&&inYard(x,z)?'Breakwater Yard':
       onTrail(x, z) && near.dist > near.road.width
         ? 'Panhandle Trail'
         : near.dist > 22 &&
@@ -1373,7 +1384,7 @@ export async function explore(
     if(ride){
       const bill=travelCost(w,ride.mode,Math.round(ride.metres),id===18&&!!ride.rental)
       hud.speed.textContent=Math.round(Math.abs(ride.speed)*2.23694)+(ride.speed<-.01?' mph · R':' mph')+(ride.metres>16?' · '+bill.minutes+' min':'')+(bill.units?' · '+(ride.mode==='car'?'$'+bill.units:'−'+bill.units+' energy'):'')
-      const filling=ride.mode==='car'&&closeFuel([x,z],5.4)
+      const filling=ride.mode==='car'&&service([x,z],5.4)
       if(filling&&(!guide||guide===locKey||place(guide).listing?.code===filling.code)){
         setAction({id:'park',label:'Park at '+filling.site.label,sub:'Get out at the pump'})
       }else if(!guide&&locKey.startsWith('street~')&&distance([x,z],address(locKey).at)<22){
@@ -1452,7 +1463,7 @@ export async function explore(
       p:coach.p,range:11.5,
       action:{id:'board:cable',label:'Board cable car',sub:'$8 · To '+(locKey==='drumm'?'Van Ness':'Drumm')+' · Get off at any stop'}
     })
-    const door=fronts.find(f=>same(here(w).xy,place(f.id).xy))
+    const door=fronts.find(f=>!damage?.closed.has(f.id)&&same(here(w).xy,place(f.id).xy))
     const offer=door?.id==='grove'&&canLetter(w)
     if(offer)candidates.push({p:door.door,range:9.6,action:{id:'letter',label:'Paint the missing F',sub:w.flags.deposit?'$60 left on delivery':'$90 sign order'}})
     if(door&&distance(door.door,[x,z])<4){
@@ -1519,7 +1530,7 @@ export async function explore(
         return
       }
     }
-    const fuel=closeFuel([x,z],5.64)
+    const fuel=service([x,z],5.64)
     if(fuel&&!goal&&!guide){
       const available=!!parked&&parked.mode==='car'&&distance(parked.p,fuel.middle)<8.7&&(!parked.rental||id!==18)&&activeBody(id,parked.rental)!=='electric'&&!carShare(id)
       setAction({id:'pump:'+fuel.code+':'+(available?'car':'shop'),label:available?'Pay at pump':fuel.site.label,sub:available?fuel.site.label:'Coffee and snacks'})
@@ -1527,7 +1538,7 @@ export async function explore(
       markerTarget=undefined
       return
     }
-    const site=streetShop([x,z],yaw,venueEntries,district.houses)
+    const site=streetShop([x,z],yaw,venues,district.houses)
     const nearbyDoor=site??streetShop([x,z],yaw,district.shops,district.houses)
     const privateEntry=!nearbyDoor&&!facingDoor&&(!actionable||locKey.startsWith('street~'))?
       privateDoor([x,z],yaw,district.entrances,district.houses):undefined
@@ -1844,10 +1855,10 @@ export async function explore(
       phase += Math.hypot(x - ox, z - oz) * 3.35
       rotation = Math.atan2(vx, vz)
       if (!preparing && distance(center, [x, z]) > 54) {
-        preparing = { center: [x, z], stage: growDistrict(x, z, mat) }
+        preparing = { center: [x, z], stage: growDistrict(x, z, mat,damage?new Map():undefined) }
       }
     }
-    if(!preparing&&distance(center,[x,z])>45)preparing={center:[x,z],stage:growDistrict(x,z,mat)}
+    if(!preparing&&distance(center,[x,z])>45)preparing={center:[x,z],stage:growDistrict(x,z,mat,damage?new Map():undefined)}
     stream()
     const y = onStep(district.stairs,x,z,pavement(x, z, district.roads))
     if (talking && meetAt) rotation = Math.atan2(meetAt[0] - x, meetAt[1] - z)
@@ -2211,6 +2222,7 @@ export async function explore(
       autos.reset()
     crowds.reset()
       cable?.destroy()
+      wreckage?.dispose()
       homes.dispose()
       diners.dispose()
       counters.dispose()

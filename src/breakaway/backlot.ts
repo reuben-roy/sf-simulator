@@ -10,6 +10,11 @@ import {parkedModel,bodies} from '../lineup'
 import {type Parked} from '../lanes'
 import {pickup} from '../driving'
 import {Space,prism,rectangle,type Target} from './space'
+import {plots} from '../structures/yard'
+import {isFixture,outline} from '../structures/catalog'
+import {standing,cuboid} from '../structures/shapes'
+import {type Site,type State,type Bounds} from '../structures/model'
+import {corners,streetCollider} from '../structures/rubble'
 
 type Materials=Parameters<typeof growDistrict>[2]
 export type Block=ReturnType<typeof import('../streetscape').neighborhood>
@@ -39,6 +44,8 @@ export const stops=[
   {label:'North Beach',sub:'Rooftops by the bay',x:460,z:-3975,yaw:-1.28,pitch:-.46,air:82},
   {label:'Embarcadero',sub:'Get behind the wheel',x:1652.89,z:-3702.21,yaw:.586,pitch:-.12,air:0},
   {label:'Mission Bay',sub:'Low flight over the rail yards',x:1152,z:593,yaw:-.6,pitch:-.49,air:104},
+  {label:'Breakwater Yard',sub:'Towers and elevated spans',x:3850,z:2820,yaw:-2.678,pitch:.171,air:0},
+  {label:'Western crossing',sub:'Above the Bay Bridge',x:3290,z:-2614,yaw:2.438,pitch:-.44,air:117},
 ]
 
 const circle=(x:number,z:number,r:number):XY[]=>Array.from({length:16},(_,i)=>[x+r*Math.sin(i*Math.PI/8),z+r*Math.cos(i*Math.PI/8)])
@@ -48,6 +55,8 @@ const carPad={}
 
 export class Backlot extends Space{
   parts:Parts=new Map()
+  didInstall?:()=>void
+  wires=new Map<string,Section[]>()
   block!:Block
   center:XY=[Infinity,Infinity]
   private staging?:Stream
@@ -67,6 +76,9 @@ export class Backlot extends Space{
   private prepare(x:number,z:number):Stream{
     const parts:Parts=new Map()
     return {x,z,parts,stage:growDistrict(x,z,this.materials,parts)}
+  }
+  request(x:number,z:number){
+    this.staging=this.prepare(x,z)
   }
   // The old district stays visible while the next one is built. Apply cuts
   // at handoff, including anything that broke while it was being built.
@@ -90,11 +102,35 @@ export class Backlot extends Space{
   private install(job:Stream,block:Block){
     if(this.block)free(this.block.area)
     this.center=[job.x,job.z];this.block=block;this.parts=job.parts
-    this.targets.clear();this.colliders.clear();this.proxies.clear();this.supports.clear()
+    this.targets.clear();this.colliders.clear();this.proxies.clear();this.supports.clear();this.wires.clear()
+    if(this.didInstall)this.broken.clear()
     const indexes=new Map(block.houses.map(t=>[t.x+'/'+t.z,t]))
     const excluded=new Set<Collider>()
     const caps=new Batch()
     for(const [key,segments] of job.parts){
+      if('lines' in key&&Array.isArray(key.lines)){
+        for(const id of key.lines)this.wires.set(id,(this.wires.get(id)??[]).concat(segments))
+        continue
+      }
+      if(isFixture(key)){
+        const {site}=key
+        const [x,y,z]=site.base,[,h]=site.size
+        if(Math.hypot(x-job.x,z-job.z)>495)continue
+        const t=prism(site.kind,key,x,z,y+(site.clearance??0),y+h,outline(site),site.yaw)
+        t.site=site
+        if(site.portal||site.grade||site.clearance){
+          const parts=standing(site)
+          const primary=site.portal?0:parts.length-1
+          for(const [i,b] of parts.entries()){
+            const target=this.segment(t,site,b,i===primary)
+            if(i===primary){
+              Object.assign(t,target)
+              this.add(t)
+            }else this.proxy(target,t)
+          }
+        }else this.add(t)
+        continue
+      }
       const b=key as Building|Station
       const building=Array.isArray(b)
       const x=building?b[1]:b.x,z=building?b[2]:b.z
@@ -109,10 +145,11 @@ export class Backlot extends Space{
       this.colliders.set(key,colliders)
       if(building){
         const h=roof(b),pts=house?.points??footprint(b)
-        const plot=prism('building',key,x,z,ground(x,z)-6,h,pts,b[0]>95?4:b[0]>24?2:1)
+        const plot=prism('building',key,x,z,ground(x,z)-6,h,pts)
         plot.gables=house?.gables
         this.add(plot)
         this.dress(plot,b)
+        if(plots.includes(b))continue
         const first=caps.count
         const d=Math.hypot(x-job.x,z-job.z)
         roofline(caps,plot,d)
@@ -122,7 +159,7 @@ export class Backlot extends Space{
         caps.mark(key,job.parts,first)
       }else{
         const h=Math.max(...b.islands.map(u=>forecourtY(...b.at(u,0),b)))+4.26
-        const gas=this.add(prism('fuel',key,x,z,h-.23,h+.76,rectangle(x,z,b.half*2,Math.min(b.back,4.48)*2,b.yaw),1,b.yaw))
+        const gas=this.add(prism('fuel',key,x,z,h-.23,h+.76,rectangle(x,z,b.half*2,Math.min(b.back,4.48)*2,b.yaw),b.yaw))
         for(const c of b.fixtures){
           const pump=prism('fuel',c,c.x,c.z,ground(c.x,c.z),h,c.points)
           this.proxy(pump,gas)
@@ -158,6 +195,7 @@ export class Backlot extends Space{
   private dress(t:Target,b:Building){
     const {x,z,top}=t
     const start=x===2264&&z===-1160,feature=x===mainMast[0]&&z===mainMast[1]
+    if(x>3640&&x<3976&&z>2560&&z<2980)return
     const hash=(Math.imul(x,1327217885)^Math.imul(z,8753))>>>0
     if(!start&&!feature&&(hash%100>38||b[0]<4||t.radius<5))return
     if(!feature&&Math.hypot(x-this.center[0],z-this.center[1])>232)return
@@ -167,7 +205,7 @@ export class Backlot extends Space{
       if(this.broken.has(k))return
       const shape=kind==='tank'?circle(u,v,w*.5):rectangle(u,v,w,d,angle)
       if(!shape.every(([px,pz])=>contains(t.points,px,pz)))return
-      const part=prism(kind,k,u,v,kind==='tank'?top+h-7.8:top,top+h,shape,1,angle)
+      const part=prism(kind,k,u,v,kind==='tank'?top+h-7.8:top,top+h,shape,angle)
       part.parent=t.key;part.deck=t.top
       this.add(part)
       const pieces=this.supports.get(t.key)??[]
@@ -195,7 +233,7 @@ export class Backlot extends Space{
   }
   private addCar(c:Parked,id:object){
     const {width,height,length}=bodies[parkedModel(c)],y=ground(...c.p)
-    const car=prism('car',id,...c.p,y,y+height+.1,rectangle(...c.p,width,length,c.angle),1,c.angle)
+    const car=prism('car',id,...c.p,y,y+height+.1,rectangle(...c.p,width,length,c.angle),c.angle)
     car.car=c
     return this.add(car)
   }
@@ -224,8 +262,41 @@ export class Backlot extends Space{
     this.block.parked.push(slot)
     return this.addCar(slot,k)
   }
+  private segment(owner:Target,site:Site,b:Bounds,first:boolean){
+    const box=cuboid(site,b),{p:[x,y,z],size:[w,h,d]}=box
+    const part=prism(owner.kind,first?owner.key:{},x,z,y-h/2,y+h/2,rectangle(x,z,w,d,site.yaw),site.yaw)
+    if(site.grade){
+      const vs=part.corners=corners(box)
+      part.box=box
+      part.top=Math.max(...vs.map(v=>v[1]))
+      part.bottom=Math.min(...vs.map(v=>v[1]))
+      part.radius=Math.max(...vs.map(v=>Math.hypot(v[0]-x,v[2]-z)))
+    }
+    return part
+  }
+  reshape(t:Target,site:Site,state:State){
+    this.clear(t)
+    if(!state.top)return
+    this.broken.delete(t.key)
+    const obstacles:Collider[]=[]
+    const pieces=standing(site,state)
+    for(const [i,b] of pieces.entries()){
+      const part=this.segment(t,site,b,!i)
+      this.proxy(part,t)
+      const wall=streetCollider(part.corners??corners(cuboid(site,b)))
+      if(wall)obstacles.push(wall)
+    }
+    this.colliders.set(t.key,obstacles)
+    this.block.houses.push(...obstacles)
+  }
   clear(t:Target){
     this.remove(t.key)
+    if(isFixture(t.key)){
+      const {post,site}=t.key
+      if(post)this.block.posts=this.block.posts.filter(p=>p!==post)
+      if(this.wires.has(site.id))hide(this.wires.get(site.id)!)
+      if(site.kind==='light')this.block.lights=this.block.lights.filter(([x,,z])=>Math.hypot(x-t.x,z-t.z)>2.44)
+    }
     const sections=this.parts.get(t.key)
     if(sections)hide(sections)
     const houses=this.colliders.get(t.key)
@@ -236,7 +307,7 @@ export class Backlot extends Space{
     if(t.car)this.block.parked=this.block.parked.filter(slot=>slot!==t.car)
   }
   reset(){
-    this.moved.clear();this.labels.clear();this.damage.clear();this.broken.clear()
+    this.moved.clear();this.labels.clear();this.broken.clear()
     this.driving=undefined
   }
   dispose(){if(this.block)free(this.block.area)}

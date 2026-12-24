@@ -9,7 +9,9 @@ import {Backlot,stops,pad,mainMast} from '../src/breakaway/backlot'
 import {Space,heading,rectangle,prism,crossing} from '../src/breakaway/space'
 import {Pilot,neutral} from '../src/breakaway/pilot'
 import {people} from '../src/people'
-import {fracture} from '../src/breakaway/fracture'
+import {capture,section,release} from '../src/structures/facade'
+import {siteFor} from '../src/structures/catalog'
+import {whole} from '../src/structures/model'
 import {Score} from '../src/breakaway/score'
 import {nextTarget,sight} from '../src/breakaway/aim'
 
@@ -107,16 +109,19 @@ test('Vale has a real launch roof, a grapple landing, a turret, cars and breakab
   const a=cuts[0].geometry.getAttribute('position')
   assert.ok(a.getY(cuts[0].first)>0)
   assert.ok(collides(lot.block.houses,house.x,house.z))
-  const panels=fracture(house,cuts,hit.point,ground(house.x,house.z))
-  assert.ok(panels.count>9)
+  const site=siteFor(house)
+  const skin=capture(site,cuts)
+  const panels=section(skin,whole(site,1.6,site.size[1]),paint)
+  assert.ok(panels.children[0].children.length>=2)
   lot.clear(tank);lot.clear(house);lot.clear(gas)
-  panels.advance(.8)
-  for(const item of panels.root.children){
+  panels.rotation.z=.54
+  panels.updateMatrixWorld()
+  for(const item of panels.children[0].children){
     const p=(item as T.Mesh).geometry.getAttribute('position')
     assert.ok(p.array.every(Number.isFinite))
     assert.ok(p.array.some(v=>v!==0))
   }
-  panels.dispose()
+  release(panels)
   assert.ok(!collides(lot.block.houses,house.x,house.z))
   assert.equal(a.getY(cuts[0].first),0)
   assert.ok(![...lot.targets.values()].some(t=>lot.resolve(t)===gas))

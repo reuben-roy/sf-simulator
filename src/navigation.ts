@@ -1,6 +1,7 @@
 import {angleBetween,blend,direction,forward,lane,type Link} from './lanes'
 import {type XY,streets,nearest,distance} from './terrain'
 import {bound} from './driving'
+import {closures} from './structures/detours'
 
 type Node={edge:Link; parent?:Node; cost:number; score:number}
 type Access={edge:Link; t:number; penalty:number}
@@ -52,7 +53,7 @@ function solve(start:Access,goals:Access[],destination:XY,skip:Set<Link>){
     if((cost.get(edge)??Infinity)<=d)return
     const goal=targets.get(edge)
     const begin=!parent?start.t:0
-    if(goal&&goal.t>=begin){
+    if(goal&&goal.t>=begin&&!closures?.blocks(edge,begin,goal.t)){
       const total=d+goal.t-begin+goal.penalty*13
       if(total<best){
         best=total
@@ -60,6 +61,7 @@ function solve(start:Access,goals:Access[],destination:XY,skip:Set<Link>){
         finish=goal
       }
     }
+    if(closures?.blocks(edge,begin))return
     cost.set(edge,d)
     const score=d+edge.road.len-begin+distance(edge.to,destination)
     if(score>=best)return

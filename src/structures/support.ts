@@ -111,6 +111,13 @@ export class Structure{
     const {site,layout:{columns,floors,pitch}}=this
     const [x,rawY,z]=local(site,blow.at)
     const direct=blow.mode==='direct',crush=blow.mode==='crush'
+    // A breached vessel or pump discharges into the entire small frame.
+    // A glancing strike on a support still goes through the local solver.
+    if((site.kind==='tank'&&rawY>=(site.clearance??0)||site.kind==='fuel')&&blow.power>=.7){
+      this.last=blow
+      for(let i=0;i<columns.length;i++)this.weaken(0,i,1)
+      return
+    }
     const y=clamp(rawY,0,this.top-.001)
     const power=blow.power/this.material.absorb
     let best=Infinity

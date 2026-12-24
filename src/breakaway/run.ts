@@ -21,7 +21,7 @@ export type Panel='guide'|'travel'|'menu'|''
 export type Command='hook'|'space'|'suit'|'interact'|'drive'|'fire'|'mute'|'weather'|'hide'|'lock'|'photo'|'recover'|'look'|'scan'
 export type Control=Command|'up'|'down'|'left'|'right'|'sprint'|'brake'|'zoom'
 export type View={
-  mode:Motion|'turret'|'car';aim:string;distance:number;hp:number;action:string;actionKey:string
+  mode:Motion|'turret'|'car';aim:string;distance:number;action:string;actionKey:string
   points:number;best:number;multi:number;remaining:number;accomplished:string[];goal:string;stunt:string
   message:string;feedback:string;speed:number;height:number;ammo:number;cooling:boolean
   hit:boolean;hidden:boolean;audible:boolean;locked:boolean;weather:string;area:string;stop:number;ride:string
@@ -33,7 +33,7 @@ const keyMap:Record<string,Control>={
   KeyK:'mute',KeyH:'hide',KeyT:'weather',KeyL:'lock',KeyP:'photo',KeyX:'recover',
   ControlLeft:'zoom',KeyZ:'zoom',KeyV:'look',KeyG:'scan',
 }
-export const locations=['roof','skyline','bay','drive','yards']
+export const locations=['roof','skyline','bay','drive','yards','yard','crossing']
 export type Controls=Awaited<ReturnType<typeof play>>
 export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,signal:AbortSignal,update:(view:View)=>void,panel:(p:Panel)=>void){
   const loading=stage(canvas)
@@ -45,7 +45,8 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
   game.scene.add(traces.root)
   let message='',messageTime=0
   const note=(text:string,life=2.6)=>{message=text;messageTime=life;hudAt=-1}
-  const shots=weapons(game,p,audio,note)
+  const shots=await weapons(game,p,audio,note).catch(err=>{audio.dispose();game.dispose();throw err})
+  if(signal.aborted){shots.dispose();audio.dispose();game.dispose();return}
   let gun:Target|undefined,car:VehicleState|undefined,slot:Parked|undefined
   let viewOffset=0,lookDelay=0,rideName='',time=0,stop=0,frozen:Panel='',hidden=false
   let area='',hudAt=-1,roadAt=-1,frame=0,previous=0,hold=false,freeLook=false
@@ -59,8 +60,18 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
   function release(){
     active.clear();held.clear();hold=false;drag.id=-1;ax=ay=0
   }
+  let transfer:{x:number;z:number;land:()=>void}|undefined
+  function across(x:number,z:number,land:()=>void){
+    if(!lot.block){game.stream(x,z,true);land();return}
+    lot.request(x,z)
+    transfer={x,z,land}
+    canvas.dataset.transfer='true'
+    canvas.setAttribute('aria-busy','true')
+  }
   function pause(name:Panel){
+    if(transfer)return
     frozen=name;release();audio.pause(!!name)
+    if(name)shots.demolish.flush()
     if(name&&locked())document.exitPointerLock()
     previous=0;panel(name);hudAt=-1
     if(!name)canvas.focus({preventScroll:true})
@@ -134,13 +145,17 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     else note(wantsCar?'Walk up to a parked car':'Move closer to a turret or car')
   }
   function travel(index:number,reset=false){
+    if(transfer)return
     if(car)dismount()
     if(gun)unseat()
     if(reset){lot.reset();shots.reset();p.glide=p.hooks=p.flights=p.chutes=0}
     stop=clamp(index,0,stops.length-1)
     const s=stops[stop]
     release();seen.clear()
-    game.stream(s.x,s.z,true)
+    across(s.x,s.z,()=>arrive(reset))
+  }
+  function arrive(reset:boolean){
+    const s=stops[stop]
     const h=lot.height(s.x,s.z,Infinity)
     p.reset(new T.Vector3(s.x,h+s.air,s.z),s.yaw,s.pitch,!!s.air)
     if(s.air)p.v.y=-4
@@ -158,13 +173,18 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     nearby();roadAt=hudAt=-1;previous=0
     if(stop!==3){message='';messageTime=0}
     if(reset)note('Fresh run · South Park',1.7)
+    if(stop===5)note('G to aim at the frame · R to fire · V for a wide view',6.5)
     if(frozen)pause('')
   }
   function drop(x:number,z:number){
-    if(!onLand(x,z))return false
+    if(transfer||!onLand(x,z))return false
     if(car)dismount()
     if(gun)unseat()
-    release();seen.clear();game.stream(x,z,true)
+    release();seen.clear()
+    across(x,z,()=>airdrop(x,z))
+    return true
+  }
+  function airdrop(x:number,z:number){
     const y=lot.height(x,z,Infinity)+138
     p.reset(new T.Vector3(x,y,z),Math.atan2(1900-x,-2200-z),-.61,true)
     p.v.y=-2
@@ -210,6 +230,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     if(car){viewOffset=angle(p.yaw-car.yaw);lookDelay=1.41}
   }
   function act(c:Command,h=focus){
+    if(transfer)return
     if(frozen)return
     hudAt=-1
     if(c!=='mute')audio.wake()
@@ -219,7 +240,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
       return
     }
     if(c==='scan'){
-      if(focus.target)seen.add(lot.resolve(focus.target).key)
+      if(focus.target&&stop!==5)seen.add(lot.resolve(focus.target).key)
       const found=nextTarget(lot,eyes(),p.yaw,p.pitch,seen,gun)
       if(found){
         snapTo(found.goal)
@@ -229,7 +250,10 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     }
     if(c==='look'){
       if(car){freeLook=!freeLook;note(freeLook?'Free aim':'Chase camera')}
-      else {p.pitch=-.12;note('View leveled',1.3)}
+      else if(stop===5&&Math.hypot(p.p.x-3850,p.p.z-2820)<24){
+        p.yaw=stops[5].yaw;p.pitch=stops[5].pitch
+        note('Yard overview',1.3)
+      }else {p.pitch=-.12;note('View leveled',1.3)}
     }
     if(c==='drive'||c==='interact'){use(c==='drive');return}
     if(c==='mute'){note(audio.mute()?'Sound on':'Sound off',1.43);return}
@@ -342,17 +366,16 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
   function status(){
     if(time>=roadAt){
       const road=nearest(p.p.x,p.p.z,lot.block.roads)
-      area=road.road?.name??'San Francisco'
+      area=stop===5&&Math.hypot(p.p.x-3820,p.p.z-2750)<308?'Breakwater Yard':road.road?.name??'San Francisco'
       roadAt=time+.24
     }
     const score=shots.score
     const target=focus.target&&lot.resolve(focus.target)
     const which=gun?'turret':car?'car':p.mode
     const show=target&&lot.targets.has(target.key)&&target
-    const hp=show?1-(lot.damage.get(show.key)??0)/show.strength:0
     const floor=lot.height(p.p.x,p.p.z,p.p.y+.12)
     const state:View={
-      mode:which,aim:show?labels[show.kind]:'',distance:Math.round(focus.distance),hp,
+      mode:which,aim:show?labels[show.kind]:'',distance:Math.round(focus.distance),
       action:gun?'Leave turret':car?Math.abs(car.speed)>4?'Eject':'Get out':nearGun?'Use turret':nearCar?'Drive '+modelsByName[parkedModel(nearCar.car!)]:'',
       actionKey:gun?'E':car?'F':nearGun?'E':'F',
       points:score.points,best:score.best,multi:score.streak,remaining:score.remaining,accomplished:[...score.ticked],
@@ -368,7 +391,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     Object.assign(canvas.dataset,{
       ready:'true',pilot:'Vale',mode:which,x:p.p.x.toFixed(2),y:p.p.y.toFixed(2),z:p.p.z.toFixed(2),
       yaw:p.yaw.toFixed(4),pitch:p.pitch.toFixed(4),speed:p.pace.toFixed(2),shot:shots.shots,
-      aim:show?show.kind:'',shattered:lot.broken.size,score:score.points,chain:score.streak,
+      ...shots.demolish.stats,aim:show?show.kind:'',shattered:shots.demolish.stats.breaks,score:score.points,chain:score.streak,
       stunts:brief.filter(([id])=>score.ticked.has(id)).map(([id])=>id).join(','),
       fx:shots.particles,grapples:p.hooks,chutes:p.chutes,flights:p.flights,
       vehicle:car?.body??'',run:locations[stop],clock:time.toFixed(3),
@@ -380,7 +403,17 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     frame=requestAnimationFrame(tick)
     const real=previous?clamp((now-previous)*.001,.00001,.073):1/60
     previous=now
-    if(frozen||document.hidden)return
+    if(document.hidden)return
+    if(transfer){
+      if(!game.stream(transfer.x,transfer.z))return
+      const {land}=transfer
+      transfer=undefined
+      delete canvas.dataset.transfer
+      canvas.removeAttribute('aria-busy')
+      release()
+      land()
+    }
+    if(frozen)return
     const dt=real*shots.rate
     time+=dt
     messageTime-=real
@@ -446,6 +479,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
       act(command)
       if(!frozen)canvas.focus({preventScroll:true})
     },pause,travel,drop,
+    savedDistrict:()=>shots.demolish.persistent&&shots.demolish.records.size>0,
     hold(key:Control,on:boolean){
       if(!on){held.delete(key);return}
       audio.wake()

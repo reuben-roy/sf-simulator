@@ -6,7 +6,7 @@ export type XZ=[number,number]
 export type Q=[number,number,number,number]
 export type Bounds={lo:V;hi:V}
 export type Material='timber'|'masonry'|'concrete'|'steel'|'sheet'
-export type StructureKind='building'|'bridge'|'viaduct'|'mast'|'sign'|'light'|'hydrant'|'tank'|'fuel'|'car'|'turret'|'freight'|'generator'
+export type StructureKind='building'|'bridge'|'pylon'|'viaduct'|'mast'|'sign'|'light'|'hydrant'|'tank'|'fuel'|'car'|'turret'|'freight'|'generator'
 export type Site={
   id:string
   kind:StructureKind
@@ -18,6 +18,9 @@ export type Site={
   // Deck clearance and the local positions of the columns underneath it.
   clearance?:number
   piers?:XZ[]
+  links?:string[]
+  portal?:number
+  grade?:number
 }
 export type Blow={at:V;direction:V;power:number;mode:'direct'|'blast'|'impact'|'crush'}
 export type State={top:number;damage:[number,number][];lean?:number;bearings?:{bottom:number;top:number;width:number;points:XZ[]}}
@@ -26,11 +29,11 @@ export type Pose={p:V;q:Q;v:V;w:V}
 export type Debris=Block&Pose&{sleeping:boolean}
 export type Snapshot={site:Site;state:State;pieces:Debris[]}
 export type Patch={id:string;state:State}
-export type Contact={at:V;energy:number;site:string;other?:string}
+export type Contact={at:V;energy:number;mass?:number;site:string;other?:string}
 export type Fracture={site:string;cut:number;point:V;direction:V}
 export type GroundTile={x:number;z:number;height:number;slopeX:number;slopeZ:number;side:number}
 export type ScenePatch={solids:Site[];tiles:GroundTile[];viewer?:V;restore?:Snapshot[];nextId?:number}
-export type Command={type:'hit';site:Site;blow:Blow}|{type:'scene';scene:ScenePatch}|{type:'reset'}
+export type Command={type:'kick';id:number;blow:Blow}|{type:'hit';site:Site;blow:Blow}|{type:'scene';scene:ScenePatch}|{type:'reset'}
 export type Frame={
   // Poses use the layout [id, asleep, px,py,pz,qx,qy,qz,qw,vx,vy,vz,wx,wy,wz].
   motion:Float32Array
@@ -68,7 +71,7 @@ export const volume=(b:Bounds)=>{const [w,h,d]=extent(b);return w*h*d}
 export const whole=({size:[w,h,d]}:Site,low=0,high=h):Bounds=>({lo:[-w/2,low,-d/2],hi:[w/2,high,d/2]})
 export const isSpan=(s:Site)=>s.kind==='bridge'||s.kind==='viaduct'
 export const isPost=(s:Site)=>s.kind==='sign'||s.kind==='mast'||s.kind==='light'||s.kind==='hydrant'
-export const isFrame=(s:Site)=>s.kind==='building'||isSpan(s)||isPost(s)
+export const isFrame=(s:Site)=>s.kind==='building'||s.kind==='pylon'||isSpan(s)||isPost(s)
 export const siteID=(kind:StructureKind,x:number,z:number)=>kind+'/'+Math.round(x*100)+'/'+Math.round(z*100)
 export const emptyState=(site:Site):State=>({top:site.size[1],damage:[]})
 

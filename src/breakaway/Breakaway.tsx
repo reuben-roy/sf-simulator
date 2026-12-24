@@ -13,9 +13,9 @@ export function breakawayURL(){
   url.search='?scene=breakaway';url.hash=''
   return url.href
 }
-function returnURL(){
+function returnURL(visit=false){
   const url=new URL(location.href)
-  url.search='?scene=life';url.hash=''
+  url.search=visit?'?scene=life&city=aftermath&visit=latest':'?scene=life';url.hash=''
   return url.href
 }
 
@@ -33,7 +33,7 @@ export function BreakawayLink({save}:{save:()=>void}){
 const keys=[
   ['W A S D','Move or steer'],['Drag','Aim the camera'],['R','Fire · or click a target'],['Q','Grapple or cut the line'],
   ['Space','Jump · deploy or cut chute'],['C','Open or fold wingsuit'],['E','Use or leave a turret'],['F','Drive, exit or eject'],
-  ['G','Aim at the next target'],['V','Level view or free aim in car'],['Shift','Sprint or handbrake'],['Z','Hold to zoom'],['L','Lock mouse to aim'],['↑ ↓ ← →','Fine aim'],
+  ['G','Aim at the next target'],['V','Level view, yard overview or free aim in car'],['Shift','Sprint or handbrake'],['Z','Hold to zoom'],['L','Lock mouse to aim'],['↑ ↓ ← →','Fine aim'],
   ['X','Airdrop here'],['M','Choose a drop point'],['H','Hide the HUD'],['P','Save a photo'],['T','Change weather'],['K','Sound on or off'],
 ]
 
@@ -96,11 +96,12 @@ function MenuPanel({name,v,c}:{name:Panel;v:View;c:NonNullable<Controls>}){
         <button onClick={()=>{c.pause('');c.act('weather')}}><CloudSun/> {v.weather} <kbd>T</kbd></button>
         <button onClick={()=>{c.pause('');c.act('lock')}}><MousePointer2/> Lock mouse to aim <kbd>L</kbd></button>
         <button onClick={()=>{c.pause('');c.act('hide')}}><Focus/> {v.hidden?'Show':'Hide'} HUD <kbd>H</kbd></button>
+        {c.savedDistrict()&&<a class="bw-city-link" href={returnURL(true)}><Navigation/> Visit Aftermath as a resident <ArrowRight/></a>}
         <button onClick={()=>set(!confirm)}><RotateCcw/> Reset stunt run</button>
-        {confirm&&<div class="bw-reset"><p>Restore the city and start with zero points? Your best score and saved lives stay intact.</p>
+        {confirm&&<div class="bw-reset"><p>Clear the damage in Breakaway and Aftermath and restart at zero? Your best score and resident journals stay intact.</p>
           <button class="bw-primary" onClick={()=>c.travel(0,true)}>Reset and play</button></div>}
         <a href={returnURL()}><ArrowLeft/> Return to 42 lives</a>
-        <p>Leaving ends this run. Your best score stays on this device. The regular city and everyone in it are untouched.</p>
+        <p>Damage carries over to Aftermath until you reset. Your regular city and its saves stay separate.</p>
       </>}
     </section>
   </dialog>
@@ -156,7 +157,7 @@ function HUD({v,c}:{v:View;c:NonNullable<Controls>}){
         {v.aim&&<circle cx="30" cy="30" r="16" fill="none" stroke="currentColor" strokeWidth="1.25" strokeDasharray="17.1 8.03" strokeDashoffset="-4.01"/>}
         {v.hit&&<path d="M12 12l9 9M48 12l-9 9M48 48l-9-9M12 48l9-9" fill="none" stroke="currentColor" strokeWidth="3"/>}
       </svg>
-      {v.aim&&<div>{v.aim} <b>{v.distance} m</b>{v.hp<1&&<i style={{width:(v.hp*100)+'%'}}/>}</div>}
+      {v.aim&&<div>{v.aim} <b>{v.distance} m</b></div>}
     </div>
     <button class="bw-location" onClick={()=>c.pause('travel')}><span><Navigation size={15} fill="currentColor"/>{dir} &nbsp; {v.area}</span><small>{car?v.ride:activity[v.mode]}{!foot&&!gun?'  ·  '+v.speed+' mph':''}{!car&&v.height>0?'  ·  '+v.height+' m':''}</small></button>
     <div class="bw-arm">

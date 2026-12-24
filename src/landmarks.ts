@@ -31,6 +31,7 @@ class Model {
   private colors: number[] = []
   private ink = new Color()
   originX = 0
+  get count(){return this.positions.length/3}
 
   tri(a: Vector3, b: Vector3, c: Vector3, color: number) {
     this.positions.push(
@@ -386,7 +387,13 @@ function ferry(m: Model) {
   m.drum(73, 76, 0.7, 0.35, brass, 6)
 }
 
-function suspension(m: Model, gate: boolean, terrainAt: (z: number) => number) {
+export type Span={kind:'pylon'|'bridge'|'cable'|'viaduct'|'anchor';first:number;count:number;start:number;end:number;y:number;next:number;w:number;h:number;links?:number[]}
+function suspension(m: Model, gate: boolean, terrainAt: (z: number) => number, sections?:Span[]) {
+  let first=0
+  const mark=(kind:Span['kind'],start:number,end:number,y:number,next:number,w:number,h:number,links?:number[])=>{
+    if(sections&&m.count>first)sections.push({kind,first,count:m.count-first,start,end,y,next,w,h,links})
+    first=m.count
+  }
   // Local z runs from San Francisco to the far anchorage. Each main cable
   // follows a parabolic span, with shorter backstays down to its anchors.
   const half = gate ? 640 : 352
@@ -483,6 +490,7 @@ function suspension(m: Model, gate: boolean, terrainAt: (z: number) => number) {
           m.box(0, top - 1, z, offset * 2, top + 2, 6, frame)
         }
       }
+      mark('pylon',z-6,z+6,0,0,offset*2+9,tower)
     }
     const height = (distance: number) => {
       if (distance <= half)
@@ -506,6 +514,8 @@ function suspension(m: Model, gate: boolean, terrainAt: (z: number) => number) {
         const y0 = deck(center + a),
           y1 = deck(center + b)
         lane(center + a, center + b, y0, y1, true)
+        const ends=[center+left,center+right].map(p=>Math.abs(p-center)===half?p:NaN)
+        mark('bridge',center+a,center+b,y0,y1,width,floor,ends)
         for (const s of directions) {
           const x = s * halfDeck
           const p = point(x, height(Math.abs(a)), center + a)
@@ -514,16 +524,21 @@ function suspension(m: Model, gate: boolean, terrainAt: (z: number) => number) {
           if (i > 0)
             m.beam(point(x, y0 - 1, center + a), p, gate ? 1.2 : 1, frame)
         }
+        mark('cable',center+a,center+b,y0,y1,width,floor,ends)
       }
     }
   }
-  if (!gate) m.box(0, -10, 0, 51, deck(0) + 7, 42, mortar, 43, 32)
+  if (!gate) {
+    m.box(0, -10, 0, 51, deck(0) + 7, 42, mortar, 43, 32)
+    mark('anchor',-21,21,0,0,51,deck(0)+7)
+  }
   for (const s of directions) {
     const end = gate ? (s < 0 ? 1340 : 1200) : s < 0 ? 1850 : 1570
     const start = length * s
     const lip = deck(start)
     const finish = terrainAt(end * s) + 0.4
     m.box(0, -10, start, 49, lip - 1, 40, mortar, 41, 35)
+    mark('anchor',start-20,start+20,0,0,49,lip-1)
     const count = Math.ceil((end - length) / 65)
     for (let i = 0; i < count; i++) {
       const a = start + (s * (end - length) * i) / count
@@ -536,6 +551,7 @@ function suspension(m: Model, gate: boolean, terrainAt: (z: number) => number) {
         m.box(0, base, a, 14, y - 2, 8, mortar)
         m.box(0, y - 6, a, 29, y - 2, 9, stone)
       }
+      mark('viaduct',a,b,y,next,width,2)
     }
   }
 }
@@ -568,7 +584,7 @@ export const landmarkSites: { x: number; z: number; r: number }[] =
     r,
   }))
 
-export function landmarks(ground: Ground = () => 0): Group {
+export function landmarks(ground: Ground = () => 0, sections?:Map<BufferGeometry,Span[]>): Group {
   const group = new Group()
   group.name = 'San Francisco landmarks'
   const material = new MeshLambertMaterial({ vertexColors: true })
@@ -604,10 +620,12 @@ export function landmarks(ground: Ground = () => 0): Group {
     gate,
   } of bridges) {
     const model = new Model()
+    const spans:Span[]|undefined=sections?[]:undefined
     suspension(model, gate, (t) =>
-      ground(x + Math.sin(angle) * t, z + Math.cos(angle) * t),
+      ground(x + Math.sin(angle) * t, z + Math.cos(angle) * t),spans,
     )
     const mesh = model.mesh(material)
+    if(spans)sections!.set(mesh.geometry,spans)
     mesh.position.set(x, 0, z)
     mesh.rotation.y = angle
     mesh.name = name

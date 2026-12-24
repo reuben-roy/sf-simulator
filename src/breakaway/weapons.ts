@@ -5,7 +5,8 @@ import {type Pilot} from './pilot'
 import {type Hit,type Target,clamp,middle,heading} from './space'
 import {slipstream} from './slipstream'
 import {effects} from './effects'
-import {Score,labels} from './score'
+import {Score} from './score'
+import {destruction} from './destruction'
 import type {stuntAudio} from './sound'
 
 interface Rocket{p:T.Vector3;v:T.Vector3;model:T.Group;travel:number;trail:number}
@@ -37,7 +38,7 @@ function gap(t:Target,p:T.Vector3){
   }
   return Math.sqrt(nearest+(y-p.y)**2)
 }
-export function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof stuntAudio>,note:(text:string)=>void){
+export async function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof stuntAudio>,note:(text:string)=>void){
   const {lot,scene}=stage
   const blast=effects(stage)
   const shell=missile(stage)
@@ -66,7 +67,7 @@ export function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof stuntAu
     const radius=source?.kind==='fuel'?26:source?.kind==='generator'?12:source?.kind==='car'?8.2:7.6
     if(source?.kind==='tank')return
     for(const t of lot.targets.values()){
-      if(lot.resolve(t)!==t||t===source||t.kind==='building'&&source?.kind!=='fuel')continue
+      if(lot.resolve(t)!==t||t===source||t.kind==='rubble'||t.kind==='building'&&source?.kind!=='fuel')continue
       if((t.x-p.x)**2+(t.z-p.z)**2>(t.radius+radius)**2)continue
       const dist=gap(t,p)
       if(dist>radius)continue
@@ -74,32 +75,48 @@ export function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof stuntAu
       after(t,.082+dist*.021,hit)
     }
   }
-  function hit(t:Target,p:T.Vector3,amount:number){
+  let thud=0,clouds=0
+  const demolish=await destruction(stage,{
+    note,
+    collapse(t,f){
+      const p=new T.Vector3().fromArray(f.point)
+      const gain=power(p),side=pan(p)
+      const children=lot.pieces(t)
+      for(const child of children)if(lot.targets.has(child.key))after(child,.053,1.4)
+      blast.breakApart(t,p)
+      audio.play('blast',gain,t.kind==='fuel'?.8:t.kind==='tank'?1.17:.97+Math.random()*.16,0,side)
+      if(t.kind==='building'||t.kind==='viaduct'||t.kind==='bridge')audio.play('rubble',gain*.79,.94,.218,side)
+      if(t.kind==='tank')audio.play('water',gain*.93,.95,.141,side)
+      if(t.kind==='car'||t.kind==='generator'||t.kind==='fuel')area(p,t)
+      score.destroy(t.kind,player.airborne)
+    },
+    shear(t){
+      if(!t.corners||clouds>12)return
+      for(const v of t.corners)blast.shear(new T.Vector3().fromArray(v))
+      clouds+=1.8
+    },
+    contact(event){
+      const p=new T.Vector3().fromArray(event.at)
+      if(p.distanceTo(stage.camera.position)>276)return
+      if(clouds<5||event.energy>19&&clouds<16){
+        blast.impact(p,event.energy,event.mass);clouds+=event.energy>10?2:.8
+      }
+      if(thud<=0){
+        audio.play('rubble',power(p)*clamp(event.energy/10,.23,.95),.81+Math.random()*.32,0,pan(p))
+        thud=.28
+      }
+    },
+  })
+  function hit(t:Target,p:T.Vector3,amount:number,indirect=false){
     t=lot.resolve(t)
     if(!lot.targets.has(t.key))return
-    const value=(lot.damage.get(t.key)??0)+amount
     struck=.17
-    if(value+.00001<t.strength){
-      lot.damage.set(t.key,value)
-      if(amount>=1){
-        blast.burst(p,.76)
-        audio.play('blast',.72*power(p),1.14,0,pan(p))
-        note(labels[t.kind]+' · '+Math.ceil((t.strength-value)*100/t.strength)+'% standing')
-      }
-      return
+    const direction=p.clone().sub(player.p).normalize()
+    demolish.shot(t,p,direction,amount,indirect?'blast':'direct')
+    if(amount>=1&&!indirect){
+      blast.burst(p,t.kind==='building'?.87:.58)
+      audio.play('blast',.72*power(p),1.14,0,pan(p))
     }
-    const supported=lot.pieces(t)
-    for(const child of supported)if(lot.targets.has(child.key))after(child,.105,child.strength)
-    blast.breakApart(t,p)
-    stage.discard(t.key)
-    lot.clear(t)
-    stage.renderer.shadowMap.needsUpdate=true
-    const gain=power(p),side=pan(p)
-    audio.play('blast',gain,t.kind==='fuel'?.8:t.kind==='tank'?1.17:.97+Math.random()*.16,0,side)
-    if(t.kind==='building')audio.play('rubble',gain*.79,.94,.218,side)
-    if(t.kind==='tank')audio.play('water',gain*.93,.95,.141,side)
-    if(t.kind!=='building')area(p,t)
-    score.destroy(t.kind,player.airborne)
   }
   function impact(h:Hit){
     if(h.target)hit(h.target,h.point,1)
@@ -175,7 +192,7 @@ export function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof stuntAu
       if((w.seconds-=dt)>0)continue
       waiting.splice(i,1)
       const t=lot.targets.get(w.key)
-      if(t)hit(t,middle(t),w.amount)
+      if(t)hit(t,middle(t),w.amount,true)
     }
     for(let i=rockets.length-1;i>=0;i--){
       const r=rockets[i],d=dt*(61+Math.min(49,r.travel*1.74))
@@ -199,6 +216,8 @@ export function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof stuntAu
     silk.update(dt,player)
     latch.visible=!!player.tether
     if(latch.visible)latch.position.copy(silk.end)
+    thud-=dt;clouds=Math.max(0,clouds-dt*35)
+    demolish.tick(dt)
     blast.tick(dt,real)
   }
   function reset(clearPoints=true){
@@ -206,16 +225,16 @@ export function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof stuntAu
     for(const r of rays)r.mesh.removeFromParent()
     waiting.length=rays.length=rockets.length=0
     recoil=cool=heat=struck=shotCount=0;hot=false;silk.clear();latch.visible=false
-    if(clearPoints)score=new Score()
+    if(clearPoints){score=new Score();demolish.reset()}
     blast.reset()
   }
   function dispose(){
-    reset(false);blast.dispose()
+    reset(false);demolish.dispose();blast.dispose()
     silk.dispose();latch.removeFromParent()
     latch.geometry.dispose();trail.dispose();streak.dispose()
     for(const obj of shell.children)(obj as T.Mesh).geometry.dispose()
   }
-  return {fire,step,reset,dispose,get recoil(){return recoil},get shake(){return blast.shake},
+  return {fire,step,reset,dispose,demolish,hit,get recoil(){return recoil},get shake(){return blast.shake},
     get rate(){return blast.rate},get score(){return score},get shots(){return shotCount},
     get hot(){return hot},get heat(){return heat},get cool(){return cool},get struck(){return struck},
     get particles(){return blast.fx.count}}

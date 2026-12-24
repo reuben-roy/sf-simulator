@@ -1693,6 +1693,33 @@ export function serviceAct(w:World,choice:string):Act {
     }
   }
 }
+// These actions replay from the journal even after a later city reset.
+// The interaction layer offers them only for the affected address.
+export function relief(w:World):Act[]{
+  const options:Act[]=[],l=player(w)
+  if(atHome(w)){
+    const wake=450+(tod(w.now)>=450?1440:0)-tod(w.now)
+    options.push({id:'relief:bed',group:'relief',label:'Take a bed at the shelter',
+      minutes:wake,food:28,energy:112,hint:'No charge · Breakfast at 7:30 am',
+      outcome:'A volunteer finds a cot by the radiator. You wake to paper cups of coffee and a call for people to help fold the blankets.'})
+  }
+  if(atWork(w)){
+    const date=day(w.now)
+    options.push({id:'relief:dispatch',group:'relief',label:'Help at the relief tent',minutes:180,
+      hint:'Pack food boxes · $54 for three hours',cost:54,energy:-14,food:8,
+      reason:l.marks.relief===date?'You’ve covered today’s relief shift.':undefined,
+      outcome:'You move boxes down the line until the last van leaves. The coordinator signs your pay slip and passes you a sandwich.',
+      effect:()=>{l.marks.relief=date}})
+  }
+  return options
+}
+function inspectStreet(w:World,key:string):Act{
+  if(w.step||!/^street~-?\d{1,7}~-?\d{1,7}$/.test(key))throw Error('Invalid starting street')
+  const to=place(key)
+  return {id:'visit:'+key,group:'opening',label:'Aftermath · '+to.name,minutes:0,
+    outcome:'Crews have marked the damaged area. Check the map for closures.',
+    effect:()=>{player(w).at=to.key}}
+}
 export const maxSteps = 15000
 export function execute(w: World, token: string) {
   if (w.step >= maxSteps) throw Error('This timeline has reached its limit.')
@@ -1745,6 +1772,7 @@ export function execute(w: World, token: string) {
   )
     throw Error('Invalid destination.')
   const source =
+    kind==='relief'?relief(w):kind==='visit'?[inspectStreet(w,param)]:
     token===morningToken?[firstFare(w)]:
     token==='saturday:week'?[backgroundWeek(w)]:
     kind==='chase'?[callRace(w,fieldPass(w),param)]:

@@ -1,14 +1,15 @@
 import {simulation} from './world'
-import type {Command,Frame} from './model'
+import type {Command,Frame,V} from './model'
 
-export type Batch={commands:Command[];seconds:number;buffer?:ArrayBuffer;epoch:number}
+export type Batch={commands:Command[];seconds:number;viewer?:V;buffer?:ArrayBuffer;epoch:number}
 export type Reply={epoch:number;frame:Frame}
 // Use one single-threaded WASM instance inside a dedicated worker. No
 // SharedArrayBuffer, cross-origin isolation, or third-party URL is needed.
 export async function openSimulation(){
   const sim=await simulation()
   return {
-    dispatch({commands,seconds,buffer,epoch}:Batch):Reply{
+    dispatch({commands,seconds,buffer,epoch,viewer}:Batch):Reply{
+      if(viewer)sim.focus(viewer)
       for(const cmd of commands)sim.apply(cmd)
       return {epoch,frame:sim.advance(seconds,buffer)}
     },

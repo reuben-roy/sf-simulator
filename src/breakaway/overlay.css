@@ -285,3 +285,13 @@
   .bw-weapon{display:none}
   .bw .bw-arm{bottom:141px}
 }
+
+.bw:has(.bw-world[data-transfer]) .bw-panel {pointer-events:none;cursor:progress}
+.bw:has(.bw-world[data-transfer]) .bw-panel::after {
+  content:"";position:absolute;top:0;left:0;width:36%;height:3px;background:var(--orange);
+  animation:bw-inbound 1.05s ease-in-out infinite alternate;
+}
+@keyframes bw-inbound { from {transform:translateX(-22%)} to {transform:translateX(202%)} }
+@media(prefers-reduced-motion: reduce) {
+  .bw:has(.bw-world[data-transfer]) .bw-panel::after {animation:none;width:100%}
+}

@@ -1,3 +1,4 @@
+import {ground} from '../terrain'
 import {Vector3} from 'three'
 import type {Backlot} from './backlot'
 import {angle,clamp,heading,middle,type Target} from './space'
@@ -8,16 +9,18 @@ export function nextTarget(lot:Backlot,origin:Vector3,yaw:number,pitch:number,se
   const forward=heading(yaw,pitch)
   const candidates:{t:Target;goal:Vector3;cost:number}[]=[]
   for(const t of lot.targets.values()){
-    if(t===gun||lot.resolve(t)!==t)continue
+    if(t===gun||lot.resolve(t)!==t||t.kind==='rubble')continue
     const goal=middle(t)
     if(t.kind==='building')goal.y=t.top-Math.min(3.6,(t.top-t.bottom)*.14)
+    const course=t.x===3790&&t.z===2700&&origin.z>2770
+    if(course)goal.set(t.x+12*Math.sign(origin.x-t.x),ground(t.x,t.z)+1.38,t.z)
     const delta=goal.clone().sub(origin),range=delta.length()
     if(range<6||range>248)continue
     if(Math.abs(delta.y)/range>(gun?.86:.966))continue
     const dot=delta.normalize().dot(forward)
     const feature=t.kind==='tank'||t.kind==='fuel'
     if(!feature&&dot<-.37)continue
-    const weight=feature?-2.37:t.kind==='building'?.51:t.kind==='car'?.31:0
+    const weight=course?-8:feature?-2.37:t.kind==='building'?.51:t.kind==='car'?.31:t.kind==='sign'||t.kind==='mast'||t.kind==='light'||t.kind==='hydrant'?1.4:0
     const cost=weight+range*.011+(1-dot)*1.24
     candidates.push({t,goal,cost})
   }

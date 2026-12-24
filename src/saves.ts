@@ -1,3 +1,4 @@
+import {inAftermath} from './structures/ledger'
 import type {StoredPosition} from './driving'
 import { readPictures } from './negatives'
 import { validPosition } from './journey'
@@ -12,8 +13,9 @@ export interface Slot {
   revision: string
 }
 export const edition=typeof document==='undefined'?'':document.documentElement?.dataset?.edition||''
-const prefix=edition?'meanwhile.sf/checkpoints/'+edition+'/':'meanwhile.sf/v1/'
-const lastDrive='meanwhile.sf.last/'+(edition||'main')
+const aftermath=inAftermath()
+const prefix=aftermath?'meanwhile.aftermath/v1/'+(edition||'main')+'/':edition?'meanwhile.sf/checkpoints/'+edition+'/':'meanwhile.sf/v1/'
+const lastDrive=(aftermath?'meanwhile.aftermath.last/':'meanwhile.sf.last/')+(edition||'main')
 export function storeLast(key:string){
   try{localStorage.setItem(lastDrive,key)}catch{}
 }
@@ -27,6 +29,7 @@ export function lastPlayed(list:Slot[]){
 // can copy the most recent matching run here without touching its source.
 export function continueLife(lead:number,local:Slot[]){
   const latest=local.find(s=>s.lead===lead)
+  if(aftermath)return latest&&{run:latest.run,key:latest.key}
   const load=(slot:Slot,copy=false)=>{
     const {run,world}=decode(JSON.stringify({...slot.run,version:1}))
     if(world.lead!==lead)throw Error('Resident mismatch')
