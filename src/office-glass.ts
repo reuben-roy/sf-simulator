@@ -81,7 +81,21 @@ vec3 officeRoom(vec3 ray,vec2 room,vec2 id,vec2 aa,float width,float pick,bool m
   return mix(inside,screen*slat,lowered*step(.027*back,reach));
 }
 
-vec3 officeFinish(vec3 irradiated,vec3 incoming,vec3 n,vec2 uv,float distWall,vec2 aa,float wear,vec3 brick) {
+// One trace for both displays and upper floors. Inlining the street walk in
+// both shading branches makes the combined material much slower on Metal.
+vec3 reflectedBlock(vec3 incoming,vec3 n,vec2 cell,vec2 q,vec2 aa,float distanceToWall) {
+  float fade=1.-smoothstep(.09,.49,max(aa.x,aa.y));
+  vec3 across=normalize(vec3(n.z,.00001,-n.x));
+  vec3 vertical=cross(n,across);
+  float variation=bayHash(cell);
+  vec2 wave=(q-.5)*(.0015+.006*variation)+vec2(variation-.5,bayHash(cell.yx)-.5)*.005;
+  vec3 normalGlass=normalize(n+(wave.x*across+wave.y*vertical)*fade);
+  vec3 r=reflect(incoming,normalGlass);
+  float lod=clamp(.73+distanceToWall*.018,.9,4.8);
+  return acrossStreet(skylineLight(r,lod),districtPosition,r,smoothstep(78.,152.,distanceToWall));
+}
+
+vec3 officeFinish(vec3 irradiated,vec3 incoming,vec3 n,vec2 uv,float distWall,vec2 aa,float wear,vec3 brick,vec3 sky) {
   float design=floor(mod(uv.y-(${curtainBase.toFixed(1)}),1024.)/${curtainStride.toFixed(1)});
   bool metal=design<2.5;
   bool loft=design==4.||design==5.;
@@ -114,12 +128,6 @@ vec3 officeFinish(vec3 irradiated,vec3 incoming,vec3 n,vec2 uv,float distWall,ve
     interior=mix(interior,ambient+lamp*light*(.065+darkness*.277),farWall);
   }
   float fade=1.-smoothstep(.09,.49,max(aa.x,aa.y));
-  vec2 wave=(q-.5)*(.0015+.006*variation)+vec2(variation-.5,bayHash(cell.yx)-.5)*.005;
-  vec3 normalGlass=normalize(n+(wave.x*across+wave.y*vertical)*fade);
-  vec3 r=reflect(incoming,normalGlass);
-  float lod=clamp(.73+distWall*.018,.9,4.8);
-  vec3 sky=skylineLight(r,lod);
-  sky=acrossStreet(sky,districtPosition,r,smoothstep(78.,152.,distWall));
   float fresnel=pow(clamp(1.-face,0.,1.),3.7);
   float reflectivity=mix(metal?.56:.25,.99,fresnel);
   vec3 coating=design==2.?vec3(.91,.789,.697):design==0.?vec3(.665,.872,.98):vec3(.804,.931,.94);

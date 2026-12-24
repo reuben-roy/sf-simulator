@@ -1,4 +1,5 @@
 import type {Batch,V} from './geometry'
+import {shopPanes} from './shop-panes'
 import type {Pathways} from './pathways'
 import {ground,seeded} from './terrain'
 import {type Frontage,diningName,diningStyle} from './food-fronts'
@@ -10,8 +11,7 @@ type FrontPoint=(s:number,y:number,d?:number)=>V
 type Rail=(a:number,b:number,y:number,h:number,d:number,c:number,off?:number)=>void
 const brass=0xb88a50,iron=0x353738,black=0x272820,cream=0xf3e2bd
 
-// Rows two through eight in the facade shader are reserved for
-// display glass, fascias, blade signs and the four vertical characters.
+// Signs keep UV rows three through eight. Each display pane has its own address.
 export function retailers(
   at:FrontPoint,rail:Rail,walls:Batch,solid:Batch,
   seed:number,edge:number,china:boolean,w:number,bottom:number,lintel:number,floor:number,gap:number,close:boolean,lastKind?:number,paths?:Pathways,firstKind?:number,tenants?:Frontage,
@@ -50,7 +50,6 @@ export function retailers(
       walls.quad(aa,bb,cc,dd,tone,.998,.998,row+.001,slot+.001)
     }
     solid.quad(at(a,bottom),at(b,bottom),at(b,level),at(a,level),0x81786b)
-    sheet(at(b,level,.031),at(a,level,.031),at(a,sign,.031),at(b,sign,.031),2,0xffffff)
     walls.panes.push([at(b,level,.031),at(a,sign,.031)])
     const fascia=.137
     if(codes&&paths){
@@ -60,22 +59,9 @@ export function retailers(
       paths.signs.add('shop-'+codes[0],draw,at(b,sign,fascia),at(a,sign,fascia),at(a,lintel-.132,fascia),at(b,lintel-.132,fascia))
       rail(a,b,sign,lintel-sign-.13,.118,shade)
     }else sheet(at(b,sign,fascia),at(a,sign,fascia),at(a,lintel-.132,fascia),at(b,lintel-.132,fascia),3,0xffffff)
-    rail(a,a+.126,level-.12,sign-level+.156,.192,trim)
-    rail(left,right,level-.045,sill-level+.045,.12,shade)
-    rail(left,right,sill-.043,.068,.211,trim)
-    rail(a,b,sign-.051,.094,.171,trim)
-    for(const q of [u-door*.5+.056,u+door*.5-.056]){
-      rail(q-.054,q+.054,level,sign-level,.162,trim)
-    }
     const top=Math.min(sign-.012,level+2.174)
-    rail(u-door*.5,u+door*.5,top-.091,.106,.156,trim)
-    rail(u-door*.5,u+door*.5,level,.435,.138,trim)
     const pane=Math.max(1,Math.round((width-door)/(kind===2?1.768:1.342)))
-    for(let n=1;n<pane;n++){
-      const q=left+(right-left)*n/pane
-      rail(q-.024,q+.024,sill,sign-sill,.095,trim)
-    }
-    if(sign>level+2.118)rail(left,right,sign-.371,.047,.113,trim)
+    shopPanes(walls,at,rail,{slot,a,b,level,sign,left,right,sill,center:u,door,top,count:pane,trim,shade})
     if(close){
       const h=level+.891
       const handle=u+side*(door*.5-.177)

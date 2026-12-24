@@ -20,8 +20,18 @@ export function aggregate(air:Outdoors){
     s.uniforms.fissures={value:air.cracks}
     s.uniforms.grain={value:air.plaster}
     s.uniforms.mortar={value:air.cement}
-    s.vertexShader='varying vec2 breakUV;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.vertexShader=`varying vec2 breakUV;
+    varying vec3 glow;
+    #ifndef USE_INSTANCING
+      attribute vec3 fixtureLight;
+    #endif
+    `+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
+      #ifdef USE_INSTANCING
+        glow=vec3(0.);
+      #else
+        glow=fixtureLight;
+      #endif
       vec3 axis=abs(normal);
       breakUV=axis.y>max(axis.x,axis.z)?position.xz:(axis.x>axis.z?position.zy:position.xy);
       #ifdef USE_INSTANCING_COLOR
@@ -29,13 +39,18 @@ export function aggregate(air:Outdoors){
         transformed+=.12*vec3(sin(seed*19.+position.y*4.),cos(position.z*5.+seed*7.),sin(seed*23.+position.x*6.));
         breakUV+=vec2(seed*23.,seed*14.);
       #endif`)
-    s.fragmentShader='varying vec2 breakUV;uniform sampler2D fissures,grain,mortar;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader=`varying vec2 breakUV;
+    varying vec3 glow;
+    uniform sampler2D fissures,grain,mortar;
+    `+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 chalk=texture2D(grain,breakUV*.37).rgb;
       float spall=texture2D(mortar,breakUV*2.86).r;
       float crack=texture2D(fissures,breakUV*.29+vec2(.11,.31)).r;
       diffuseColor.rgb*=clamp(.37+1.9*spall+.65*chalk+crack*2.15,vec3(.19),vec3(1.79));
-      diffuseColor.rgb*=mix(.48,1.13,smoothstep(.018,.114,crack));`)
+      diffuseColor.rgb*=mix(.48,1.13,smoothstep(.018,.114,crack));`).replace('#include <opaque_fragment>',`
+      outgoingLight+=glow*(.22+diffuseColor.rgb*1.56);
+      #include <opaque_fragment>`)
   }
   return material
 }

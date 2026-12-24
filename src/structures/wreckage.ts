@@ -2,6 +2,7 @@ import * as T from 'three'
 import type {Outdoors} from '../outdoors'
 import type {PaneDamage} from '../glazing-damage'
 import {aggregate,stoneChip} from './scrap'
+import {exposedLighting} from './exposure'
 import {type V,type Debris,type State,whole,center,world,extent,materials,volume} from './model'
 import {section,release,type Skin} from './facade'
 import {corners,oriented,streetCollider} from './rubble'
@@ -42,6 +43,7 @@ export class Wreckage{
     this.pool.setColorAt(0,new T.Color())
     const shape=this.pool.geometry.clone()
     shape.setDrawRange(0,0)
+    exposedLighting(shape)
     this.sample=new T.Mesh(shape,this.paint)
     this.sample.frustumCulled=false
     this.sample.onAfterRender=()=>{this.releaseSample();this.finish()}

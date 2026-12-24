@@ -57,6 +57,8 @@ Press **B** to cycle weapons, or tap one of the three silhouettes above **Fire**
 
 A blast through the roof exposes the surviving floor. You can grapple down through the opening. Windows crossed by the cut shatter along their frames, while panes on the next bay can stay intact.
 
+Aim the machine gun at a street-level display and tap **R** twice. Each pane can crack and break separately. Widen the opening with the scattergun to see what’s left of the shop. Counters, shelves, lit signs and hanging fixtures depend on the walls and ceiling that survive. These cutaways reveal part of the interior. Only marked entrances lead to playable rooms.
+
 ### Aftershock
 
 **[Bring down a tower at Breakwater Yard](https://sf-simulator.explosion.fun/?scene=breakaway&start=yard).** Press **G** once to aim near one side of the foundation. Hold **R** for about a second and a half, then press **V** to watch from across the yard. On a phone, tap **Next target** once, hold **Fire** for about a second and a half, then tap **Wide view**. The camera follows the falling floors until you move, aim or fire. Try the opposite side on a fresh run. A tower can lean, hit a roof, shear off a section and keep falling.
@@ -139,6 +141,7 @@ Open the address printed by the start command. The server picks up new builds wh
 - `npm run test:windows` compares the original facade with the furnished view, moves along it, reloads and checks offline and touch play.
 - `npm run test:map-performance` measures six map opens, pan, wheel and touch zoom and directions to 279 Seneca Ave. It uses 4× CPU slowdown for the phone layout in Chromium. Add `-- dist/index.html` to test the offline game.
 - `npm run test:crossfire` checks keyboard and touch weapon selection, sustained fire and reloads, glass damage after a round trip and a page reload, and switching in flight and from a car. It also accepts `--live` or a standalone HTML path.
+- `npm run test:shop-audit` builds every street-level storefront and checks the damage addresses of neighbouring windows, doors and transoms.
 - `npm run test:shop-upload` reads the shop windows and signs back from WebGL at three mip levels. It checks close aiming, cancellation, texture disposal, worker and main-thread decoding, and opening the embedded images from a local file. Use `PW_CHANNEL=webkit` to check WebKit.
 - `npm run test:breakaway` exercises flight, driving, destruction, all six stunts, touch controls and returning to an unchanged resident save. It also accepts the offline file path.
 - `npm run test:aftermath` tests an interrupted collapse, visiting the scene as a resident, switching lives, reloading and resetting. Add `-- --mobile` for a narrow touch layout.

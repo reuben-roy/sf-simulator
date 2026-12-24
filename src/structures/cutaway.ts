@@ -1,5 +1,9 @@
 import type {Batch} from '../geometry'
 import {seeded} from '../seeded'
+import {shopFittings} from './shop-remains'
+import {shopFloor} from './shop-floor'
+import {officeCeiling,officeFittings} from './office-remains'
+import type {FixtureLight} from './exposure'
 import {type Bounds,type Site,type V,center,extent,clamp} from './model'
 
 type Face=(u:number,y:number,inset?:number)=>V
@@ -35,42 +39,80 @@ function lip(m:Batch,r:Random,at:(u:number,t:number,s:number)=>V,span:number,woo
 
 // Sheathing tears away from the frame in pieces. The wire and pipe
 // brackets live on this wall even when the ceiling is gone.
-function lining(m:Batch,r:Random,face:Face,span:number,base:number,cap:number,wood:boolean,detail:boolean){
+function lining(m:Batch,r:Random,face:Face,span:number,base:number,cap:number,wood:boolean,detail:boolean,occupied:boolean){
   const h=cap-base,edge=span*.5
   const frame=wood?0x936f4f:0x757775
   const strip=(a:number,b:number,low:number,high:number,d:number,color:number)=>{
     m.quad(face(a,low,d),face(b,low,d),face(b,high,d),face(a,high,d),color)
   }
   strip(-edge,edge,base,cap,0,wood?0x503b29:0x393431)
-  const bays=clamp(Math.round(span/.81),2,10)
-  const focus=(r()-.5)*span
-  const upper=r()>.67,paint=pick(plaster,r)
-  const start=upper?cap-.06:base+.04,dir=upper?-1:1
-  for(let i=0;i<bays;i++){
-    const a=span*i/bays-edge,b=a+span/bays
-    const cover=Math.min(1,Math.abs((a+b)*.5-focus)/span*1.72)
-    const finish=clamp((.115+cover*.71+(r()-.4)*.41)*h,.24,h-.12)
-    const d=.082+r()*.014
-    if(i)m.rod(face(a,base,.038),face(a,cap,.038),.061,frame,4)
-    if(detail&&i%2===0)m.rod(face(a+.12,base,.021),face(a+.12,cap,.021),.021,0x9f896b,4)
-    const n=detail?5:1
-    const tint=r()<.78?paint:pick(plaster,r)
-    let end=finish
-    for(let j=0;j<n;j++){
-      const x=a+(b-a)*j/n,u=x+(b-a)/n
-      const next=clamp(end+(r()-.5)*.54,.12,h-.12)
-      const p=face(x,start+dir*end,d),q=face(u,start+dir*next,d)
-      const f=face(x,start,d),g=face(u,start,d)
-      const lip=r()<.46?0x62584f:tint
-      m.put(f,0x686157);m.put(g,0x686157);m.put(q,lip)
-      m.put(q,lip);m.put(p,tint);m.put(f,0x686157)
-      if(detail)m.tri(p,q,face(x,start+dir*(end+.09*r()),d+.074*r()),0xc3b199)
-      end=next
+  const bays=clamp(Math.round(span/.77),2,11)
+  const paint=pick(plaster,r)
+  const focus=(r()-.5)*span*.77,height=base+h*(.34+.4*r())
+  const radius=span*(.215+.246*r()),depth=h*(.22+r()*.314)
+  const tilt=r()-.5
+  // A single ragged opening runs across several sheets of plaster. The
+  // underlying blockwork and studs remain visible across panel boundaries.
+  if(detail&&h>1.6){
+    if(!wood){
+      const low=Math.max(base+.06,height-depth-.18)
+      const high=Math.min(cap-.04,height+depth+.25)
+      const count=clamp(Math.round((high-low)/.208),2,14)
+      const width=clamp(span*.142,.42,.66)
+      const row=(high-low)/count
+      for(let j=0;j<count;j++){
+        const y=low+j*row
+        for(let pos=focus-radius-(j%2)*width*.5;pos<focus+radius;pos+=width){
+          if(pos+width< -edge||pos>=edge||r()<.15)continue
+          strip(Math.max(-edge,pos),Math.min(edge,pos+width-.017),y,y+row-.014,
+            .009,r()<.37?0x6f5c50:0x61554b)
+        }
+      }
     }
-    if(detail&&finish<h*.5&&r()>.39){
-      const v=start+(h-.095)*dir
-      strip(a,b,v,v-dir*(.13+h*r()*.29),d+.016,0x807971)
+    for(let i=1;i<bays;i++){
+      const x=span*i/bays-edge
+      const kink=clamp((radius-Math.abs(x-focus))*.13,0,.2)*(r()-.47)
+      const joint=face(x+kink,height,.038)
+      m.rod(face(x,base,.04),joint,.032,frame,4)
+      m.rod(joint,face(x,cap,.04),.029,frame,4)
     }
+    if(!wood){
+      const conduit=height-h*.13
+      m.rod(face(-edge,conduit,.061),face(edge,conduit-.09,.06),.021,0x9a7854,4)
+    }
+  }
+  const n=detail?clamp(Math.ceil(span*5.5),9,35):bays
+  function seam(u:number){
+    const along=(u-focus)/radius
+    const split=clamp((1-along*along)*1.22,0,1)
+    const center=height+tilt*(u-focus)*.41
+    const low=clamp(center-(depth+.38*(r()-.5))*split,base+.02,cap-.02)
+    const high=clamp(center+(depth+.42*(r()-.5))*split,base+.02,cap-.02)
+    return [low,high]
+  }
+  let a=-edge,previous=seam(a)
+  for(let i=1;i<=n;i++){
+    const b=span*(i===n?n:i+(r()-.5)*.68)/n-edge
+    const next=seam(b)
+    for(const j of [0,1]){
+      const start=j?cap:base
+      const p=face(a,previous[j],.091),q=face(b,next[j],.091)
+      const near=face(a,start,.091),far=face(b,start,.091)
+      const damaged=previous[0]!==previous[1]||next[0]!==next[1]
+      const tint=damaged&&detail?(r()<.52?0x7d6d5a:0x8b7767):paint
+      m.put(near,paint);m.put(far,paint);m.put(q,tint)
+      m.put(q,tint);m.put(p,tint);m.put(near,paint)
+      if(damaged&&detail){
+        const flake=face(a,clamp(previous[j]+(j?1:-1)*.079*r(),base,cap),.094+r()*.049)
+        m.tri(p,q,flake,0xc9b298)
+        if(r()>.82){
+          const dx=(j?1:-1)*.11
+          const k=face(a,clamp(previous[j]+dx,base,cap),.101)
+          m.tri(p,k,face(b,clamp(previous[j]+dx*1.71,base,cap),.13),0x756659)
+        }
+      }
+    }
+    previous=next;a=b
   }
   if(!detail||h<1.8)return
   strip(-edge,edge,base,base+.096,.114,0x393531)
@@ -78,7 +120,7 @@ function lining(m:Batch,r:Random,face:Face,span:number,base:number,cap:number,wo
   const connection=span*(r()-.5)*.39,joint=face(connection,hang,.143)
   m.rod(face(-edge,hang,.143),joint,.049,tone,5)
   m.rod(joint,face(edge,hang-.04-r()*.35,.169),.043,0x5a524b,5)
-  if(!wood&&span>2.4&&r()>.38){
+  if(!occupied&&!wood&&h>2.3&&span>2.4&&r()>.62){
     const x=(r()-.5)*span*.59,v=base+h*.48
     const body=face(x,v,.133)
     const end=face(x+1,v,.133)
@@ -130,17 +172,23 @@ export function brokenDeck(m:Batch,site:Site,b:Bounds,detail:boolean){
   }
 }
 
-export function openBay(m:Batch,site:Site,b:Bounds,solids:Bounds[],top:number,detail:boolean){
+type Fronts={displays?:{slot:number}[];office?:boolean}
+export function openBay(m:Batch,site:Site,b:Bounds,solids:Bounds[],top:number,detail:boolean,fronts:Fronts={},lamps:FixtureLight[]=[]){
+  const {displays}=fronts
   const [x,,z]=center(b),[w,h,d]=extent(b)
   const base=b.lo[1],cap=b.hi[1],wood=site.material==='timber'
   const seed=score(x+site.base[0],z+site.base[2],base)
   const blocked=(u:number,y:number,v:number)=>solids.some(({lo,hi})=>
     u>=lo[0]&&u<=hi[0]&&y>=lo[1]&&y<=hi[1]&&v>=lo[2]&&v<=hi[2])
   const floor=blocked(x,base-.02,z),ceiling=blocked(x,cap+.02,z)
+  const shop=displays?.[0]??displays?.[1]
+  const office=detail&&!shop&&fronts.office&&Math.min(w,d)>2.3&&h>2.2
+  const first=m.count
+  if(detail&&shop&&base===0)shopFloor(m,site,b,shop.slot)
   if(floor)m.box(x,base-.16,z,w,.16,d,wood?0x786049:0x787269)
   if(ceiling){
     m.box(x,cap-.092,z,w,.092,d,wood?0x503a27:0x524b44)
-    for(const i of [-1,0,1])m.box(x+i*w*.33,cap-.184,z,.108,.106,d,wood?0x65432c:0x464543)
+    if(!office)for(const i of [-1,0,1])m.box(x+i*w*.33,cap-.184,z,.108,.106,d,wood?0x65432c:0x464543)
   }
   const y=(base+cap)*.5
   for(const axis of [0,1]){
@@ -150,8 +198,12 @@ export function openBay(m:Batch,site:Site,b:Bounds,solids:Bounds[],top:number,de
       const at:Face=(u,v,inset=0)=>axis?[x+u,v,z+(half-inset)*sign]:[x+(half-inset)*sign,v,z+u]
       const point=at(0,y,-.025)
       if(blocked(...point)){
-        lining(m,r,at,span,base,cap,wood,detail)
-        if(floor)scree(m,r,at,span,base,wood,detail)
+        const display=displays?.[axis]
+        lining(m,r,at,span,base,cap,wood,detail,!!display||!!office)
+        if(detail&&display&&span>2.4&&h>2.2)
+          shopFittings(m,at,span,base,cap,display.slot,floor||base===0,ceiling,lamps,first)
+        else if(office)officeFittings(m,at,span,base,cap,seed+axis*107+sign,floor||base===0,axis)
+        if(floor||(base===0&&shop))scree(m,r,at,span,base,wood,detail)
         if(!ceiling&&cap===top)
           lip(m,r,(u,t,s)=>at(u-span/2,cap-s,t),span,wood,detail)
         continue
@@ -176,4 +228,5 @@ export function openBay(m:Batch,site:Site,b:Bounds,solids:Bounds[],top:number,de
       }
     }
   }
+  if(office&&ceiling)officeCeiling(m,b,lamps,seed,first)
 }

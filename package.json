@@ -1,6 +1,6 @@
 {
   "name": "meanwhile-sf",
-  "version": "2.2.4",
+  "version": "2.2.5",
   "private": true,
   "type": "module",
   "engines": {
@@ -27,6 +27,7 @@
     "test:engines": "node tests/physics-engines.mjs",
     "test:crossfire": "node tests/crossfire.mjs",
     "test:resolution": "node tests/resolution.mjs",
+    "test:shop-audit": "tsx tests/shop-audit.ts",
     "test:shop-upload": "node tests/shop-upload.mjs",
     "test:breakaway": "node tests/breakaway.mjs",
     "test:sunbreak": "node tests/sunbreak.mjs",

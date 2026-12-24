@@ -3,6 +3,7 @@ import * as T from 'three'
 import {reflectionUniforms} from './street-reflections'
 import {officeGlass} from './office-glass'
 import {retailShader} from './shop-glass'
+import {shopRow} from './shop-panes'
 import { photo } from './pack'
 import {shopPhotos,stageShopTextures} from './shop-upload'
 
@@ -108,11 +109,13 @@ export function facades(m:T.MeshLambertMaterial,air:Outdoors,aimView?:T.Perspect
     districtShader(s,air)
     s.uniforms.plasterMap={value:air.plaster}
     s.uniforms.brickMap={value:air.brick}
-    s.fragmentShader=s.fragmentShader.replace('void main() {',officeGlass+'\nvoid main() {')
-    s.fragmentShader=retailShader+'uniform sampler2D plasterMap,brickMap;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+    s.fragmentShader=s.fragmentShader.replace('void main() {',officeGlass+retailShader+'\nvoid main() {')
+    s.fragmentShader='uniform sampler2D plasterMap,brickMap;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       bool office=vMapUv.y < -3000.;
       vec2 bayAA=clamp(fwidth(vMapUv)*.48,vec2(.00023),vec2(.4));
-      if(!office){
+      bool displayGlass=vMapUv.y>=${shopRow}.;
+      vec2 paneAA=clamp(fwidth(vColor.rg)*.48,vec2(.00023),vec2(.4));
+      if(!office&&!displayGlass){
         #include <map_fragment>
       }
       float remote=step(vMapUv.y,-1.)*float(!office);
@@ -131,7 +134,7 @@ export function facades(m:T.MeshLambertMaterial,air:Outdoors,aimView?:T.Perspect
       float band=floor(vMapUv.y);
       float shopId=floor(vMapUv.x);
       vec2 local=fract(vMapUv);
-      if(band>=3.)diffuseColor.rgb=mix(vec3(.092,.101,.114),shopSign(local,band,shopId),readyShop);
+      if(band>=3.&&!displayGlass)diffuseColor.rgb=mix(vec3(.092,.101,.114),shopSign(local,band,shopId),readyShop);
       vec3 albedo=diffuseColor.rgb;
       float strip=floor(fract(vMapUv.y)*8.);
       float glazing=smoothstep(.002,.048,albedo.b-albedo.r)*smoothstep(.02,.14,albedo.b);
@@ -156,11 +159,15 @@ export function facades(m:T.MeshLambertMaterial,air:Outdoors,aimView?:T.Perspect
       R.y+=.013*sin(districtPosition.y*.75+sin(districtPosition.x*.67));
       vec3 reflected=cityReflection(R,1.+min(4.,distWall*.026));
       vec3 window=outgoingLight*(.72-.22*incidence)+reflected*(.20+pow(incidence,3.)*.64);
-      if(office) outgoingLight=officeFinish(outgoingLight,eye,unitNormal,vMapUv,distWall,bayAA,wear,brick);
-      else outgoingLight=mix(outgoingLight,window,glazing);
-      outgoingLight+=darkness*(hearth+roomLight*.52)*vec3(1.42,.70,.24);
-      if(band==2.)outgoingLight=windowDisplay(local,shopId,eye,unitNormal,reflected,distWall,darkness);
-      if(band>=3.)outgoingLight=min(outgoingLight*.552,albedo*.917)+albedo*(.211+darkness*.315+float(band>=5.)*.524);
+      if(office||displayGlass){
+        vec3 street=reflectedBlock(eye,unitNormal,floor(vMapUv),displayGlass?vColor.rg:local,displayGlass?paneAA:bayAA,distWall);
+        if(office)outgoingLight=officeFinish(outgoingLight,eye,unitNormal,vMapUv,distWall,bayAA,wear,brick,street);
+        else outgoingLight=windowDisplay(vMapUv,vColor.rgb,paneAA,eye,unitNormal,distWall,darkness,street);
+      }else{
+        outgoingLight=mix(outgoingLight,window,glazing);
+        outgoingLight+=darkness*(hearth+roomLight*.52)*vec3(1.42,.70,.24);
+      }
+      if(band>=3.&&!displayGlass)outgoingLight=min(outgoingLight*.552,albedo*.917)+albedo*(.211+darkness*.315+float(band>=5.)*.524);
       #include <opaque_fragment>`)
   }
   return m

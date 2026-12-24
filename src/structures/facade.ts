@@ -1,11 +1,13 @@
 import * as T from 'three'
 import {Batch,type Section} from '../geometry'
 import {wallStyle} from '../curtain-wall'
+import {shopColumn,shopRow} from '../shop-panes'
 import {seeded} from '../terrain'
 import {type Site,type V,type Bounds,type State,type PaneStrike,local,whole,center,extent,clamp,isPost} from './model'
 import {ledges,standing,openings} from './shapes'
 import {ruins} from './scrap'
 import {openBay,brokenDeck} from './cutaway'
+import {exposedLighting,type FixtureLight} from './exposure'
 
 type Surface={material:T.Material;triangles:Float32Array;boxes:Float32Array}
 export type Skin={site:Site;surfaces:Surface[];prop?:T.Object3D}
@@ -60,18 +62,23 @@ function paneBounds(row:number){
 }
 
 // Recover the original bay at a surface hit. The first triangle of each
-// curtain-wall quad runs across the base, then straight up the jamb.
+// window quad runs across the base, then straight up the jamb.
 export function paneAt(skin:Skin,hit:V):PaneStrike|undefined{
   const [x,y,z]=local(skin.site,hit)
   for(const {triangles:t} of skin.surfaces){
     for(let i=0;i<t.length;i+=stride*3){
-      if(t[i+10]>-3000||t[i+10]!==t[i+stride+10])continue
+      const shop=t[i+10]>=shopRow
+      if((!shop&&t[i+10]>-3000)||t[i+10]!==t[i+stride+10])continue
       const ax=t[i],az=t[i+2],bottom=t[i+1],height=t[i+2*stride+1]-bottom
       if(y<=bottom||y>=bottom+height)continue
       const dx=t[i+stride]-ax,dz=t[i+stride+2]-az
       const len2=dx*dx+dz*dz
       const side=((x-ax)*dx+(z-az)*dz)/len2
       if(side<=0||side>=1||((x-ax)*dz-(z-az)*dx)**2>.16*len2)continue
+      if(shop){
+        // These bounds already exclude mullions, rails and the kick plate.
+        return [shopColumn(t[i+9],t[i+5]),Math.floor(t[i+10]),side,(y-bottom)/height,0]
+      }
       const s=t[i+9]+side*(t[i+stride+9]-t[i+9])
       const r=t[i+10]+(y-bottom)/height*(t[i+2*stride+10]-t[i+10])
       const column=Math.floor(s),row=Math.floor(r),u=s-column,v=r-row
@@ -102,7 +109,15 @@ function intersects(boxes:Float32Array,offset:number,b:Bounds){
 // Keep the original window grid on the clipped triangles. Only the
 // remnants of panes cut through the glass itself lose their reflection.
 function tornPanes(poly:Polygon,marks:PaneStrike[]){
-  if(poly.length<3||poly[0][10]>-3000)return
+  if(poly.length<3)return
+  const p=poly[0]
+  if(p[10]>=shopRow){
+    // Original corners have only zeros and ones in the pane coordinates.
+    if(poly.some(q=>q[3]>.002&&q[3]<.998||q[4]>.002&&q[4]<.998))
+      marks.push([shopColumn(p[9],p[5]),Math.floor(p[10]),.5,.5,1])
+    return
+  }
+  if(p[10]>-3000)return
   for(let i=0,j=poly.length-1;i<poly.length;j=i++){
     const a=poly[i],b=poly[j]
     const u=Math.min(a[9],b[9]),v=Math.min(a[10],b[10])
@@ -125,7 +140,30 @@ class Cut extends T.Group {
   readonly torn:PaneStrike[]=[]
 }
 
-function opening(poly:Polygon,gap:Bounds,marks?:PaneStrike[]){
+// Match each exposed wall to the storefront that actually covered it.
+// At a street corner the two windows can belong to different businesses.
+type CutBounds=Bounds&{displays?:{slot:number;area:number}[];office?:boolean}
+function removedGlass(gap:CutBounds,poly:Polygon){
+  const p=poly[0]
+  if(poly.length<3)return
+  const office=p[10]<-3000
+  if(!office&&p[10]<shopRow)return
+  let x=0,z=0
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const a=poly[j],b=poly[i]
+    const dy=b[1]-a[1]
+    x+=(a[0]+b[0])*dy
+    z+=(a[2]+b[2])*dy
+  }
+  const area=.5*Math.hypot(x,z)
+  if(area<.006)return
+  if(office){gap.office=true;return}
+  const displays=gap.displays??=[]
+  const axis=Math.abs(z)>Math.abs(x)?0:1
+  if(!displays[axis]||displays[axis].area<area)
+    displays[axis]={slot:Math.floor(p[5]*48),area}
+}
+function opening(poly:Polygon,gap:CutBounds,marks?:PaneStrike[]){
   const out:Polygon[]=[]
   for(const d of [1,0,2]){
     const under=clip(poly,d,gap.lo[d],-1)
@@ -136,7 +174,7 @@ function opening(poly:Polygon,gap:Bounds,marks?:PaneStrike[]){
     poly=clip(poly,d,gap.hi[d],-1)
     if(poly.length<3)break
   }
-  if(marks)tornPanes(poly,marks)
+  if(marks){tornPanes(poly,marks);removedGlass(gap,poly)}
   return out
 }
 function edges(site:Site,b:Bounds):Bounds{
@@ -148,7 +186,7 @@ function edges(site:Site,b:Bounds):Bounds{
   }
   return {lo,hi}
 }
-function prepare(surface:Surface,b:Bounds,holes:Bounds[],shade:number,marks?:PaneStrike[]){
+function prepare(surface:Surface,b:Bounds,holes:CutBounds[],shade:number,marks?:PaneStrike[]){
   const {triangles:a,boxes,material}=surface
   const coords:number[]=[],colors:number[]=[],normals:number[]=[],uv:number[]=[]
   function emit(v:ArrayLike<number>,i=0){
@@ -162,6 +200,8 @@ function prepare(surface:Surface,b:Bounds,holes:Bounds[],shade:number,marks?:Pan
       coords.push(x+(x-b.lo[k]<.4?amount:-amount))
       tint*=.61+spike*.18
     }
+    // For displays the colour channels hold coordinates and a shop ID.
+    if(v[i+10]>=shopRow)tint=1
     colors.push(v[i+3]*tint,v[i+4]*tint,v[i+5]*tint)
     normals.push(v[i+6],v[i+7],v[i+8]);uv.push(v[i+9],v[i+10])
   }
@@ -277,10 +317,11 @@ export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,deta
   const {site}=skin
   const root=new Cut(),pieces=new T.Group(),shell=new Batch()
   const holes=openings(site,state)
+  const lamps:FixtureLight[]=[]
   const mid=center(bounds)
   pieces.position.set(-mid[0],-mid[1],-mid[2]);root.add(pieces)
   if(bounds.hi[1]>.01){
-    const frame=edges(site,bounds),cuts=holes.map(b=>edges(site,b))
+    const frame=edges(site,bounds),cuts:CutBounds[]=holes.map(b=>edges(site,b))
     if(compact!==true)for(const source of skin.surfaces){
       const part=prepare(source,frame,cuts,state?1:compact==='buckled'?.63:Math.max(.68,.96-generation*.104),state?root.torn:undefined)
       if(part)pieces.add(part)
@@ -305,7 +346,7 @@ export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,deta
           for(const part of solids)if(part.hi[1]===state.top)brokenDeck(shell,site,part,detail)
         }
         // Preserve every opening. Limit the extra wall details on extensive cuts.
-        holes.forEach((gap,i)=>openBay(shell,site,gap,solids,state.top,detail&&i<12))
+        holes.forEach((gap,i)=>openBay(shell,site,gap,solids,state.top,detail&&i<12,cuts[i],lamps))
       }
     }else if(generation&&!isPost(site))ruins(shell,site,bounds,detail,!!compact)
     else if(!pieces.children.length)exposed(shell,site,bounds,detail)
@@ -315,7 +356,11 @@ export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,deta
     const x=dx*c-dz*s,z=dx*s+dz*c
     exposedPost(shell,site,x,state.bearings.bottom,z,size)
   }
-  if(shell.count)pieces.add(shell.mesh(mat))
+  if(shell.count){
+    const shellMesh=shell.mesh(mat)
+    exposedLighting(shellMesh.geometry,lamps)
+    pieces.add(shellMesh)
+  }
   return root
 }
 export function release(root:T.Object3D){
