@@ -31,10 +31,10 @@ function free(root:T.Object3D){
   root.removeFromParent()
 }
 
-export const pad:XY=[2247.9,-1158.35]
+export const pad:XY=[2246.97,-1159.28]
 export const mainMast:XY=[2242,-1194]
 export const stops=[
-  {label:'South Park',sub:'Water tower & fuel stop',x:pad[0],z:pad[1],yaw:-2.96,pitch:.185,air:0},
+  {label:'South Park',sub:'Water tower & fuel stop',x:pad[0],z:pad[1],yaw:-2.976,pitch:.226,air:0},
   {label:'Skyline drop',sub:'Free fall above downtown',x:1913,z:-2137,yaw:2.12,pitch:-.51,air:395},
   {label:'North Beach',sub:'Rooftops by the bay',x:460,z:-3975,yaw:-1.28,pitch:-.46,air:82},
   {label:'Embarcadero',sub:'Get behind the wheel',x:1652.89,z:-3702.21,yaw:.586,pitch:-.12,air:0},
@@ -176,7 +176,7 @@ export class Backlot extends Space{
       }
     }
     if(start){
-      mount('turret',pad[0]+2.45,pad[1]-1.38,1.32,1.62,1.32,-4.35)
+      mount('turret',pad[0]+2.39,pad[1]-.90,1.32,1.62,1.32,-4.35)
       mount('freight',2262,-1167,2.54,2.48,6,-.79)
       mount('generator',2255,-1156,1.55,1.72,2.1,-.79)
     }else if(feature)mount('tank',x,z,8,16,8,0)

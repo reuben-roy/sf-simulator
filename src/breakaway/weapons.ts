@@ -1,0 +1,234 @@
+import * as T from 'three'
+import {Form,steel,trim,marker} from '../workshop'
+import {type Stage} from './stage'
+import {type Pilot} from './pilot'
+import {type Hit,type Target,clamp,middle,heading} from './space'
+import {effects} from './effects'
+import {Score,labels} from './score'
+import type {stuntAudio} from './sound'
+
+interface Rocket{p:T.Vector3;v:T.Vector3;model:T.Group;travel:number;trail:number}
+interface Delayed{key:object;seconds:number;amount:number}
+const roll=new T.Vector3(0,1,0)
+const at=(x:number,y:number,z:number)=>new T.Vector3(x,y,z)
+
+function missile(stage:Stage){
+  const f=new Form()
+  f.rod([0,0,-.49],[0,0,.14],.068,[0x383e3d,.36],16,.094)
+  f.rod([0,0,.14],[0,0,.42],.094,steel,16,.009)
+  f.rod([0,0,-.49],[0,0,-.74],.062,marker,12,.014)
+  for(const d of [-1,1]){
+    f.box([d*.09,0,-.36],[.134,.018,.19],trim)
+    f.box([0,d*.09,-.36],[.018,.134,.19],trim)
+  }
+  const root=new T.Group()
+  root.add(f.mesh(stage.palette.paint))
+  return root
+}
+
+function gap(t:Target,p:T.Vector3){
+  let nearest=Infinity
+  const y=clamp(p.y,t.bottom,t.top)
+  for(let i=0,j=t.points.length-1;i<t.points.length;j=i++){
+    const a=t.points[i],b=t.points[j],u=b[0]-a[0],v=b[1]-a[1]
+    const k=clamp(((p.x-a[0])*u+(p.z-a[1])*v)/Math.max(.0001,u*u+v*v),0,1)
+    nearest=Math.min(nearest,(a[0]+u*k-p.x)**2+(a[1]+v*k-p.z)**2)
+  }
+  return Math.sqrt(nearest+(y-p.y)**2)
+}
+export function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof stuntAudio>,note:(text:string)=>void){
+  const {lot,scene}=stage
+  const blast=effects(stage)
+  const shell=missile(stage)
+  const streak=new T.CylinderGeometry(1,1,1,6)
+  const trail=new T.MeshBasicMaterial({color:new T.Color(6.3,2.88,.52)})
+  const rays:{mesh:T.Mesh;life:number}[]=[]
+  const rockets:Rocket[]=[]
+  const waiting:Delayed[]=[]
+  let score=new Score()
+  let recoil=0,cool=0,heat=0,hot=false,struck=0,shotCount=0
+  const lineGeometry=new T.BufferGeometry()
+  const rope=new T.BufferAttribute(new Float32Array(25*3),3).setUsage(T.DynamicDrawUsage)
+  lineGeometry.setAttribute('position',rope)
+  const hookLine=new T.Line(lineGeometry,new T.LineBasicMaterial({color:0xffc177}))
+  const latch=new T.Mesh(new T.OctahedronGeometry(.135),trail)
+  hookLine.frustumCulled=false;hookLine.visible=latch.visible=false
+  scene.add(hookLine,latch)
+  const power=(p:T.Vector3)=>clamp(28/(p.distanceTo(stage.camera.position)+8),.08,1)
+  const pan=(p:T.Vector3)=>{
+    const q=p.clone().sub(stage.camera.position).normalize()
+    return .77*(-q.x*Math.cos(player.yaw)+q.z*Math.sin(player.yaw))
+  }
+  function after(t:Target,delay:number,amount:number){
+    const prior=waiting.find(w=>w.key===t.key)
+    if(prior){prior.seconds=Math.min(delay,prior.seconds);prior.amount=Math.max(prior.amount,amount)}
+    else waiting.push({key:t.key,seconds:delay,amount})
+  }
+  function area(p:T.Vector3,source?:Target){
+    const radius=source?.kind==='fuel'?26:source?.kind==='generator'?12:source?.kind==='car'?8.2:7.6
+    if(source?.kind==='tank')return
+    for(const t of lot.targets.values()){
+      if(lot.resolve(t)!==t||t===source||t.kind==='building'&&source?.kind!=='fuel')continue
+      if((t.x-p.x)**2+(t.z-p.z)**2>(t.radius+radius)**2)continue
+      const dist=gap(t,p)
+      if(dist>radius)continue
+      const hit=t.kind==='building'?.88:dist<radius*.89?1:.4
+      after(t,.082+dist*.021,hit)
+    }
+  }
+  function hit(t:Target,p:T.Vector3,amount:number){
+    t=lot.resolve(t)
+    if(!lot.targets.has(t.key))return
+    const value=(lot.damage.get(t.key)??0)+amount
+    struck=.17
+    if(value+.00001<t.strength){
+      lot.damage.set(t.key,value)
+      if(amount>=1){
+        blast.burst(p,.76)
+        audio.play('blast',.72*power(p),1.14,0,pan(p))
+        note(labels[t.kind]+' · '+Math.ceil((t.strength-value)*100/t.strength)+'% standing')
+      }
+      return
+    }
+    const supported=lot.pieces(t)
+    for(const child of supported)if(lot.targets.has(child.key))after(child,.105,child.strength)
+    blast.breakApart(t,p)
+    stage.discard(t.key)
+    lot.clear(t)
+    stage.renderer.shadowMap.needsUpdate=true
+    const gain=power(p),side=pan(p)
+    audio.play('blast',gain,t.kind==='fuel'?.8:t.kind==='tank'?1.17:.97+Math.random()*.16,0,side)
+    if(t.kind==='building')audio.play('rubble',gain*.79,.94,.218,side)
+    if(t.kind==='tank')audio.play('water',gain*.93,.95,.141,side)
+    if(t.kind!=='building')area(p,t)
+    score.destroy(t.kind,player.airborne)
+  }
+  function impact(h:Hit){
+    if(h.target)hit(h.target,h.point,1)
+    else {
+      blast.burst(h.point,.75)
+      audio.play('blast',power(h.point),1.18,0,pan(h.point))
+    }
+    area(h.point)
+  }
+  function tracer(a:T.Vector3,b:T.Vector3){
+    const len=a.distanceTo(b)
+    const line=new T.Mesh(streak,trail)
+    line.position.lerpVectors(a,b,.5)
+    line.scale.set(.012,len,.012)
+    line.quaternion.setFromUnitVectors(roll,b.clone().sub(a).normalize())
+    scene.add(line)
+    rays.push({mesh:line,life:.043})
+  }
+  function fire(aim:Hit,gun?:Target,driving=false){
+    if(cool>0||gun&&hot)return
+    const f=heading(player.yaw,player.pitch)
+    let start:T.Vector3
+    if(gun){
+      start=at(gun.x,gun.bottom+1.3,gun.z).addScaledVector(f,1.43)
+      const v=aim.point.clone().sub(start).normalize()
+      const hitPoint=lot.cast(start,v,277,gun.key)
+      tracer(start,hitPoint.point)
+      blast.fx.puff(start,v.clone(),.67,.073,5)
+      blast.fx.flash(start,46,.063)
+      if(hitPoint.target||hitPoint.distance<276.99){
+        blast.ricochet(hitPoint.point)
+        if(hitPoint.target)hit(hitPoint.target,hitPoint.point,.147)
+      }
+      const flick=heading(player.yaw-Math.PI/2)
+      blast.fx.shard(start.clone().addScaledVector(f,-1.3),flick.multiplyScalar(2.3).add(at(0,2.9,0)),.076,.028,.026,0xb28949,gun.bottom,.76)
+      audio.play('turret',.45,.95+Math.random()*.09)
+      cool=.078;recoil=.48;heat=Math.min(1,heat+.044)
+      if(heat>=1){hot=true;note('Barrels cooling')}
+      score.move('turret')
+    }else{
+      if(driving)start=player.p.clone().add(at(0,2.19,0)).addScaledVector(f,.93)
+      else if(player.mode==='suit'||player.mode==='chute'||player.mode==='hook'){
+        start=player.p.clone().add(at(0,1.17,0)).addScaledVector(f,.68)
+      }else{
+        start=stage.avatar.muzzle()
+        if(Math.abs(player.facing-player.yaw)>.315){
+          start=player.p.clone().add(at(-.24*Math.cos(player.yaw),1.46,.24*Math.sin(player.yaw))).addScaledVector(f,.71)
+        }
+      }
+      const delta=aim.point.clone().sub(start)
+      if(delta.dot(f)<.1)delta.copy(f)
+      const v=delta.normalize()
+      const model=shell.clone()
+      model.position.copy(start);model.lookAt(start.clone().add(v))
+      scene.add(model)
+      rockets.push({p:start,v,travel:0,trail:0,model})
+      blast.fx.flash(start,94,.16)
+      blast.fx.puff(start,at(0,.1,0),1.32,.16,5)
+      for(let i=0;i<6;i++)blast.fx.puff(start,f.clone().multiplyScalar(-i),.91,.49+i*.074,4,.56)
+      cool=.825;recoil=1
+      audio.play('launch',.91,1.04)
+      audio.play('ratchet',.53,.82,.57)
+    }
+    shotCount++
+  }
+  function step(dt:number,real:number,gun?:Target){
+    cool=Math.max(0,cool-dt);recoil*=Math.exp(-dt*9)
+    struck=Math.max(0,struck-dt)
+    heat=Math.max(0,heat-dt*(hot?.582:.162))
+    if(heat<.041)hot=false
+    for(let i=waiting.length-1;i>=0;i--){
+      const w=waiting[i]
+      if((w.seconds-=dt)>0)continue
+      waiting.splice(i,1)
+      const t=lot.targets.get(w.key)
+      if(t)hit(t,middle(t),w.amount)
+    }
+    for(let i=rockets.length-1;i>=0;i--){
+      const r=rockets[i],d=dt*(61+Math.min(49,r.travel*1.74))
+      const near=lot.cast(r.p,r.v,d+.015)
+      if(near.target||near.distance<=d||r.travel>288){
+        r.model.removeFromParent();rockets.splice(i,1)
+        if(r.travel<=288)impact(near)
+        continue
+      }
+      for(;r.trail<d;r.trail+=.73){
+        blast.fx.puff(r.p.clone().addScaledVector(r.v,r.trail),at(.08,.42,0),.493+Math.random()*.441,.511+Math.random()*.48,4,.51)
+      }
+      r.trail-=d
+      r.p.addScaledVector(r.v,d);r.travel+=d;r.model.position.copy(r.p)
+      blast.fx.puff(r.p,at(0,0,0),.507,.089,5,.89)
+    }
+    for(let j=rays.length-1;j>=0;j--){
+      const t=rays[j]
+      if((t.life-=dt)<=0){t.mesh.removeFromParent();rays.splice(j,1)}
+    }
+    const hook=player.tether
+    hookLine.visible=latch.visible=!!hook
+    if(hook){
+      const from=player.p.clone().add(at(-.19,1.35,.04)),tip=hook.point
+      latch.position.copy(tip)
+      for(let j=0;j<=24;j++){
+        const k=j/24
+        const p=from.clone().lerp(tip,k)
+        p.y-=Math.sin(k*Math.PI)*Math.min(.66,hook.distance*.021)*Math.exp(-hook.age*6)
+        rope.setXYZ(j,p.x,p.y,p.z)
+      }
+      rope.needsUpdate=true
+    }
+    blast.tick(dt,real)
+  }
+  function reset(clearPoints=true){
+    for(const r of rockets)r.model.removeFromParent()
+    for(const r of rays)r.mesh.removeFromParent()
+    waiting.length=rays.length=rockets.length=0
+    recoil=cool=heat=struck=shotCount=0;hot=false;hookLine.visible=latch.visible=false
+    if(clearPoints)score=new Score()
+    blast.reset()
+  }
+  function dispose(){
+    reset(false);blast.dispose()
+    hookLine.removeFromParent();latch.removeFromParent()
+    hookLine.material.dispose();latch.geometry.dispose();lineGeometry.dispose();trail.dispose();streak.dispose()
+    for(const obj of shell.children)(obj as T.Mesh).geometry.dispose()
+  }
+  return {fire,step,reset,dispose,get recoil(){return recoil},get shake(){return blast.shake},
+    get rate(){return blast.rate},get score(){return score},get shots(){return shotCount},
+    get hot(){return hot},get heat(){return heat},get cool(){return cool},get struck(){return struck},
+    get particles(){return blast.fx.count}}
+}

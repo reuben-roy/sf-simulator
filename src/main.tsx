@@ -134,6 +134,8 @@ import {Pottery,PotteryCard,forWheel} from './ThrowBowl'
 import {ticket,vesselName} from './pottery'
 import {PennyPalace} from './PennyPalace'
 import './marquee.css'
+import {Breakaway,BreakawayLink} from './breakaway/Breakaway'
+import './breakaway/overlay.css'
 import {Instructions} from './Instructions'
 import {counterActions} from './neighborhood-counter'
 import type {ShopDoor} from './pathways'
@@ -705,6 +707,7 @@ function Game() {
             <UsersRound /> Choose another life
           </button>
         )}
+        {!flat&&<BreakawayLink save={()=>freeze.current?.()}/>}
         {!flat && (
           <button
             class="quiet"
@@ -2179,7 +2182,9 @@ function Game() {
     </div>
   )
 }
-render(<Game />, document.getElementById('app')!)
+const sceneAtBoot=new URLSearchParams(location.search).get('scene')
+const stunt=sceneAtBoot==='breakaway'||(!sceneAtBoot&&edition==='11-breakaway')
+render(stunt?<Breakaway/>:<Game />, document.getElementById('app')!)
 if (document.getElementById('footprints')?.dataset.src)
   void buildings().catch(() => {
     // The street retries on entry and can fall back to the map.

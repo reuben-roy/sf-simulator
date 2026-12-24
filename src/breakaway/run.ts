@@ -1,0 +1,438 @@
+import * as T from 'three'
+import {stage} from './stage'
+import {stops} from './backlot'
+import {Pilot,type Motion} from './pilot'
+import {weapons} from './weapons'
+import {type Target,type Hit,angle,clamp,heading} from './space'
+import {stuntAudio} from './sound'
+import {labels,brief} from './score'
+import {type VehicleState,drive,exitVehicle,riding,offset} from '../driving'
+import {setOnRoad} from '../handling'
+import {ground,nearest,onLand} from '../terrain'
+import {type Parked} from '../lanes'
+import {modelsByName,parkedModel} from '../lineup'
+import {lookDrag} from '../look'
+import {conditions} from '../weather'
+import {compass} from './charts'
+import {roadEffects} from '../road-effects'
+
+export type Panel='guide'|'travel'|'menu'|''
+export type Command='hook'|'space'|'suit'|'interact'|'drive'|'fire'|'mute'|'weather'|'hide'|'lock'|'photo'|'recover'|'look'
+export type Control=Command|'up'|'down'|'left'|'right'|'sprint'|'brake'|'zoom'
+export type View={
+  mode:Motion|'turret'|'car';aim:string;distance:number;hp:number;action:string;actionKey:string
+  points:number;best:number;multi:number;remaining:number;accomplished:string[];goal:string;stunt:string
+  message:string;feedback:string;speed:number;height:number;ammo:number;cooling:boolean
+  hit:boolean;hidden:boolean;audible:boolean;locked:boolean;weather:string;area:string;stop:number;ride:string
+  heading:number;air:number;trip:number;x:number;z:number
+}
+const keyMap:Record<string,Control>={
+  KeyW:'up',KeyS:'down',KeyA:'left',KeyD:'right',ShiftLeft:'sprint',ShiftRight:'sprint',
+  KeyQ:'hook',Space:'space',KeyC:'suit',KeyF:'drive',KeyE:'interact',KeyR:'fire',
+  KeyK:'mute',KeyH:'hide',KeyT:'weather',KeyL:'lock',KeyP:'photo',KeyX:'recover',
+  ControlLeft:'zoom',KeyZ:'zoom',KeyV:'look',
+}
+export const locations=['roof','skyline','bay','drive','yards']
+export type Controls=Awaited<ReturnType<typeof play>>
+export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,signal:AbortSignal,update:(view:View)=>void,panel:(p:Panel)=>void){
+  const game=await stage(canvas)
+  if(signal.aborted){game.dispose();return}
+  const {lot,camera}=game,p=new Pilot(lot),audio=stuntAudio()
+  const traces=roadEffects(game.air)
+  game.scene.add(traces.root)
+  let message='',messageTime=0
+  const note=(text:string,life=2.6)=>{message=text;messageTime=life;hudAt=-1}
+  const shots=weapons(game,p,audio,note)
+  let gun:Target|undefined,car:VehicleState|undefined,slot:Parked|undefined
+  let viewOffset=0,lookDelay=0,rideName='',time=0,stop=0,frozen:Panel='',hidden=false
+  let area='',hudAt=-1,roadAt=-1,frame=0,previous=0,hold=false,freeLook=false
+  let focus:Hit,nearCar:Target|undefined,nearGun:Target|undefined
+  const active=new Set<string>(),held=new Set<Control>()
+  let ax=0,ay=0
+  const drag={x:0,y:0,id:-1,dist:0,start:0,auto:false}
+  const locked=()=>document.pointerLockElement===canvas
+  const down=(c:Control)=>held.has(c)
+  function release(){
+    active.clear();held.clear();hold=false;drag.id=-1;ax=ay=0
+  }
+  function pause(name:Panel){
+    frozen=name;release();audio.pause(!!name)
+    if(name&&locked())document.exitPointerLock()
+    previous=0;panel(name);hudAt=-1
+    if(!name)canvas.focus({preventScroll:true})
+  }
+  function nearby(){
+    nearCar=nearGun=undefined
+    if(car||gun||p.airborne)return
+    let distCar=4.31,distGun=3.65
+    for(const t of lot.targets.values()){
+      if(t.kind!=='turret'&&t.kind!=='car')continue
+      if(Math.abs(t.bottom-p.p.y)>1.42)continue
+      const d=Math.hypot(p.p.x-t.x,p.p.z-t.z)
+      if(d>(t.kind==='turret'?distGun:distCar))continue
+      const origin=p.p.clone().add(new T.Vector3(0,1,0)),line=new T.Vector3(t.x,t.bottom+.95,t.z).sub(origin)
+      const first=lot.cast(origin,line.clone().normalize(),line.length()+.2,undefined,false)
+      if(first.target&&first.target!==t)continue
+      if(t.kind==='turret'){distGun=d;nearGun=t}
+      else {distCar=d;nearCar=t}
+    }
+  }
+  function mount(t:Target){
+    if(!t.car)return
+    slot=t.car
+    lot.take(t);game.vehicle(t)
+    car=riding('car',[...slot.p],slot.angle)
+    car.body=parkedModel(slot);car.rental=slot
+    setOnRoad(car,lot.block)
+    rideName=modelsByName[car.body]
+    p.reset(new T.Vector3(slot.p[0],ground(...slot.p)+.13,slot.p[1]),car.yaw,-.091)
+    audio.play('ratchet',.58,.66)
+    viewOffset=lookDelay=0;freeLook=false
+    note(rideName+' · Space to brake · F to get out')
+  }
+  function dismount(bail=false){
+    if(!car||!slot)return
+    const onto=exitVehicle(car,lot.block)??offset(car.p,car.yaw,.1,-2)
+    const speed=car.speed,yaw=car.yaw
+    const from=car.p
+    game.vehicle()
+    const next=lot.park({...slot,p:[...car.p],angle:car.yaw,motion:undefined})
+    game.add(next)
+    car=undefined;slot=undefined;rideName=''
+    if(bail){
+      p.reset(new T.Vector3(from[0],next.top+.21,from[1]),yaw,.04,true)
+      p.v.copy(heading(yaw)).multiplyScalar(speed*.79);p.v.y=16
+      note('Ejected · Space for chute · C for wingsuit')
+    }else{
+      p.reset(new T.Vector3(onto[0],lot.floor(...onto),onto[1]),yaw,-.07)
+      lot.slide(p.p,p.v,.29,1.79)
+      audio.play('ratchet',.46,.89)
+    }
+  }
+  function unseat(){
+    if(!gun)return
+    p.mode='foot';p.v.set(0,0,0)
+    lot.slide(p.p,p.v,.32,1.72)
+    gun=undefined;hold=false
+  }
+  function use(wantsCar:boolean){
+    if(car){dismount(Math.abs(car.speed)>4);return}
+    if(gun){unseat();note('Left turret',1.26);return}
+    nearby()
+    if(!wantsCar&&nearGun){
+      gun=nearGun
+      p.v.set(0,0,0);p.p.set(gun.x,gun.bottom,gun.z).addScaledVector(heading(p.yaw),-.796)
+      p.facing=p.yaw;p.pace=0;p.moving=0
+      audio.play('ratchet',.66,.63)
+      note('Heavy turret · Hold fire · E to leave')
+    }else if(nearCar)mount(nearCar)
+    else note(wantsCar?'Walk up to a parked car':'Move closer to a turret or car')
+  }
+  function travel(index:number,reset=false){
+    if(car)dismount()
+    if(gun)unseat()
+    if(reset){lot.reset();shots.reset();p.glide=p.hooks=p.flights=p.chutes=0}
+    stop=clamp(index,0,stops.length-1)
+    const s=stops[stop]
+    release()
+    game.stream(s.x,s.z,true)
+    const h=lot.height(s.x,s.z,Infinity)
+    p.reset(new T.Vector3(s.x,h+s.air,s.z),s.yaw,s.pitch,!!s.air)
+    if(s.air)p.v.y=-4
+    if(stop===3){
+      let near:Target|undefined,d=Infinity
+      for(const t of lot.targets.values())if(t.car){
+        const dist=Math.hypot(t.x-s.x,t.z-s.z)
+        if(dist<d){near=t;d=dist}
+      }
+      if(near&&d<39)mount(near)
+      else note('This stretch is cleared. Reset the run for fresh vehicles.')
+    }
+    shots.score.move('foot')
+    focus=game.pose(p,0,time,0,gun,car)
+    nearby();roadAt=hudAt=-1;previous=0
+    if(stop!==3){message='';messageTime=0}
+    if(reset)note('Fresh run · South Park',1.7)
+    if(frozen)pause('')
+  }
+  function drop(x:number,z:number){
+    if(!onLand(x,z))return false
+    if(car)dismount()
+    if(gun)unseat()
+    release();game.stream(x,z,true)
+    const y=lot.height(x,z,Infinity)+138
+    p.reset(new T.Vector3(x,y,z),Math.atan2(1900-x,-2200-z),-.61,true)
+    p.v.y=-2
+    shots.score.move('foot');focus=game.pose(p,0,time,0)
+    roadAt=hudAt=-1;pause('');note('Airdrop · Space for chute · C for wingsuit')
+    return true
+  }
+  function fallBack(){
+    if(car)dismount(true)
+    else {
+      if(gun)unseat()
+      const h=lot.height(p.p.x,p.p.z,Infinity)
+      if(!onLand(p.p.x,p.p.z))travel(stop)
+      else {
+        p.reset(p.p.clone().setY(h+98),p.yaw,-.39,true)
+        p.v.y=-4;note('Airdrop · Space for chute · C for wingsuit')
+      }
+    }
+  }
+  function look(dx:number,dy:number,relative:boolean,kind='mouse'){
+    const swipe=lookDrag(dx,dy,kind)
+    const scale=(down('zoom')?.57:1)*(kind==='touch'?.0051:.0039)
+    const shift=relative?-dx:swipe.left
+    p.yaw+=shift*scale
+    p.pitch=clamp(p.pitch+(relative?-dy:swipe.up)*scale,gun?-1.091:-1.42,gun?1.14:1.33)
+    if(car){viewOffset=angle(p.yaw-car.yaw);lookDelay=1.46}
+  }
+  function point(x:number,y:number){
+    const bounds=canvas.getBoundingClientRect()
+    const u=(x-bounds.left)/bounds.width*2-1,v=1-(y-bounds.top)/bounds.height*2
+    if(Math.abs(u)+Math.abs(v)<.045)return focus
+    const dir=new T.Vector3(u,v,.5).unproject(camera).sub(camera.position).normalize()
+    return lot.cast(camera.position,dir,280,gun?.key)
+  }
+  function snapTo(h:Hit){
+    const d=h.point.clone().sub(p.p)
+    d.y-=car?1.94:1.54
+    const yaw=Math.atan2(d.x,d.z)
+    p.yaw+=angle(yaw-p.yaw)
+    p.pitch=clamp(Math.atan2(d.y,Math.hypot(d.x,d.z)),-1.36,1.32)
+    if(car){viewOffset=angle(p.yaw-car.yaw);lookDelay=1.41}
+  }
+  function act(c:Command,h=focus){
+    if(frozen)return
+    hudAt=-1
+    if(c!=='mute')audio.wake()
+    if(c==='fire'){
+      if(h!==focus)snapTo(h)
+      shots.fire(h,gun,!!car)
+      return
+    }
+    if(c==='look'){
+      if(car){freeLook=!freeLook;note(freeLook?'Free aim':'Chase camera')}
+      else {p.pitch=-.12;note('View leveled',1.3)}
+    }
+    if(c==='drive'||c==='interact'){use(c==='drive');return}
+    if(c==='mute'){note(audio.mute()?'Sound on':'Sound off',1.43);return}
+    if(c==='hook'){
+      if(gun)unseat()
+      if(car)dismount(true)
+      if(h!==focus)snapTo(h)
+      const result=p.grapple(h)
+      if(result==='miss')note('Aim at a closer wall or roof · 160 m reach',1.66)
+      if(result==='hook'){audio.play('hook');shots.score.move('hook')}
+      return
+    }
+    if(c==='space'&&!car){
+      if(gun)unseat()
+      p.canopy()
+      if(p.mode==='chute'){audio.play('canopy',.91,.84);shots.score.move('chute')}
+      return
+    }
+    if(c==='suit'){
+      if(car)dismount(true)
+      if(gun)unseat()
+      p.wings()
+      if(p.mode==='suit'){audio.play('rush',.39,1.49);shots.score.move('suit')}
+      return
+    }
+    if(c==='recover'){fallBack();return}
+    if(c==='weather'){
+      game.lightScene(((game.weather+1)%conditions.length) as typeof game.weather)
+      note(conditions[game.weather]);return
+    }
+    if(c==='lock'){
+      if(locked())document.exitPointerLock()
+      else if(canvas.requestPointerLock){
+        try{void canvas.requestPointerLock()?.catch(()=>note('Drag to aim in this browser'))}catch{note('Drag to aim in this browser')}
+      }else note('Drag to aim in this browser')
+    }
+    if(c==='hide')hidden=!hidden
+    if(c==='photo'){
+      game.draw(.001,car)
+      canvas.toBlob(blob=>{
+        if(!blob){note('Couldn’t save this frame');return}
+        const a=document.createElement('a')
+        a.href=URL.createObjectURL(blob);a.download='Meanwhile-SF-Vale-'+Date.now()+'.png'
+        a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+        note('Photo saved')
+      },'image/png')
+    }
+  }
+  const options={signal}
+  document.addEventListener('keydown',e=>{
+    if(e.metaKey||e.altKey||e.ctrlKey||e.isComposing||e.defaultPrevented)return
+    if(e.code==='Escape'||e.code==='KeyI'||e.code==='KeyM'){
+      e.preventDefault()
+      const menu=e.code==='KeyI'?'guide':e.code==='KeyM'?'travel':'menu'
+      if(!e.repeat)pause(frozen===menu||e.code==='Escape'&&frozen?'':menu)
+      return
+    }
+    if(frozen||e.code==='Space'&&e.target instanceof HTMLButtonElement)return
+    const key=keyMap[e.code]
+    if(!key&&!e.code.startsWith('Arrow'))return
+    e.preventDefault()
+    if(e.repeat)return
+    active.add(e.code)
+    if(key)held.add(key)
+    if(key&&key!=='mute')audio.wake()
+    if(key&&!['up','down','left','right','sprint','brake','zoom'].includes(key))act(key as Command)
+  },options)
+  document.addEventListener('keyup',e=>{
+    active.delete(e.code)
+    const key=keyMap[e.code]
+    if(key)held.delete(key)
+  },options)
+  canvas.addEventListener('contextmenu',e=>e.preventDefault(),options)
+  canvas.addEventListener('pointerdown',e=>{
+    if(frozen)return
+    canvas.focus({preventScroll:true})
+    audio.wake();e.preventDefault()
+    if(e.button===2){act('hook',locked()?focus:point(e.clientX,e.clientY));return}
+    if(e.button!==0||drag.id>=0)return
+    if(locked()){hold=true;act('fire');return}
+    canvas.setPointerCapture(e.pointerId)
+    Object.assign(drag,{x:e.clientX,y:e.clientY,id:e.pointerId,dist:0,start:performance.now(),auto:false})
+  },options)
+  document.addEventListener('pointermove',e=>{
+    if(frozen)return
+    if(locked()){look(e.movementX,e.movementY,true);return}
+    if(e.pointerId!==drag.id)return
+    const x=e.clientX-drag.x,y=e.clientY-drag.y
+    drag.x=e.clientX;drag.y=e.clientY
+    drag.dist+=Math.abs(x)+Math.abs(y)
+    if(drag.dist>3)look(x,y,false,e.pointerType)
+  },options)
+  function up(e:PointerEvent){
+    if(e.button===0||e.type==='pointercancel')hold=false
+    if(drag.id!==e.pointerId)return
+    if(!frozen&&drag.dist<6&&!drag.auto&&e.type==='pointerup')act('fire',point(e.clientX,e.clientY))
+    drag.id=-1
+  }
+  document.addEventListener('pointerup',up,options)
+  document.addEventListener('pointercancel',up,options)
+  document.addEventListener('pointerlockchange',()=>{release();hudAt=-1},options)
+  window.addEventListener('blur',release,options)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){release();audio.pause(true)}else audio.pause(!!frozen);previous=0},options)
+  canvas.addEventListener('wheel',e=>{
+    if(frozen||e.ctrlKey)return
+    e.preventDefault();look(-e.deltaX,-e.deltaY,false)
+  },{passive:false,signal})
+
+
+  function status(){
+    if(time>=roadAt){
+      const road=nearest(p.p.x,p.p.z,lot.block.roads)
+      area=road.road?.name??'San Francisco'
+      roadAt=time+.24
+    }
+    const score=shots.score
+    const target=focus.target&&lot.resolve(focus.target)
+    const which=gun?'turret':car?'car':p.mode
+    const show=target&&lot.targets.has(target.key)&&target
+    const hp=show?1-(lot.damage.get(show.key)??0)/show.strength:0
+    const floor=lot.height(p.p.x,p.p.z,p.p.y+.12)
+    const state:View={
+      mode:which,aim:show?labels[show.kind]:'',distance:Math.round(focus.distance),hp,
+      action:gun?'Leave turret':car?Math.abs(car.speed)>4?'Eject':'Get out':nearGun?'Use turret':nearCar?'Drive '+modelsByName[parkedModel(nearCar.car!)]:'',
+      actionKey:gun?'E':car?'F':nearGun?'E':'F',
+      points:score.points,best:score.best,multi:score.streak,remaining:score.remaining,accomplished:[...score.ticked],
+      goal:score.next?.[1]??'All stunts complete',stunt:score.next?.[0]??'',
+      message:messageTime>0?message:'',feedback:score.ttl>0?score.last:'',
+      height:Math.max(0,Math.round(p.p.y-floor)),speed:Math.round(p.pace*2.237),
+      ammo:gun?shots.heat:1-Math.min(1,shots.cool/.825),cooling:shots.hot,hit:shots.struck>0,
+      hidden,audible:audio.enabled,locked:locked(),weather:conditions[game.weather],area,stop,ride:rideName,
+      heading:p.yaw,air:score.air,trip:score.distance,x:p.p.x,z:p.p.z,
+    }
+    if(!hidden)compass(radar,p,lot)
+    update(state)
+    Object.assign(canvas.dataset,{
+      ready:'true',pilot:'Vale',mode:which,x:p.p.x.toFixed(2),y:p.p.y.toFixed(2),z:p.p.z.toFixed(2),
+      yaw:p.yaw.toFixed(4),pitch:p.pitch.toFixed(4),speed:p.pace.toFixed(2),shot:shots.shots,
+      aim:show?show.kind:'',shattered:lot.broken.size,score:score.points,chain:score.streak,
+      stunts:brief.filter(([id])=>score.ticked.has(id)).map(([id])=>id).join(','),
+      fx:shots.particles,grapples:p.hooks,chutes:p.chutes,flights:p.flights,
+      vehicle:car?.body??'',run:locations[stop],clock:time.toFixed(3),
+    })
+    hudAt=time+.069
+  }
+  function tick(now:number){
+    if(signal.aborted)return
+    frame=requestAnimationFrame(tick)
+    const real=previous?clamp((now-previous)*.001,.00001,.073):1/60
+    previous=now
+    if(frozen||document.hidden)return
+    const dt=real*shots.rate
+    time+=dt
+    messageTime-=real
+    const forward=clamp(Number(down('up'))-Number(down('down'))+ay,-1,1)
+    const right=clamp(Number(down('right'))-Number(down('left'))+ax,-1,1)
+    const pan=Number(active.has('ArrowRight'))-Number(active.has('ArrowLeft'))
+    const tilt=Number(active.has('ArrowDown'))-Number(active.has('ArrowUp'))
+    if(pan||tilt)look(pan*real*383,tilt*real*246,true)
+    let driven=0
+    if(gun&&!lot.targets.has(gun.key))unseat()
+    if(car){
+      const before=car.metres
+      drive(car,{gas:forward,turn:-right,brake:down('space')||down('brake'),handbrake:down('sprint'),
+        wet:game.air.uniforms.dampness.value>.37},lot.block,dt)
+      driven=car.metres-before
+      lot.refreshCars()
+      p.p.set(car.p[0],car.gearbox?.spring.level??lot.floor(...car.p),car.p[1])
+      lookDelay-=real
+      if(!freeLook&&lookDelay<0&&Math.abs(car.speed)>1.25){
+        viewOffset*=Math.exp(-dt*3.9)
+        p.pitch+=(-.101-p.pitch)*(1-Math.exp(-dt*3.4))
+      }
+      p.yaw=car.yaw+viewOffset
+      p.pace=Math.abs(car.speed)
+      if(car.gearbox)car.gearbox.contacts.length=0
+    }else if(gun){
+      p.facing=p.yaw
+      p.p.set(gun.x,gun.bottom,gun.z).addScaledVector(heading(p.yaw),-.85)
+    }else{
+      const was=p.airborne,oldMode=p.mode
+      p.tick(dt,{forward,right,sprint:down('sprint')})
+      if(!p.airborne&&was){audio.play('ratchet',.29,.54);shots.score.move('foot')}
+      if(oldMode==='hook'&&p.mode==='fall')audio.play('canopy',.46,1.44)
+    }
+    if(!Number.isFinite(p.p.x+p.p.y+p.p.z)||Math.abs(p.p.x)>8870||Math.abs(p.p.z)>8490||
+      p.p.y<1&&!onLand(p.p.x,p.p.z)&&!car){
+      travel(stop);note('Back over the city')
+    }
+    game.stream(p.p.x,p.p.z)
+    if(gun)gun=lot.targets.get(gun.key)
+    traces.update(car,dt,game.air.uniforms.dampness.value,[],p.p.x,p.p.z)
+    focus=game.pose(p,dt,time,shots.recoil,gun,car,shots.shake,down('zoom'))
+    if(drag.id>=0&&!drag.auto&&drag.dist<6&&now-drag.start>174){
+      drag.auto=true
+      act('fire',point(drag.x,drag.y))
+    }
+    if(hold||down('fire')||drag.id>=0&&drag.auto)shots.fire(focus,gun,!!car)
+    shots.step(dt,real,gun)
+    shots.score.update(dt,p.glide,driven)
+    audio.speed(p.pace)
+    game.draw(real,car)
+    if(time>=hudAt){nearby();status()}
+  }
+  const start=locations.indexOf(new URLSearchParams(location.search).get('start')??'roof')
+  travel(Math.max(0,start))
+  tick(performance.now())
+  signal.addEventListener('abort',()=>{
+    if(locked())document.exitPointerLock()
+    cancelAnimationFrame(frame);shots.dispose();audio.dispose();game.dispose()
+  },{once:true})
+  return {
+    act,pause,travel,drop,
+    hold(key:Control,on:boolean){
+      if(!on){held.delete(key);return}
+      audio.wake()
+      held.add(key)
+      if(key==='fire')act(key)
+    },
+    stick(x:number,y:number){ax=x;ay=y;audio.wake()},
+  }
+}

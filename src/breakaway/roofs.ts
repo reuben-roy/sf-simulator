@@ -27,7 +27,7 @@ function deck(b:Batch,y:number){
     box(u,v,.027+random()**4*.36,.007+random()*.021,.021,.003,tone)
   }
   // Arc of anti-slip paint around the emplacement, with a bolted center.
-  const cu=8.545,cv=3.254
+  const cu=8.16,cv=2.25
   for(let i=0;i<64;i++){
     const a=i*.098175
     const q=(rad:number,w:number)=>at(cu+rad*Math.sin(a+w),cv+rad*Math.cos(a+w),.034)

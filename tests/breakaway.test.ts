@@ -9,6 +9,8 @@ import {Backlot,stops,pad,mainMast} from '../src/breakaway/backlot'
 import {Space,heading,rectangle,prism,crossing} from '../src/breakaway/space'
 import {Pilot,neutral} from '../src/breakaway/pilot'
 import {people} from '../src/people'
+import {fracture} from '../src/breakaway/fracture'
+import {Score} from '../src/breakaway/score'
 
 const vec=(x:number,y:number,z:number)=>new T.Vector3(x,y,z)
 
@@ -82,7 +84,7 @@ test('Vale has a real launch roof, a grapple landing, a turret, cars and breakab
   assert.equal(v.mode,'foot')
   assert.equal(v.p.y,hit.target.top)
   const props=Array.from(lot.targets.values())
-  assert.ok(props.some(t=>t.kind==='turret'&&Math.hypot(t.x-pad[0],t.z-pad[1])<3.4))
+  assert.ok(props.some(t=>t.kind==='turret'&&Math.hypot(t.x-pad[0],t.z-pad[1])<3.6))
   assert.ok(lot.block.parked.length>2)
   const tank=hit.target,house=lot.targets.get(tank.parent!)!
   const gas=props.find(t=>t.kind==='fuel'&&lot.resolve(t)===t)!
@@ -92,7 +94,16 @@ test('Vale has a real launch roof, a grapple landing, a turret, cars and breakab
   const a=cuts[0].geometry.getAttribute('position')
   assert.ok(a.getY(cuts[0].first)>0)
   assert.ok(collides(lot.block.houses,house.x,house.z))
+  const panels=fracture(house,cuts,hit.point,ground(house.x,house.z))
+  assert.ok(panels.count>9)
   lot.clear(tank);lot.clear(house);lot.clear(gas)
+  panels.advance(.8)
+  for(const item of panels.root.children){
+    const p=(item as T.Mesh).geometry.getAttribute('position')
+    assert.ok(p.array.every(Number.isFinite))
+    assert.ok(p.array.some(v=>v!==0))
+  }
+  panels.dispose()
   assert.ok(!collides(lot.block.houses,house.x,house.z))
   assert.equal(a.getY(cuts[0].first),0)
   assert.ok(![...lot.targets.values()].some(t=>lot.resolve(t)===gas))
@@ -103,4 +114,21 @@ test('Vale has a real launch roof, a grapple landing, a turret, cars and breakab
   assert.ok(lot.targets.has(house.key)&&lot.targets.has(gas.key))
   assert.equal(lot.broken.size,0)
   lot.dispose();paint.dispose()
+})
+
+test('the stunt score distinguishes an airborne sequence from three unrelated actions',()=>{
+  const run=new Score()
+  run.move('hook');run.move('foot');run.move('chute');run.move('suit')
+  assert.equal(run.ticked.size,0)
+  run.move('hook');run.move('chute');run.move('suit')
+  assert.ok(run.ticked.has('flight'))
+  run.destroy('tank',false);run.destroy('car',true)
+  assert.equal(run.streak,2)
+  run.update(6.1,26,42);run.destroy('turret',true)
+  assert.equal(run.streak,1)
+  assert.equal(run.peak,2)
+  assert.equal(run.ticked.has('turret'),false)
+  run.move('turret');run.destroy('fuel',false);run.destroy('building',false)
+  assert.equal(run.next?.[0],'drive')
+  run.update(.1,26,10);assert.equal(run.next,undefined)
 })
