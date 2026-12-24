@@ -29,7 +29,11 @@ async function play(touch){
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,240))})
   page.on('request',r=>{
-    if(/^https?:/.test(r.url())&&(offline||!r.url().startsWith(url)))errors.push(r.url())
+    if(!/^https?:/.test(r.url()))return
+    // Cloudflare adds its own analytics script to browser HTML responses on
+    // the custom domain. Local builds and offline files must never fetch it.
+    if(live&&r.resourceType()==='script'&&/^https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/v[0-9a-f]+$/.test(r.url()))return
+    if(offline||!r.url().startsWith(url))errors.push(r.url())
   })
   await page.addInitScript(()=>{
     const set=Storage.prototype.setItem
