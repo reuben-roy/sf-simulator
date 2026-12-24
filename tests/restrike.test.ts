@@ -131,21 +131,22 @@ function crossLot(w:Simulation,records:Snapshot[]){
   w.apply({type:'scene',scene:{solids:records.map(r=>r.site),viewer:[x,height,z],restore:records,
     tiles:[{x,z,height,side:600,slopeX:0,slopeZ:0}]}})
 }
-test('a fallen section breaks exposed posts at the next parcel even if there is no intact shell left',async()=>{
+for(const own of [true,false])test('a falling section breaks posts on '+(own?'its own parcel':'a neighbouring parcel')+' after the shell is gone',async()=>{
   const w=await simulation()
   try{
     const record=supported(),{site}=record,from=neighbour(record)
     const [x,z]=record.state.bearings!.points[0]
     const piece=record.pieces[0]
     record.pieces=[]
-    from.pieces=[{...piece,site:from.site.id,p:world(site,[x,10,z]),sleeping:false,
+    const source=own?record:from
+    source.pieces=[{...piece,site:source.site.id,p:world(site,[x,10,z]),sleeping:false,
       mass:68,bounds:{lo:[-2,0,-2],hi:[2,3.8,2]}}]
     crossLot(w,[record,from])
     const left=settle(w).state.bearings?.points??[]
     assert.ok(left.length>0&&left.length<25&&!left.some(([u,v])=>x===u&&v===z))
   }finally{w.dispose()}
 })
-test('a heavy cross-lot impact reactivates the part of a sleeping pile that it contacts',async()=>{
+for(const own of [true,false])test('a falling section reactivates only the struck part of a pile on '+(own?'its parcel':'another parcel'),async()=>{
   const w=await simulation()
   try{
     const record=original(),{site}=record,from=neighbour(record)
@@ -156,7 +157,8 @@ test('a heavy cross-lot impact reactivates the part of a sleeping pile that it c
     piece.mass=52
     const far={...piece,id:2,p:world(site,[10,1.46,0])}
     record.pieces.push(far)
-    from.pieces=[{...piece,id:3,site:from.site.id,p:world(site,[0,12,0]),sleeping:false}]
+    const source=own?record:from
+    source.pieces.push({...piece,id:3,site:source.site.id,p:world(site,[0,12,0]),sleeping:false})
     crossLot(w,[record,from])
     const reactivated=new Set<number>()
     for(let i=0;i<600;i++){

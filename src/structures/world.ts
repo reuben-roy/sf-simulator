@@ -375,11 +375,11 @@ export class Simulation{
       const target=this.regions.get(id)
       if(!target||target.strikes>0)return
       if(settled){
-        if(id!==piece.site&&(piles.get(target)?.c.impulse??0)<c.impulse)
+        if((piles.get(target)?.c.impulse??0)<c.impulse)
           piles.set(target,{c,from:body,direction:scale(c.normal,sign)})
         return
       }
-      if(seat?id===piece.site||!target.ledge:target.state?.top===0)return
+      if(seat?!target.ledge:target.state?.top===0)return
       if((impacts.get(target)?.c.impulse??0)<c.impulse)impacts.set(target,{c,from:body,direction:scale(c.normal,sign),seat})
     }
     for(const c of list){react(c.a,c.b,c,1);react(c.b,c.a,c,-1)}
