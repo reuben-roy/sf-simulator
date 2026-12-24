@@ -24,6 +24,7 @@ export class Wreckage{
   private matrix=new T.Object3D()
   private dirty=false
   private privateMeshes=0
+  private sample?:T.Mesh
   constructor(private scene:T.Scene,air:Outdoors){
     this.paint=aggregate(air)
     this.pool=new T.InstancedMesh(stoneChip(),this.paint,4096)
@@ -32,6 +33,24 @@ export class Wreckage{
     this.pool.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.pool.name='Broken masonry'
     this.scene.add(this.pool)
+  }
+  // A zero-instance pass prepares the colored chip shader. The same
+  // material on a non-instanced floor uses a different GPU program.
+  // Exercise both with the real light and shadow settings on frame one.
+  prepare(){
+    if(this.sample)return
+    this.pool.setColorAt(0,new T.Color())
+    const shape=this.pool.geometry.clone()
+    shape.setDrawRange(0,0)
+    this.sample=new T.Mesh(shape,this.paint)
+    this.sample.frustumCulled=false
+    this.sample.onAfterRender=()=>{this.releaseSample();this.finish()}
+    this.scene.add(this.sample)
+  }
+  private releaseSample(){
+    this.sample?.removeFromParent()
+    this.sample?.geometry.dispose()
+    this.sample=undefined
   }
   shell(skin:Skin,state:State,panes:PaneDamage){
     const {site}=skin
@@ -132,7 +151,7 @@ export class Wreckage{
   district(){for(const model of this.pieces.values())model.wall=undefined}
   finish(){
     if(this.dirty){this.pool.instanceMatrix.needsUpdate=true;this.dirty=false}
-    this.pool.visible=this.pool.count>this.free.length
+    this.pool.visible=!!this.sample||this.pool.count>this.free.length
   }
   keep(sites:Set<string>,ids:Set<number>,remove:(wall:Collider)=>void){
     for(const [id,item] of this.shells)if(!sites.has(id)){
@@ -155,7 +174,7 @@ export class Wreckage{
     this.free.length=0;this.pool.count=0
   }
   dispose(){
-    this.clear();this.pool.removeFromParent()
+    this.releaseSample();this.clear();this.pool.removeFromParent()
     this.pool.geometry.dispose();this.pool.dispose();this.paint.dispose()
   }
 }

@@ -252,7 +252,6 @@ export async function stage(canvas:HTMLCanvasElement){
   // their first-use costs into spare frames before the first trip downtown.
   function* warmStreet(){
     const sign=props.load('tank',false)
-    yield
     lens.prepare(sign,scene,camera)
     yield
     for(const kind of ['turret','freight','generator','tank'] as const){
@@ -267,7 +266,7 @@ export async function stage(canvas:HTMLCanvasElement){
     }
   }
   const warm=warmStreet()
-  let prepared=false
+  let started=false,prepared=false
   function adapt(dt:number){
     if(dt<.001||dt>.15)return
     frameSum+=dt;frames++
@@ -281,6 +280,9 @@ export async function stage(canvas:HTMLCanvasElement){
   function draw(dt:number,car?:VehicleState){
     // Resizing clears the canvas. The new buffer must receive this frame
     // before the browser composites the world underneath the HUD.
+    // Populate the scene lights before the first shadow pass. Otherwise
+    // the renderer builds a second depth program mid-collapse.
+    if(!started){warm.next();started=true}
     adapt(dt)
     if(ride&&car?.body&&!reduce.matches)lens.shutter.expose(camera,ride,car.body,dt,Math.abs(car.speed))
     else lens.shutter.reset()

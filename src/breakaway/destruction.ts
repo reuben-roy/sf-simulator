@@ -24,6 +24,7 @@ export async function destruction(stage:Stage,listen:Listen){
   const cache=new Map<string,Skin>(),cut=new Map<string,string>()
   const debris=new Map<number,Target>()
   const visuals=new Wreckage(scene,stage.air)
+  visuals.prepare()
   const queue:Command[]=[]
   const [shelf,client]=await Promise.all([
     Ledger.open(()=>listen.note('City damage will only last for this session. Storage is unavailable.')),

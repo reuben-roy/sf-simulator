@@ -58,7 +58,11 @@ export function spall(scene:T.Scene,sun:T.Vector3){
     }`,
   })
   const mesh=new T.Mesh(geometry,shader)
-  mesh.name='Window fragments';mesh.frustumCulled=false;mesh.visible=false
+  mesh.name='Window fragments';mesh.frustumCulled=false
+  // Let the opening frame prepare the glass shader without drawing shards.
+  geometry.instanceCount=0
+  let preparing=true
+  mesh.onAfterRender=()=>{preparing=false}
   scene.add(mesh)
   let cursor=0,until=0
   function emit(p:T.Vector3,floor:number,scale:number,count:number){
@@ -81,7 +85,7 @@ export function spall(scene:T.Scene,sun:T.Vector3){
     until=clock.value+5.34
     geometry.instanceCount=max
   }
-  return {emit,tick(dt:number){clock.value+=dt;mesh.visible=clock.value<until},
+  return {emit,tick(dt:number){clock.value+=dt;mesh.visible=preparing||clock.value<until},
     clear(){until=0;clock.value+=6;mesh.visible=false},
     dispose(){mesh.removeFromParent();geometry.dispose();shader.dispose()}}
 }
