@@ -1,6 +1,6 @@
 # Meanwhile, SF
 
-**[Play Meanwhile, SF in your browser](https://sf-simulator.explosion.fun/)**
+**[Play Meanwhile, SF in your browser](https://sf-simulator.explosion.fun/)** · **[Play Breakaway as Vale](https://sf-simulator.explosion.fun/?scene=breakaway)**
 
 A single-player 3D life simulation in San Francisco. The 42 playable people share a city, a calendar and a network of friends, employers, customers and family.
 
@@ -14,7 +14,7 @@ A single-player 3D life simulation in San Francisco. The 42 playable people shar
 
 **Play offline.** Download a standalone HTML checkpoint from [GitHub Releases](https://github.com/reuben-roy/sf-simulator/releases) and open the downloaded file in a browser with hardware acceleration and WebGL 2. It contains the city, characters, models, music and game code. Play offline with no account. A map mode is available if 3D is unavailable.
 
-**From source**, use the [build steps](#build-test-and-package) below. Once built, the Mac launcher **Play Meanwhile SF.command** opens the local browser game. Leave its Terminal window open. The local links below work on the computer running that server.
+**From source**, use the [build steps](#build-test-and-package) below. Once built, the Mac launcher **Play Meanwhile SF.command** opens the local browser game. Leave its Terminal window open. The links on this page open the public game.
 
 **Start on Powell Street.** In a fresh game, you're Yusuf. You’ve just finished a drop-off. A $48 fare to the airport would cover the rental, but you promised Denise you’d open the chess hall. Take the fare or follow your own plans. Use **Menu → Choose another life** to switch residents.
 
@@ -29,6 +29,19 @@ A single-player 3D life simulation in San Francisco. The 42 playable people shar
 **A different morning with Imani** — A club owner needs a way to split payments between bands. Walk over to Celeste, build a demo, then follow her side of the deal. What happens to the founders’ cash if she offers a deposit? Try the soundcheck instead by returning to Imani's earlier decision in the Journal.
 
 **Sightseeing** — From the map, take Muni to Crissy Field for the Golden Gate Bridge, Twin Peaks for the skyline, or the Ferry Building for the clock tower. Tap the camera for zoom, rotation and a shortcut back to your starting spot. Optional traffic and footsteps are under **Menu → Street sounds**.
+
+## Breakaway
+
+[Launch from South Park](https://sf-simulator.explosion.fun/?scene=breakaway) · [Free fall above downtown](https://sf-simulator.explosion.fun/?scene=breakaway&start=skyline) · [Drive along the Embarcadero](https://sf-simulator.explosion.fun/?scene=breakaway&start=drive)
+
+![Vale fires at an elevated water tank on a South Park rooftop beside a mounted turret](assets/scene-breakaway.webp)
+
+Choose **Menu → Breakaway · Play as Vale**. Only Vale carries the stunt gear. The first roof faces a water tower. Fire with **R**, grapple toward the burst with **Q**, open the parachute with **Space** during the pull, then press **C** to glide through the spray. Dive with **W** to gain speed and look up to trade speed for height. Reopen the chute as often as you like.
+
+- Drag to aim. Click to fire a rocket or right-click to grapple. **G** cycles through targets. On touch screens, use the left stick to move, drag to aim and tap the action buttons.
+- **E** mounts the nearby turret. Hold **R** to fire and let the barrels cool between bursts. Hit a fuel stop and watch what happens to the vehicles beside it.
+- Approach a car and press **F** to drive. Press **F** again at speed to eject. **M** opens five launch points and lets you pick a drop on land. **X** sends you back up right where you are.
+- Try all six stunts in one run. Keep the chain going by landing another hit within six seconds. **I** opens the controls. **Escape → Return to 42 lives** ends the run. Your best score stays in this browser. Wreckage disappears when the run ends and cannot affect a resident’s life.
 
 ## Controls
 
@@ -48,7 +61,7 @@ A single-player 3D life simulation in San Francisco. The 42 playable people shar
 
 ## Getting around
 
-Open **Map** from the main toolbar or press **M**. Search by street, address, business or neighborhood. Use the arrow keys and Enter to pick a result, choose **Restaurants** or **Gas stations**, or tap anywhere on the map to drop a pin. Set a route for a trip under your own control, or choose **Quick travel**. The map opens on your current street position.
+Open **Map** from the main toolbar or press **M**. Search by street, address, business or neighborhood. Use the arrow keys and Enter to pick a result, choose **Restaurants** or **Gas stations**, or tap anywhere on the map to drop a pin. Set a route for a trip under your own control, or choose **Quick travel**. The map opens on your current street position. Drag or pinch anywhere on the map, including over a pin. **Find my location** recenters on you and **Fit city** shows the whole map. Only nearby blocks need detailed rooftops. Quick travel estimates appear as each route is ready.
 
 At a restaurant or fuel station, park and approach the entrance, stall or pump. Use **E** when the prompt appears. Some merchants share a storefront. Prices, hours and menu items are part of the simulation. If an address has no enterable building, the destination is the street nearby.
 
@@ -77,7 +90,8 @@ Run `npm run build:site` for a clean static site in `dist/cloudflare`. The Cloud
 ```sh
 npx --yes --package cf@1.4.0 -- cf deploy dist/cloudflare --dry-run
 npx --yes --package cf@1.4.0 -- cf deploy dist/cloudflare
-npm run test:sunbreak -- --live
+npm run test:map-performance -- --live
+npm run test:breakaway -- --live
 ```
 
 ## Build, test and package
@@ -90,7 +104,7 @@ npm run build
 npm start
 ```
 
-Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). The server picks up new builds when you refresh. To host on a static HTTPS origin, serve the contents of `dist/web` together and keep `city.bin` as binary data. The standalone `dist/index.html` embeds the artwork, fonts, code, data and licenses in one file.
+Open the address printed by the start command. The server picks up new builds when you refresh. To host on a static HTTPS origin, serve the contents of `dist/web` together and keep `city.bin` as binary data. The standalone `dist/index.html` embeds the artwork, fonts, code, data and licenses in one file.
 
 - `npm run check` builds both versions and runs the simulation, movement, geometry, save, offline UI, WebGL and HTTP tests.
 - `npm run test:browser` plays Imani and Bea on a temporary loopback origin. It checks the visible first action, clock and inventory after reload, and reports transfer size and time to the street.
@@ -98,9 +112,11 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). The server picks up new b
 - `npm run test:routes` runs the longer robot walk from every home to the available destinations, plus a trip from every stop to a nearby public place. It checks cars, kiosks and featured encounters in the starting area and permanent obstacles throughout. It also tests the eight kiosk approaches separately.
 - `npm run test:sunbreak` drives, brakes, switches cameras and checks a saved street position in wide and narrow layouts. To check the offline version, run `npm run test:sunbreak -- dist/index.html`.
 - `npm run test:windows` compares the original facade with the furnished view, moves along it, reloads and checks offline and touch play.
+- `npm run test:map-performance` measures six map opens, pan, wheel and touch zoom and directions to 279 Seneca Ave. It uses 4× CPU slowdown for the phone layout in Chromium. Add `-- dist/index.html` to test the offline game.
+- `npm run test:breakaway` exercises flight, driving, destruction, all six stunts, touch controls and returning to an unchanged resident save. It also accepts the offline file path.
 - `npm run test:map`, `npm run test:business` and `npm run test:incidents` cover address search, restaurant and fuel stops, and collision costs.
 - `npm run test:directory` checks routes to every listed business. `npm run test:drive` checks the citywide drive set and traffic.
-- `npm run release` runs the checks and cast playthrough, then uses Python 3 to package and verify the source, web build, Mac launcher and offline game.
+- `npm run release` runs the checks, cast playthrough, map performance test and stunt run, then uses Python 3 to package and verify the source, web build, Mac launcher and offline game.
 
 The browser tests use installed Chrome by default. Set `PW_CHANNEL=chromium` after installing Playwright Chromium with `npx playwright install chromium`. The HTTP test also accepts `PW_CHANNEL=webkit` after `npx playwright install webkit`. Touch emulation uses a desktop browser. Performance on physical phones varies.
 
