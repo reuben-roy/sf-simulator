@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'preact/hooks'
 import type {JSX} from 'preact'
 import {ArrowLeft,ArrowRight,Award,Camera,Check,ChevronRight,CircleHelp,CloudSun,
-  Crosshair,Feather,Focus,Gamepad2,Map as MapIcon,Menu,MousePointer2,Navigation,
+  Crosshair,Feather,Focus,Gamepad2,Map as MapIcon,Maximize2,Menu,MousePointer2,Navigation,
   Pause,Play,Rocket,RotateCcw,ScanLine,Shield,Target,Volume2,VolumeX,Wind,X,Zap} from 'lucide-preact'
 import {brief} from './score'
 import {stops} from './backlot'
@@ -57,11 +57,14 @@ function Drops({v,c}:{v:View;c:Controls}){
 }
 function Guide({v}:{v:View}){
   return <>
-    <p>Vale’s stunt run takes place in a cleared city. Everything here is separate from your saved lives.</p>
+    <p>Vale’s stunts take place in a cleared city. Damage carries into Aftermath. Your regular city stays separate.</p>
     <h3>Stunts <b>{v.accomplished.length} / {brief.length}</b></h3>
-    {brief.map(([id,name,hint])=><div class={'bw-task'+(v.accomplished.includes(id)?' done':'')} key={id}>
+    {brief.map(([id,name,hint])=><div class={'bw-task'+(v.accomplished.includes(id)?' done':id===v.stunt?' active':'')} key={id}>
       {v.accomplished.includes(id)?<Check size={18}/>:<Target size={18}/>}<div><strong>{name}</strong><small>{hint}</small></div>
     </div>)}
+    <h3>Bringing down a building</h3>
+    <p>At Breakwater Yard, choose Next target once to aim at the base. Hold Fire, then choose Wide view to watch the fall. On 23rd Street, hit the exposed supports or break up fallen sections.</p>
+    <p>To see the damage from the street, open Pause and choose Visit Aftermath as a resident.</p>
     <h3>Getting airborne</h3>
     <p>Point at a rooftop and grapple. As the cable pulls you up, open the chute. Switch to the wingsuit and dive to gain speed. Look up to trade speed for height. The chute never runs out.</p>
     <h3>On the street</h3>
@@ -98,7 +101,7 @@ function MenuPanel({name,v,c}:{name:Panel;v:View;c:NonNullable<Controls>}){
         <button onClick={()=>{c.pause('');c.act('hide')}}><Focus/> {v.hidden?'Show':'Hide'} HUD <kbd>H</kbd></button>
         {c.savedDistrict()&&<a class="bw-city-link" href={returnURL(true)}><Navigation/> Visit Aftermath as a resident <ArrowRight/></a>}
         <button onClick={()=>set(!confirm)}><RotateCcw/> Reset stunt run</button>
-        {confirm&&<div class="bw-reset"><p>Clear the damage in Breakaway and Aftermath and restart at zero? Your best score and resident journals stay intact.</p>
+        {confirm&&<div class="bw-reset"><p>Clear the damage in Breakaway and Aftermath and restart at South Park with zero points? Your best score and resident journals stay intact.</p>
           <button class="bw-primary" onClick={()=>c.travel(0,true)}>Reset and play</button></div>}
         <a href={returnURL()}><ArrowLeft/> Return to 42 lives</a>
         <p>Damage carries over to Aftermath until you reset. Your regular city and its saves stay separate.</p>
@@ -132,7 +135,6 @@ function HUD({v,c}:{v:View;c:NonNullable<Controls>}){
   const gun=v.mode==='turret',car=v.mode==='car',foot=v.mode==='foot'
   const badge=(key:string,label:string,act:Command,icon:JSX.Element)=><button class="bw-key" onClick={()=>c.act(act)}>{icon}<span>{label}</span><kbd>{key}</kbd></button>
   const pitch=v.mode==='chute'?'Cut chute':foot||gun?'Jump':'Chute'
-  const goal=v.stunt==='flight'?v.mode==='hook'?'Open the chute':v.mode==='chute'?'Switch to wingsuit':'Chain grapple, chute and wingsuit':v.goal
   const label=gun?'Heavy turret':'Rocket launcher'
   const dir=['N','NE','E','SE','S','SW','W','NW'][(Math.round((Math.PI-v.heading)*4/Math.PI)%8+8)%8]
   return <>
@@ -141,7 +143,7 @@ function HUD({v,c}:{v:View;c:NonNullable<Controls>}){
         <Badge size={39}/><span><small>VALE &nbsp; / &nbsp; BREAKAWAY</small><strong>{v.points.toLocaleString('en-US')} <em>PTS</em></strong></span>
         {v.multi>1&&<i style={{'--time':v.remaining/6}}>×{v.multi}</i>}
       </button>
-      <button class="bw-goal" onClick={()=>c.pause('guide')}><Award size={16}/><b>{v.accomplished.length}/{brief.length}</b> {goal}</button>
+      <button class="bw-goal" onClick={()=>c.pause('guide')}><Award size={16}/><b>{v.accomplished.length}/{brief.length}</b> {v.goal}</button>
     </div>
     <div class="bw-options">
       <button title="Stunts and controls (I)" aria-label="How to play" onClick={()=>c.pause('guide')}><CircleHelp/></button>
@@ -161,6 +163,7 @@ function HUD({v,c}:{v:View;c:NonNullable<Controls>}){
     </div>
     <button class="bw-location" onClick={()=>c.pause('travel')}><span><Navigation size={15} fill="currentColor"/>{dir} &nbsp; {v.area}</span><small>{car?v.ride:activity[v.mode]}{!foot&&!gun?'  ·  '+v.speed+' mph':''}{!car&&v.height>0?'  ·  '+v.height+' m':''}</small></button>
     <div class="bw-arm">
+      {v.overview&&<button class="bw-scan bw-wide" title="Wide view (V)" onClick={()=>c.act('look')}><Maximize2 size={16}/> Wide view <kbd>V</kbd></button>}
       <button class="bw-scan" title="Next target (G)" onClick={()=>c.act('scan')}><ScanLine size={16}/> Next target <kbd>G</kbd></button>
       {v.action&&<button class="bw-use" onClick={()=>c.act(v.actionKey==='E'?'interact':'drive')}><kbd>{v.actionKey}</kbd>{v.action}</button>}
       <div class="bw-weapon">
@@ -207,7 +210,7 @@ export function Breakaway(){
     {v?.hidden&&!dialog&&<button class="bw-return" aria-label="Restore controls" onClick={()=>c?.act('hide')}><Menu/></button>}
     {(!v||error)&&<div class="bw-loading">
       <Badge size={47}/><small>MEANWHILE, SF</small><h1>BREAKAWAY</h1>
-      {error?<><p role="alert">{error}</p><a href={returnURL()}>Return to 42 lives</a></>:<><i/><p>Getting Vale onto the roof…</p></>}
+      {error?<><p role="alert">{error}</p><a href={returnURL()}>Return to 42 lives</a></>:<><i/><p>Loading Breakaway…</p></>}
     </div>}
   </div>
 }

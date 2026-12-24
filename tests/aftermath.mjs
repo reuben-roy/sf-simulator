@@ -34,6 +34,28 @@ const stunt=page.locator('canvas.bw-world[data-ready=true]')
 const street=page.locator('.street > canvas[data-ready=true]')
 const city=page.locator('.response-link')
 const saved=()=>page.evaluate(()=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.startsWith('meanwhile.sf/'))))
+async function checkTouchGuide(){
+  for(const [width,height] of [[320,568],[568,320],[375,667],[844,390],[390,844]]){
+    await page.setViewportSize({width,height})
+    await page.waitForFunction(w=>innerWidth===w,width)
+    assert.match(await page.locator('.bw-note').innerText(),/Next target.*Fire/)
+    const issues=await page.locator('.bw button,.bw-stick,.bw-note,.bw-reticle,.bw-reticle div,.bw-weapon').evaluateAll(elements=>{
+      const boxes=elements.map(el=>({
+        name:el.getAttribute('aria-label')||el.innerText||el.className,
+        rect:el.getBoundingClientRect(),
+      })).filter(b=>b.rect.width&&b.rect.height)
+      const issues=[]
+      for(const [i,{name,rect:a}] of boxes.entries()){
+        if(a.left<0||a.top<0||a.right>innerWidth||a.bottom>innerHeight)issues.push(name+' off screen')
+        for(const {name:other,rect:b} of boxes.slice(i+1)){
+          if(a.right>b.left&&a.left<b.right&&a.bottom>b.top&&a.top<b.bottom)issues.push(name+' covers '+other)
+        }
+      }
+      return issues
+    })
+    assert.deepEqual(issues,[],width+' × '+height+' '+issues.join(', '))
+  }
+}
 async function checkRecords(){
   return page.evaluate(()=>new Promise((resolve,reject)=>{
     const edition=document.documentElement.dataset.edition||'main'
@@ -71,11 +93,21 @@ try{
   // pagehide saves the resident camera as we leave. Freeze that final snapshot.
   const regular=await saved()
   await page.waitForTimeout(340)
-  await key('g')
+  assert.match(await page.locator('.bw-goal').innerText(),/Bring down a building/)
+  if(phone){
+    await checkTouchGuide()
+    await page.getByRole('button',{name:/Next target/}).tap()
+  }else await key('g')
   await page.waitForTimeout(460)
-  await shoot()
+  if(phone){
+    await page.locator('.bw-fire').tap()
+    await page.waitForTimeout(990)
+    await page.locator('.bw-fire').tap()
+  }else await shoot()
   await page.waitForFunction(()=>Number(document.querySelector('.bw-world')?.dataset.topple)>12)
-  await key('v')
+  if(phone)await page.getByRole('button',{name:/Wide view/}).tap()
+  else await key('v')
+  await page.getByText('Yard overview',{exact:true}).waitFor({timeout:2500})
   await page.waitForTimeout(470)
   await snap('in-flight')
   await key('Escape')

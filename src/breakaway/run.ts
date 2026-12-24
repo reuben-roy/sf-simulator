@@ -22,7 +22,7 @@ export type Panel='guide'|'travel'|'menu'|''
 export type Command='hook'|'space'|'suit'|'interact'|'drive'|'fire'|'mute'|'weather'|'hide'|'lock'|'photo'|'recover'|'look'|'scan'
 export type Control=Command|'up'|'down'|'left'|'right'|'sprint'|'brake'|'zoom'
 export type View={
-  mode:Motion|'turret'|'car';aim:string;distance:number;action:string;actionKey:string
+  mode:Motion|'turret'|'car';overview:boolean;aim:string;distance:number;action:string;actionKey:string
   points:number;best:number;multi:number;remaining:number;accomplished:string[];goal:string;stunt:string
   message:string;feedback:string;speed:number;height:number;ammo:number;cooling:boolean
   hit:boolean;hidden:boolean;audible:boolean;locked:boolean;weather:string;area:string;stop:number;ride:string
@@ -56,6 +56,9 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
   let ax=0,ay=0
   const seen=new Set<object>()
   const drag={x:0,y:0,id:-1,dist:0,start:0,auto:false}
+  const touch=matchMedia('(pointer:coarse)')
+  const hint=(keys:string,tap:string)=>touch.matches?tap:keys
+  const atYard=()=>locations[stop]==='yard'&&Math.hypot(p.p.x-stops[stop].x,p.p.z-stops[stop].z)<24
   const locked=()=>document.pointerLockElement===canvas
   const down=(c:Control)=>held.has(c)
   function release(){
@@ -104,7 +107,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     p.reset(new T.Vector3(slot.p[0],ground(...slot.p)+.13,slot.p[1]),car.yaw,-.091)
     audio.play('ratchet',.58,.66)
     viewOffset=lookDelay=0;freeLook=false
-    note(rideName+' · Space to brake · F to get out')
+    note(rideName+hint(' · Space to brake · F to get out',' · Hold Brake to slow down'))
   }
   function dismount(bail=false){
     if(!car||!slot)return
@@ -118,7 +121,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     if(bail){
       p.reset(new T.Vector3(from[0],next.top+.21,from[1]),yaw,.04,true)
       p.v.copy(heading(yaw)).multiplyScalar(speed*.79);p.v.y=16
-      note('Ejected · Space for chute · C for wingsuit')
+      note(hint('Ejected · Space for chute · C for wingsuit','Ejected · Tap Chute or Wingsuit'))
     }else{
       p.reset(new T.Vector3(onto[0],lot.floor(...onto),onto[1]),yaw,-.07)
       lot.slide(p.p,p.v,.29,1.79)
@@ -141,7 +144,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
       p.v.set(0,0,0);p.p.set(gun.x,gun.bottom,gun.z).addScaledVector(heading(p.yaw),-.796)
       p.facing=p.yaw;p.pace=0;p.moving=0
       audio.play('ratchet',.66,.63)
-      note('Heavy turret · Hold fire · E to leave')
+      note(hint('Heavy turret · Hold Fire · E to leave','Heavy turret · Hold Fire to shoot'))
     }else if(nearCar)mount(nearCar)
     else note(wantsCar?'Walk up to a parked car':'Move closer to a turret or car')
   }
@@ -174,8 +177,8 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     nearby();roadAt=hudAt=-1;previous=0
     if(stop!==3){message='';messageTime=0}
     if(reset)note('Fresh run · South Park',1.7)
-    if(stop===7)note('R to fire · Aim at exposed supports or broken sections',4.3)
-    if(stop===5)note('G to aim at the frame · R to fire · V for a wide view',6.5)
+    if(stop===7)note(hint('R to fire · Aim at exposed supports or broken sections','Tap a support or a broken section to fire'),4.3)
+    if(locations[stop]==='yard')note(hint('G to aim low · Hold R to fire · V for a wide view','Tap Next target, then hold Fire'),6.5)
     if(frozen)pause('')
   }
   function drop(x:number,z:number){
@@ -191,7 +194,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     p.reset(new T.Vector3(x,y,z),Math.atan2(1900-x,-2200-z),-.61,true)
     p.v.y=-2
     shots.score.move('foot');focus=game.pose(p,0,time,0)
-    roadAt=hudAt=-1;pause('');note('Airdrop · Space for chute · C for wingsuit')
+    roadAt=hudAt=-1;pause('');note(hint('Airdrop · Space for chute · C for wingsuit','Airdrop · Tap Chute or Wingsuit'))
     return true
   }
   function fallBack(){
@@ -202,7 +205,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
       if(!onLand(p.p.x,p.p.z))travel(stop)
       else {
         p.reset(p.p.clone().setY(h+98),p.yaw,-.39,true)
-        p.v.y=-4;note('Airdrop · Space for chute · C for wingsuit')
+        p.v.y=-4;note(hint('Airdrop · Space for chute · C for wingsuit','Airdrop · Tap Chute or Wingsuit'))
       }
     }
   }
@@ -242,7 +245,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
       return
     }
     if(c==='scan'){
-      if(focus.target&&stop!==5)seen.add(lot.resolve(focus.target).key)
+      if(focus.target&&locations[stop]!=='yard')seen.add(lot.resolve(focus.target).key)
       const found=nextTarget(lot,eyes(),p.yaw,p.pitch,seen,gun)
       if(found){
         snapTo(found.goal)
@@ -252,8 +255,8 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     }
     if(c==='look'){
       if(car){freeLook=!freeLook;note(freeLook?'Free aim':'Chase camera')}
-      else if(stop===5&&Math.hypot(p.p.x-3850,p.p.z-2820)<24){
-        p.yaw=stops[5].yaw;p.pitch=stops[5].pitch
+      else if(atYard()){
+        p.yaw=stops[stop].yaw;p.pitch=stops[stop].pitch
         note('Yard overview',1.3)
       }else {p.pitch=-.12;note('View leveled',1.3)}
     }
@@ -368,7 +371,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
   function status(){
     if(time>=roadAt){
       const road=nearest(p.p.x,p.p.z,lot.block.roads)
-      area=stop===5&&Math.hypot(p.p.x-3820,p.p.z-2750)<308?'Breakwater Yard':road.road?.name??'San Francisco'
+      area=locations[stop]==='yard'&&Math.hypot(p.p.x-3820,p.p.z-2750)<308?'Breakwater Yard':road.road?.name??'San Francisco'
       roadAt=time+.24
     }
     const score=shots.score
@@ -380,11 +383,11 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
       show&&show.kind==='rubble'&&show.box&&Math.max(...show.box.size)>3.1?
         show.site?.kind==='building'?show.box.size[1]>4?'Building section':'Floor slab':'Wreckage':show?labels[show.kind]:''
     const state:View={
-      mode:which,aim,distance:Math.round(focus.distance),
+      mode:which,overview:which==='foot'&&atYard(),aim,distance:Math.round(focus.distance),
       action:gun?'Leave turret':car?Math.abs(car.speed)>4?'Eject':'Get out':nearGun?'Use turret':nearCar?'Drive '+modelsByName[parkedModel(nearCar.car!)]:'',
       actionKey:gun?'E':car?'F':nearGun?'E':'F',
       points:score.points,best:score.best,multi:score.streak,remaining:score.remaining,accomplished:[...score.ticked],
-      goal:score.next?.[1]??'All stunts complete',stunt:score.next?.[0]??'',
+      ...score.objective(which,locations[stop]),
       message:messageTime>0?message:'',feedback:score.ttl>0?score.last:'',
       height:Math.max(0,Math.round(p.p.y-floor)),speed:Math.round(p.pace*2.237),
       ammo:gun?shots.heat:1-Math.min(1,shots.cool/.825),cooling:shots.hot,hit:shots.struck>0,

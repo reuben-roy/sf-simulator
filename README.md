@@ -45,7 +45,7 @@ Choose **Menu → Breakaway · Play as Vale**. Only Vale carries the stunt gear.
 
 ### Aftershock
 
-**[Bring down a tower at Breakwater Yard](https://sf-simulator.explosion.fun/?scene=breakaway&start=yard).** Press **G** once to aim near one side of the foundation. Hold **R** for about a second and a half, then press **V** to watch from across the yard. Try the opposite side on a fresh run. A tower can lean, hit a roof, shear off a section and keep falling.
+**[Bring down a tower at Breakwater Yard](https://sf-simulator.explosion.fun/?scene=breakaway&start=yard).** Press **G** once to aim near one side of the foundation. Hold **R** for about a second and a half, then press **V** to watch from across the yard. On a phone, tap **Next target** once, hold **Fire** for about a second and a half, then tap **Wide view**. Try the opposite side on a fresh run. A tower can lean, hit a roof, shear off a section and keep falling.
 
 **[Return to 23rd Street](https://sf-simulator.explosion.fun/?scene=breakaway&start=23rd).** Make a hole at street level. Take aim through the opening and hit a remaining post, or keep shooting the same patch of the upper floors. You can still break large pieces after they settle. [The crossing](https://sf-simulator.explosion.fun/?scene=breakaway&start=crossing) has a bridge and an elevated roadway.
 

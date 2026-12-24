@@ -1,4 +1,5 @@
 import type {Kind} from './space'
+import type {Motion} from './pilot'
 
 export const labels:Record<Kind,string>={
   tank:'Water tower',fuel:'Fuel stop',building:'Building',turret:'Heavy turret',car:'Vehicle',
@@ -6,13 +7,23 @@ export const labels:Record<Kind,string>={
   light:'Street light',hydrant:'Hydrant',rubble:'Debris',
 }
 export const brief=[
-  ['tank','Burst the water tower','Aim at the tank and fire a rocket'],
+  ['tank','Burst the water tower','At South Park, aim at the tank and fire a rocket'],
   ['flight','Thread the skyline','Grapple, open the chute and glide without landing'],
-  ['building','Bring down a building','Watch the supports and shift your aim'],
-  ['fuel','Ignite a fuel stop','Look for a canopy over the pumps'],
-  ['turret','Fire a mounted gun','Walk up to the swivel mount and press E'],
-  ['drive','Take the wheel','Approach a car, press F and drive 50 m'],
+  ['building','Bring down a building','Aim low on one side of the tower at Breakwater Yard'],
+  ['fuel','Ignite a fuel stop','Look under the canopy at South Park'],
+  ['turret','Fire a mounted gun','At South Park, walk up to the swivel mount and use the turret'],
+  ['drive','Take the wheel','Start at the Embarcadero or get into a parked car and drive 50 m'],
 ] as const
+type Stunt=typeof brief[number][0]
+const localGoals:Record<string,Stunt[]>={
+  yard:['building','flight'],
+  '23rd':['building','drive','flight'],
+  drive:['drive','flight'],
+  bay:['flight','building'],
+  crossing:['flight'],
+  yards:['flight'],
+  skyline:['flight'],
+}
 const worth:Record<Kind,number>={tank:700,fuel:1100,building:550,car:240,generator:190,freight:155,turret:285,pylon:990,bridge:790,viaduct:590,mast:95,light:70,sign:40,hydrant:75,rubble:0}
 export const recordKey='meanwhile.breakaway.best.v1'
 export class Score{
@@ -64,6 +75,23 @@ export class Score{
     }
   }
   get next(){return brief.find(([key])=>!this.ticked.has(key))}
+  objective(mode:Motion|'car'|'turret',place:string){
+    const options:Stunt[]|undefined=mode==='foot'?localGoals[place]:
+      mode==='car'?['drive']:mode==='turret'?['turret','fuel']:['flight']
+    const pick=options?.find(id=>!this.ticked.has(id))
+    const task=pick?brief.find(([id])=>id===pick):this.next
+    if(!task)return {stunt:'',goal:'All stunts complete'}
+    const [stunt,label]=task
+    let goal:string=label
+    if(stunt==='flight')goal=this.flight===2?'Switch to wingsuit':this.flight===1?'Open the chute':'Grapple to a roof'
+    if(stunt==='drive'&&mode==='car')goal='Drive '+Math.ceil(50-this.distance)+' m'
+    if(place!=='roof'){
+      if(stunt==='tank')goal='South Park · Water tower'
+      if(stunt==='turret')goal='South Park · Turret'
+      if(stunt==='fuel')goal='South Park · Fuel stop'
+    }
+    return {stunt,goal}
+  }
   update(dt:number,glide:number,drive:number){
     this.remaining=Math.max(0,this.remaining-dt)
     this.ttl=Math.max(0,this.ttl-dt)
