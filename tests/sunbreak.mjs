@@ -7,9 +7,10 @@ import {gamePage} from './game-page.mjs'
 
 const engine=process.env.PW_CHANNEL||'chrome'
 const browser=engine==='webkit'?await webkit.launch():await chromium.launch({channel:engine})
-const file=process.argv[2],offline=!!file
-const {server,url}=await serve()
-const out=process.env.CAPTURE||'.test-output/sunbreak/'+engine+(offline?'-offline':'')
+const live=process.argv[2]==='--live'
+const file=live?undefined:process.argv[2],offline=!!file
+const {server,url}=live?{server:null,url:'https://sf-simulator.explosion.fun/'}:await serve()
+const out=process.env.CAPTURE||'.test-output/sunbreak/'+engine+(offline?'-offline':live?'-live':'')
 const base=offline?pathToFileURL(file).href:url
 const scene=base+(file?.endsWith('10-sunbreak.html')?'':'?scene=sunbreak')
 await mkdir(out,{recursive:true})
@@ -29,6 +30,12 @@ try{
     const ready=()=>page.locator('.street[data-vehicle=car] > canvas[data-ready=true]').waitFor()
     const waitFor=key=>page.locator('.street'+key).waitFor()
     try{
+      if(live&&!reduce){
+        await page.goto(base)
+        await ready()
+        assert.equal((await get()).model,'hybrid')
+        assert.match(await page.locator('body').innerText(),/Yusuf/)
+      }
       await page.goto(scene)
       await ready()
       await waitFor('[data-weather="5"]')
@@ -88,4 +95,4 @@ try{
       throw e
     }finally{await page.close()}
   }
-}finally{await browser.close();server.close()}
+}finally{await browser.close();server?.close()}

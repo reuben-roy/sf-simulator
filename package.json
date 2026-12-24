@@ -15,6 +15,7 @@
     "test:gameplay": "node tests/gameplay.mjs",
     "test:3d": "node tests/walk.mjs",
     "release": "npm run check && npm run test:cast && python3 tools/package_game.py",
+    "build:site": "npm run typecheck && node tools/build.mjs --site",
     "start": "node tools/serve.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:cast": "node tests/browser-cast.mjs",

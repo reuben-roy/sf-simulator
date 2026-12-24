@@ -1,5 +1,7 @@
 # Meanwhile, SF
 
+**[Play Meanwhile, SF in your browser](https://sf-simulator.explosion.fun/)**
+
 A single-player 3D life simulation in San Francisco. The 42 playable people share a city, a calendar and a network of friends, employers, customers and family.
 
 ![Imani drives south on the Embarcadero after rain, passing palm trees and the Bay Bridge](assets/scene-sunbreak.webp)
@@ -10,17 +12,17 @@ A single-player 3D life simulation in San Francisco. The 42 playable people shar
 
 ## Start playing
 
-**Open the game.** Download a standalone HTML checkpoint from [GitHub Releases](https://github.com/reuben-roy/sf-simulator/releases) and open the downloaded file in a browser with hardware acceleration and WebGL 2. It contains the city, characters, models, music and game code. Play offline with no account. A map mode is available if 3D is unavailable.
+**Play offline.** Download a standalone HTML checkpoint from [GitHub Releases](https://github.com/reuben-roy/sf-simulator/releases) and open the downloaded file in a browser with hardware acceleration and WebGL 2. It contains the city, characters, models, music and game code. Play offline with no account. A map mode is available if 3D is unavailable.
 
 **From source**, use the [build steps](#build-test-and-package) below. Once built, the Mac launcher **Play Meanwhile SF.command** opens the local browser game. Leave its Terminal window open. The local links below work on the computer running that server.
 
 **Start on Powell Street.** In a fresh game, you're Yusuf. You’ve just finished a drop-off. A $48 fare to the airport would cover the rental, but you promised Denise you’d open the chess hall. Take the fare or follow your own plans. Use **Menu → Choose another life** to switch residents.
 
-**Drive with Imani.** Open [Sunbreak on the Embarcadero](http://127.0.0.1:4173/?scene=sunbreak) or choose **Menu → Drive the Embarcadero after rain**. Accelerate with **W**. Watch the tires displace water in the low spots, then press **Space** to brake. Use **C** for the cockpit. The chase view lowers at speed and follows the car through a turn. Your device’s reduced motion setting disables the speed zoom and motion blur.
+**Drive with Imani.** Open [Sunbreak on the Embarcadero](https://sf-simulator.explosion.fun/?scene=sunbreak) or choose **Menu → Drive the Embarcadero after rain**. Accelerate with **W**. Watch the tires displace water in the low spots, then press **Space** to brake. Use **C** for the cockpit. The chase view lowers at speed and follows the car through a turn. Your device’s reduced motion setting disables the speed zoom and motion blur.
 
-**Try a walk as Noa.** Open [Lupine Avenue](http://127.0.0.1:4173/?scene=windows), or download the window walk checkpoint. Step to the right with **D** to see past the window frame. Press **C** to see Noa and the bike, **H** to hide the controls and **P** to take a picture. Ten furnished sets appear behind nearby windows. The interiors, characters and stories are fictional. Private residences have restricted entry.
+**Try a walk as Noa.** Open [Lupine Avenue](https://sf-simulator.explosion.fun/?scene=windows), or download the window walk checkpoint. Step to the right with **D** to see past the window frame. Press **C** to see Noa and the bike, **H** to hide the controls and **P** to take a picture. Ten furnished sets appear behind nearby windows. The interiors, characters and stories are fictional. Private residences have restricted entry.
 
-**Find a meal with Denise.** Open [Harkness Avenue](http://127.0.0.1:4173/?scene=harkness) and walk toward The Daily Plate. Use **E** at the entrance, order at the counter and see how much time and money the meal costs.
+**Find a meal with Denise.** Open [Harkness Avenue](https://sf-simulator.explosion.fun/?scene=harkness) and walk toward The Daily Plate. Use **E** at the entrance, order at the counter and see how much time and money the meal costs.
 
 **A first morning with Bea** — You're a sign painter with $26. On the Panhandle trail, tap the marker over Pilar to approach her. When you're close, tap **Talk to Pilar** or press **E**. Ask about dry storage, then choose **See Pilar’s side**. Does the grocer give up space she needs for a delivery or pay for a waterproof bin? Check Bea's bag in that timeline. Your original morning is still in the menu.
 
@@ -67,6 +69,16 @@ The game has 126 authored personal scenes, three per resident. The opening stori
 ## Saves and privacy
 
 Actions autosave to this browser when storage is available. Use **Menu → Download** beside a life before moving the HTML file, clearing site data, changing browsers or playing on another device. Import a downloaded JSON file from Menu. Imports create separate saves. Each browser and origin has its own saves. Street saves include your position, travel mode and parked vehicle. Inventory, choices and costs replay with the timeline. Each timeline accepts up to 15,000 moves. A storage warning means you should download a copy before leaving.
+
+## Publish the browser build
+
+Run `npm run build:site` for a clean static site in `dist/cloudflare`. The Cloudflare project serves only the game files on `sf-simulator.explosion.fun`. Run the dry run first, then deploy the same directory and check the public game.
+
+```sh
+npx --yes --package cf@1.4.0 -- cf deploy dist/cloudflare --dry-run
+npx --yes --package cf@1.4.0 -- cf deploy dist/cloudflare
+npm run test:sunbreak -- --live
+```
 
 ## Build, test and package
 

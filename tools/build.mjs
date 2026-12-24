@@ -1,10 +1,14 @@
 import { build } from 'esbuild'
-import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import sharp from 'sharp'
 import { gzipSync } from 'node:zlib'
 
-const out = 'dist/web'
+// Only stage the assets emitted by this build. dist/web can also contain
+// large, standalone checkpoint downloads and local testing files.
+const site = process.argv.includes('--site')
+const out = site ? 'dist/cloudflare' : 'dist/web'
+if (site) await rm(out, { recursive: true, force: true })
 await mkdir(out, { recursive: true })
 const bundle = await build({
   entryPoints: ['src/main.tsx'],
@@ -94,11 +98,26 @@ await Promise.all([
   ),
   ...art.map(([name,data])=>publish(out+'/'+name,data)),
   publish(out + '/city.bin', city),
-  publish('dist/index.html', standalone),
+  ...(!site ? [publish('dist/index.html', standalone)] : []),
 ])
-await publish(out + '/index.html', page(false))
+let web = page(false)
+if (site) {
+  const url = 'https://sf-simulator.explosion.fun/'
+  const description = 'Drive the Embarcadero, take a Muni shift or follow a friend home. Play 42 connected lives in San Francisco, right in your browser.'
+  const meta = `<link rel="canonical" href="${url}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Meanwhile, SF — A city of 42 lives">
+<meta property="og:url" content="${url}">
+<meta property="og:description" content="${description}">
+<meta property="og:image" content="${url}sunbreak.jpg">
+<meta property="og:image:alt" content="Imani’s red hatchback sprays water on the Embarcadero in San Francisco.">
+<meta name="twitter:card" content="summary_large_image">`
+  web = web.replace('</head>', meta + '\n</head>')
+  await publish(out + '/sunbreak.jpg', await sharp('assets/scene-sunbreak.webp').jpeg({quality:90}).toBuffer())
+}
+await publish(out + '/index.html', web)
 console.log(
-  'Browser game in dist/web · Standalone dist/index.html · ' +
+  site ? 'Public browser game in ' + out : 'Browser game in dist/web · Standalone dist/index.html · ' +
     (Buffer.byteLength(standalone) / 1e6).toFixed(2) +
     ' MB',
 )
