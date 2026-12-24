@@ -1,3 +1,4 @@
+import {elevation,glazedWall} from './curtain-wall'
 import {homePanes} from './home-panes'
 import {diningDoors} from './food-fronts'
 import {replacesRoof} from './fuel'
@@ -230,6 +231,7 @@ export function modelBuilding(
     h < 24
   const modern = h >= 30 && random() > 0.24
   const tall = h >= 21
+  const profile=elevation(seed,modern,warehouse,h)
   const victorian =
     h > 4 &&
     h < 21 &&
@@ -339,8 +341,12 @@ export function modelBuilding(
     const close = near < 59
     const base = ground(centerX, centerZ)
     const natural = Math.min(base + 0.15, top - 2.4)
-    const fHeight = (top - natural) / floors
-    const lintel = natural + fHeight
+    const glazed=!hill&&floors>=2&&(tall||warehouse&&h>=9)
+    // Match floor levels around the corners, including sloped streets.
+    const rise=(top-g)/floors
+    const levels=glazed?Math.max(1,Math.min(floors-1,Math.floor((top-natural-2.51)/rise))):floors-1
+    const lintel=glazed?top-levels*rise:natural+(top-natural)/floors
+    const fHeight=lintel-natural
     const {street,corner,gap:frontGap}=roadFront(centerX,centerZ,dx,dz,w,roads)
     let gap=frontGap
     const lobby=address?.e===i&&near<109?address:null
@@ -571,14 +577,14 @@ export function modelBuilding(
             a - 0.1,
             a + 0.1,
             natural - 0.2,
-            top - natural + 0.2,
+            (glazed?lintel:top) - natural + 0.2,
             0.16,
             cream,
           )
           rail(a - 0.18, a + 0.18, lintel - 0.22, 0.28, 0.22, edge)
         }
       }
-      if (close && floors >= 2) {
+      if (close && floors >= 2 && !glazed) {
         const unit = Math.min(stride, 3.46)
         for (let f = 1; f < Math.min(5, floors); f++) {
           const y = natural + f * fHeight
@@ -619,6 +625,10 @@ export function modelBuilding(
       entranceDoor(streetWall,entry,entry+doorW)
       if(garage)garageDoor(streetWall,start,end)
       else groundWindow(start,end,tile-i)
+    }
+    if(glazed){
+      glazedWall(streetWall,w,top,levels,profile,near,facade)
+      continue
     }
     const apartment = facade && !store && w >= 14 && w < 42
     const bay =

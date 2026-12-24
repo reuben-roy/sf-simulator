@@ -282,6 +282,7 @@ export class Backlot extends Space{
     return part
   }
   reshape(t:Target,site:Site,state:State){
+    if(site.kind==='building')this.block.reflections.lower(t.key,site.base[1]+state.top)
     this.clear(t)
     if(!state.top&&!state.bearings)return
     this.broken.delete(t.key)

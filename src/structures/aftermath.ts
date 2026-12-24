@@ -44,6 +44,7 @@ export function aftermath(scene:T.Scene,city:Incidents,air:Outdoors){
           area.posts=area.posts.filter(v=>v!==post)
         }
       }else if(Array.isArray(key)){
+        area.reflections.lower(key,site.base[1]+state.top)
         for(const house of area.houses)if(house.x===key[1]&&house.z===key[2])exclude.add(house)
       }else if('fixtures' in key)for(const f of (key as Station).fixtures)exclude.add(f)
       const skin=capture(site,segments,prop)

@@ -1,5 +1,7 @@
 import {needCloseups,type Pane} from './shop-pixels'
 import * as T from 'three'
+import {reflectionUniforms} from './street-reflections'
+import {officeGlass} from './office-glass'
 import {retailShader} from './shop-glass'
 import { photo } from './pack'
 
@@ -52,6 +54,7 @@ export function districtShader(s:T.WebGLProgramParametersWithUniforms,air:Outdoo
   s.fragmentShader=commonGLSL+s.fragmentShader
 }
 export function facades(m:T.MeshLambertMaterial,air:Outdoors) {
+  const reflections=reflectionUniforms()
   const insideShops={value:null as T.Texture|null},paintedSigns={value:null as T.Texture|null},readyShop={value:0}
   let quality=0,requested=0,checking=0,disposed=false
   function load(level:number){
@@ -67,6 +70,7 @@ export function facades(m:T.MeshLambertMaterial,air:Outdoors) {
   }
   m.addEventListener('dispose',()=>{disposed=true})
   m.onBeforeRender=(renderer,_s,camera,_geometry,obj)=>{
+    reflections.select(_geometry)
     const shops=obj.userData.panes as Pane[]|undefined
     if(!shops||disposed||requested>=2)return
     const now=performance.now()
@@ -80,13 +84,18 @@ export function facades(m:T.MeshLambertMaterial,air:Outdoors) {
   }
   load(1)
   m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{insideShops,paintedSigns,readyShop})
+    Object.assign(s.uniforms,{insideShops,paintedSigns,readyShop,wallMap:reflections.wallMap,wallOrigin:reflections.wallOrigin})
     districtShader(s,air)
     s.uniforms.plasterMap={value:air.plaster}
     s.uniforms.brickMap={value:air.brick}
+    s.fragmentShader=s.fragmentShader.replace('void main() {',officeGlass+'\nvoid main() {')
     s.fragmentShader=retailShader+'uniform sampler2D plasterMap,brickMap;\n'+s.fragmentShader.replace('#include <map_fragment>',`
-      #include <map_fragment>
-      float remote=step(vMapUv.y,-1.);
+      bool office=vMapUv.y < -3000.;
+      vec2 bayAA=clamp(fwidth(vMapUv)*.48,vec2(.00023),vec2(.4));
+      if(!office){
+        #include <map_fragment>
+      }
+      float remote=step(vMapUv.y,-1.)*float(!office);
       float roomLight=0.;
       if(remote>.5){
         float design=floor((vMapUv.y+2048.)/256.);
@@ -133,7 +142,8 @@ export function facades(m:T.MeshLambertMaterial,air:Outdoors) {
       R.y+=.013*sin(districtPosition.y*.75+sin(districtPosition.x*.67));
       vec3 reflected=cityReflection(R,1.+min(4.,distWall*.026));
       vec3 window=outgoingLight*(.72-.22*incidence)+reflected*(.20+pow(incidence,3.)*.64);
-      outgoingLight=mix(outgoingLight,window,glazing);
+      if(office) outgoingLight=officeFinish(outgoingLight,eye,unitNormal,vMapUv,distWall,bayAA,wear,brick);
+      else outgoingLight=mix(outgoingLight,window,glazing);
       outgoingLight+=darkness*(hearth+roomLight*.52)*vec3(1.42,.70,.24);
       if(band==2.)outgoingLight=windowDisplay(local,shopId,eye,unitNormal,reflected,distWall,darkness);
       if(band>=3.)outgoingLight=min(outgoingLight*.552,albedo*.917)+albedo*(.211+darkness*.315+float(band>=5.)*.524);

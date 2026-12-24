@@ -1,3 +1,4 @@
+import {wallUV} from '../curtain-wall'
 import type {Building} from '../buildings'
 import {Batch,type Parts,surface,type V} from '../geometry'
 import {ground,type XY} from '../terrain'
@@ -139,8 +140,8 @@ export function industrial(b:Building,solid:Batch,walls:Batch){
       }
       continue
     }
-    const design=tower?1:loft?2:3
-    walls.quad(at(stop,5),at(-stop,5),at(-stop,h),at(stop,h),0xc8d5dc,n,floors,-2048+design*256,(a*4+x)%43)
+    const design=tower?0:loft?4:2
+    walls.quad(at(stop,5),at(-stop,5),at(-stop,h),at(stop,h),0xc8d5dc,n,floors,wallUV(design),(a*4+x)%43)
     for(let j=0;j<=n;j++){
       const u=-stop+span*j/n
       const strong=j%4===0||j===n

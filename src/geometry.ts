@@ -294,20 +294,9 @@ export function frontages(): T.CanvasTexture {
           w,
           h,
         )
-        for (let i = 0; i < 5; i++) {
-          const u = x + (i * w) / 5,
-            top = y + h * (0.26 + random() * 0.28)
-          fill(lit ? '#85553666' : '#1a2d3cc9', u, top, w * 0.216, h)
-          fill('#d2dce03b', u, top, w * 0.216, 3)
-          for (let j = 0; j < 5; j++)
-            fill(
-              random() > 0.83 ? '#fce0a257' : '#8db8c038',
-              u + 4,
-              top + 10 + j * 18,
-              w * 0.09,
-              9,
-            )
-        }
+        // The environment moves with the camera. Reserve this atlas for
+        // the glazing tint, blinds and details behind the window.
+        fade('#0c15240a', '#101f33a1', x, y, w, h, true)
         fade('#1b272e00', lit ? '#472614af' : '#0d1c2dcc', x, y, w, h)
         if (style !== 3) {
           const curtain = ['#cec5ad', '#e7d7bd', '#c4d2ca', '#bdc3c0'][
@@ -347,13 +336,6 @@ export function frontages(): T.CanvasTexture {
             fill('#ce825a', u - 11, y + h - 16, 22, 5)
           }
         }
-        c.fillStyle = '#f2f8f726'
-        c.beginPath()
-        c.moveTo(x, y + h * 0.16)
-        c.lineTo(x + w, y - h * 0.13)
-        c.lineTo(x + w, y + h * 0.12)
-        c.lineTo(x, y + h * 0.41)
-        c.fill()
         fade('#0a121c99', '#0f1a2300', x, y, w, 18)
         fade('#0a121c88', '#0f1a2300', x, y, 10, h, true)
         c.restore()

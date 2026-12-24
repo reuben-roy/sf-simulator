@@ -1,3 +1,4 @@
+import {StreetReflections} from './street-reflections'
 import {yard,plots,details,industrial} from './structures/yard'
 import {skylineStructures} from './structures/landscape'
 import {fixture,type StreetFixture} from './structures/catalog'
@@ -512,6 +513,7 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) 
     localRoad(around[i], x, z, paving, solid, furniture,posts,parts)
   }
   const roofs=mat.roofs?new Batch():undefined
+  const reflections=new StreetReflections(x,z)
   const buildings = nearbyBuildings(x, z, 466)
   if(parts){
     yard(x,z,solid,paving,parts)
@@ -521,6 +523,7 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) 
   for (let i = 0; i < buildings.length; i++) {
     if (i % 20 === 0) yield
     const b = buildings[i]
+    reflections.add(b)
     const firstWall=walls.count,firstTrim=solid.count,firstRoof=roofs?.count??0
     if(parts)paths.signs.owner=b
     const course=!!parts&&plots.includes(b)
@@ -557,7 +560,9 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) 
   yield
   area.add(solid.mesh(mat.paint))
   yield
-  area.add(walls.mesh(mat.windows))
+  const windows=walls.mesh(mat.windows)
+  reflections.install(windows.geometry)
+  area.add(windows)
   if(roofs&&mat.roofs)area.add(roofs.mesh(mat.roofs))
   yield
   if(parts){skylineStructures(area,parts,mat.paint);yield}
@@ -581,7 +586,7 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) 
     return true
   })
   const shops=paths.shops.filter(door=>!collides(houses,...door.p)&&!collides(houses,...door.sill))
-  return { area, parts, houses, homes:walls.homes, parked, furniture, roads: around.length?around:[nearest(x,z).road], lights:solid.lights,stairs:paths.stairs,entrances:paths.entrances,shops,trunks,posts,signs }
+  return { area, parts, houses, reflections, homes:walls.homes, parked, furniture, roads: around.length?around:[nearest(x,z).road], lights:solid.lights,stairs:paths.stairs,entrances:paths.entrances,shops,trunks,posts,signs }
 }
 
 export function neighborhood(x: number, z: number, mat: Batches, parts?:Parts) {
