@@ -119,3 +119,109 @@ test('an intact post layout survives, individual exposed bearings are destructib
     assert.ok(result.pieces.length>1||result.pieces[0].p[1]<stable.pieces[0].p[1]-2.5)
   }finally{w.dispose()}
 })
+
+// Each fragment belongs to its source parcel even when it comes to rest
+// across the property line. The receiving parcel can fail independently.
+function neighbour(record:Snapshot,id='next'):Snapshot{
+  const {site}=record
+  return {site:{...site,id,base:world(site,[32,0,0])},state:{top:0,damage:[]},pieces:[]}
+}
+function crossLot(w:Simulation,records:Snapshot[]){
+  const [x,height,z]=records[0].site.base
+  w.apply({type:'scene',scene:{solids:records.map(r=>r.site),viewer:[x,height,z],restore:records,
+    tiles:[{x,z,height,side:600,slopeX:0,slopeZ:0}]}})
+}
+test('a fallen section breaks exposed posts at the next parcel even if there is no intact shell left',async()=>{
+  const w=await simulation()
+  try{
+    const record=supported(),{site}=record,from=neighbour(record)
+    const [x,z]=record.state.bearings!.points[0]
+    const piece=record.pieces[0]
+    record.pieces=[]
+    from.pieces=[{...piece,site:from.site.id,p:world(site,[x,10,z]),sleeping:false,
+      mass:68,bounds:{lo:[-2,0,-2],hi:[2,3.8,2]}}]
+    crossLot(w,[record,from])
+    const left=settle(w).state.bearings?.points??[]
+    assert.ok(left.length>0&&left.length<25&&!left.some(([u,v])=>x===u&&v===z))
+  }finally{w.dispose()}
+})
+test('a heavy cross-lot impact reactivates the part of a sleeping pile that it contacts',async()=>{
+  const w=await simulation()
+  try{
+    const record=original(),{site}=record,from=neighbour(record)
+    const piece=record.pieces[0]
+    record.state={top:0,damage:[]}
+    piece.p=world(site,[0,1.46,0])
+    piece.bounds={lo:[-3,0,-3],hi:[3,3,3]}
+    piece.mass=52
+    const far={...piece,id:2,p:world(site,[10,1.46,0])}
+    record.pieces.push(far)
+    from.pieces=[{...piece,id:3,site:from.site.id,p:world(site,[0,12,0]),sleeping:false}]
+    crossLot(w,[record,from])
+    const reactivated=new Set<number>()
+    for(let i=0;i<600;i++){
+      const frame=w.advance(1/60)
+      for(const p of frame.spawned)reactivated.add(p.id)
+      if(!frame.awake)break
+    }
+    assert.ok(reactivated.has(1),'impact should disturb the struck section')
+    assert.ok(!reactivated.has(2),'the isolated section should stay asleep')
+  }finally{w.dispose()}
+})
+test('a sleeping section resting on another building follows it down when that roof fails',async()=>{
+  const w=await simulation()
+  try{
+    const record=original(),{site}=record,from=neighbour(record)
+    const piece=record.pieces[0]
+    record.state={top:site.size[1],damage:[]}
+    record.pieces=[]
+    from.pieces=[{...piece,site:from.site.id,p:world(site,[0,13.46,0]),
+      mass:38,bounds:{lo:[-2.5,0,-2.5],hi:[2.5,3,2.5]}}]
+    crossLot(w,[record,from])
+    for(const column of buildLayout(site).columns)
+      w.apply({type:'hit',site,blow:{at:world(site,[column.x,1,column.z]),direction:[0,0,1],power:1,mode:'direct'}})
+    const result=settle(w)
+    assert.equal(result.state.top,0)
+    const rest=w.inspect(from.site.id)!
+    assert.ok(rest.pieces.every(p=>p.sleeping&&p.p[1]<site.base[1]+12))
+  }finally{w.dispose()}
+})
+
+
+test('a large high-generation remnant remains breakable even with a full parcel budget',async()=>{
+  const w=await simulation()
+  try{
+    const record=supported(),piece=record.pieces[0],{site}=record
+    piece.generation=6
+    for(let i=0;i<75;i++)record.pieces.push({...piece,id:2+i,
+      p:world(site,[32+i%10,.49,Math.floor(i/10)]),mass:.21,bounds:{lo:[0,0,0],hi:[.8,1,.8]}})
+    load(w,record)
+    strike(w,piece)
+    const frame=w.advance(1/60)
+    assert.ok(frame.retired.includes(piece.id))
+    const active=w.inspect(site.id)!.pieces.filter(p=>p.id>76)
+    assert.equal(active.length,2)
+    assert.ok(active.every(p=>volume(p.bounds)<volume(piece.bounds)))
+    assert.ok(Math.abs(active[0].mass+active[1].mass-piece.mass)<.001)
+  }finally{w.dispose()}
+})
+test('unloading between support loss and the next worker tick cannot re-freeze suspended rubble',async()=>{
+  const w=await simulation()
+  try{
+    const record=supported(),shelf=new Ledger(),{site}=record
+    const sites=new Map([[site.id,site]])
+    shelf.restore(structuredClone(record))
+    load(w,structuredClone(record))
+    for(const [x,z] of record.state.bearings!.points)
+      w.apply({type:'hit',site,blow:{at:world(site,[x,1.5,z]),direction:[0,0,1],power:1,mode:'direct'}})
+    shelf.accept(w.advance(0),sites)
+    const saved=structuredClone(shelf.records.get(site.id)!)
+    assert.equal(saved.state.bearings,undefined)
+    assert.equal(saved.pieces[0].sleeping,false)
+    w.reset()
+    load(w,saved)
+    const rest=settle(w)
+    assert.ok(rest.pieces.length>1)
+    assert.ok(rest.pieces.every(p=>p.sleeping))
+  }finally{w.dispose()}
+})

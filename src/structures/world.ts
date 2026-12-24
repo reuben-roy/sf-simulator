@@ -5,7 +5,8 @@ import {pavement,standing,cuboid,collisionSize,ledges} from './shapes'
 import {split,crush,type Part} from './split'
 import {breach,inherit} from './breach'
 import {capacities,hitPosts,pressure,wearPosts} from './bearings'
-import {supportedBy} from './pile'
+import {atContact,supportedBy} from './pile'
+import {damageCells} from './lattice'
 
 type Active=Block&{body:Body;age:number;quiet:number}
 type Region={
@@ -34,6 +35,7 @@ export class Simulation{
   private live=new Map<number,Active>()
   private bearingChecks=new Set<Region>()
   private wake=new Set<Debris>()
+  private impulses=new Map<Debris,{at:V;delta:V}>()
   private terrain?:Body
   private next=1
   private budget=118
@@ -64,11 +66,19 @@ export class Simulation{
     if(prior)prior.state=r.state!
     else this.output.changes.push({id:r.site.id,state:r.state!})
   }
+  private disturb(p:Debris){
+    // Save the pending wake now. A player can leave between the support
+    // change and the worker receiving enough frame time to release it.
+    if(this.wake.has(p))return
+    this.wake.add(p)
+    const impulse=this.impulses.get(p)
+    this.moved.push({...p,sleeping:false,v:impulse?scale(impulse.delta,1/p.mass):p.v})
+  }
   private unseat(shapes:Cuboid[]){
     if(!shapes.length)return
     const piles:Debris[]=[]
     for(const r of this.regions.values())for(const p of r.rubble)if(!this.wake.has(p))piles.push(p)
-    if(piles.length)for(const p of supportedBy(shapes,piles))this.wake.add(p)
+    if(piles.length)for(const p of supportedBy(shapes,piles))this.disturb(p)
   }
   private release(){
     const changed=new Set<Region>()
@@ -80,7 +90,13 @@ export class Simulation{
       const index=r.rubble.indexOf(p)
       if(index<0)continue
       r.rubble.splice(index,1);changed.add(r)
-      this.spawn(r,p.bounds,p,p.generation,p.id,p.mass,p);slots--
+      const a=this.spawn(r,p.bounds,p,p.generation,p.id,p.mass,p)
+      const impulse=this.impulses.get(p)
+      if(impulse){
+        this.engine.impulse(a.body,impulse.at,impulse.delta)
+        this.impulses.delete(p)
+      }
+      slots--
     }
     for(const r of changed)this.merge(r)
   }
@@ -180,7 +196,7 @@ export class Simulation{
         const p=r.rubble.find(a=>a.id===id)
         if(!p)continue
         r.rubble=r.rubble.filter(a=>a.id!==id);this.merge(r)
-        this.wake.delete(p);this.unseat([boxFor(p)])
+        this.wake.delete(p);this.impulses.delete(p);this.unseat([boxFor(p)])
         part=this.spawn(r,p.bounds,p,p.generation,p.id,p.mass,p)
         break
       }
@@ -263,7 +279,18 @@ export class Simulation{
       if(!failure&&prior?.bearings)r.state.bearings=prior.bearings
       if(!prior||failure||yielded||prior.damage.length!==r.state.damage.length||
         r.state.damage.some(([k,v],i)=>v===1&&prior.damage[i]?.[1]!==1))this.collider(r)
-      if(failure)this.detach(r,failure)
+      // Fragments on this roof can belong to a neighbouring site. Removing
+      // their support must also invalidate the sleeping compound there.
+      if(failure){
+        const removed=[cuboid(r.site,whole(r.site,failure.low,failure.top))]
+        if(prior?.bearings)removed.push(...ledges(r.site,prior))
+        this.unseat(removed)
+        this.detach(r,failure)
+      }else if(yielded||r.state.damage.length!==(prior?.damage.length??0)){
+        const old=new Map(prior?.damage)
+        const holes=damageCells(r.site,r.state,graph.layout).filter(c=>c.loss>=1&&old.get(c.key)!==1)
+        if(holes.length)this.unseat(holes.map(c=>cuboid(r.site,c.bounds)))
+      }
       this.publish(r)
     }
     if(!unstable){this.hot.delete(r);r.graph=undefined}
@@ -313,26 +340,48 @@ export class Simulation{
   private contacts(list:Collision[]){
     if(!list.length)return
     const strongest=new Map<number,Collision>()
-    const impacts=new Map<Region,{c:Collision;from:Body;direction:V}>()
+    type Impact={c:Collision;from:Body;direction:V}
+    const impacts=new Map<Region,Impact&{seat:boolean}>()
+    const piles=new Map<Region,Impact>()
     const react=(body:Body,other:Body,c:Collision,sign:number)=>{
       if(!body.tag.piece)return
       const piece=this.live.get(body.tag.piece)
-      if(!piece||other.tag.seat)return
-      if((strongest.get(piece.id)?.speed??0)<c.speed)strongest.set(piece.id,c)
-      const id=other.tag.site
-      if(!id||other.tag.settled||other.tag.piece||c.speed<2.9)return
+      if(!piece)return
+      const {site:id,settled,seat=false}=other.tag
+      if(!seat&&(strongest.get(piece.id)?.speed??0)<c.speed)strongest.set(piece.id,c)
+      if(!id||other.tag.piece||c.speed<2.9)return
       const target=this.regions.get(id)
-      if(!target||target.state?.top===0||target.strikes>0)return
-      if((impacts.get(target)?.c.impulse??0)<c.impulse)impacts.set(target,{c,from:body,direction:scale(c.normal,sign)})
+      if(!target||target.strikes>0)return
+      if(settled){
+        if(id!==piece.site&&(piles.get(target)?.c.impulse??0)<c.impulse)
+          piles.set(target,{c,from:body,direction:scale(c.normal,sign)})
+        return
+      }
+      if(seat?id===piece.site||!target.ledge:target.state?.top===0)return
+      if((impacts.get(target)?.c.impulse??0)<c.impulse)impacts.set(target,{c,from:body,direction:scale(c.normal,sign),seat})
     }
     for(const c of list){react(c.a,c.b,c,1);react(c.b,c.a,c,-1)}
-    for(const [r,{c,from,direction}] of impacts){
+    for(const [r,{c,from,direction}] of piles){
+      const p=atContact(r.rubble,c.point)
+      if(!p)continue
+      const magnitude=c.impulse*p.mass/(from.mass+p.mass)
+      if(magnitude<.92*p.mass)continue
+      this.impulses.set(p,{at:c.point,delta:scale(direction,magnitude)})
+      this.disturb(p)
+      this.unseat([boxFor(p)])
+      r.strikes=12
+      this.output.contacts.push({at:c.point,energy:c.speed,mass:from.mass,site:from.tag.site,other:r.site.id})
+    }
+    for(const [r,{c,from,direction,seat}] of impacts){
       const [w,h,d]=r.site.size
       const crush=direction[1]<-.55
-      const resistance=Math.max(2,materials[r.site.material].density*w*d*Math.min(6,h))
+      const face=seat?r.state!.bearings!.width**2*4:w*d
+      const resistance=Math.max(2,materials[r.site.material].density*face*Math.min(6,h))
       const power=clamp(Math.sqrt(c.impulse*c.speed/(resistance*36)),0,crush?2.8:3.4)
       if(power<.18)continue
-      this.strike(r,{at:c.point,direction,power,mode:crush?'crush':'impact'})
+      const hit:Blow={at:c.point,direction,power,mode:crush?'crush':'impact'}
+      if(seat)this.loadPosts(r,hitPosts(r.site,r.state!.bearings!,hit))
+      else this.strike(r,hit)
       r.strikes=12
       this.output.contacts.push({at:c.point,energy:c.speed,mass:from.mass,site:from.tag.site,other:r.site.id})
     }
@@ -390,7 +439,7 @@ export class Simulation{
       motion.set(b.p,index);motion.set(b.q,index+3);motion.set(b.v,index+7);motion.set(b.w,index+10)
       index+=13
     }
-    for(const p of this.moved)write(p.id,1,p)
+    for(const p of this.moved)write(p.id,Number(p.sleeping),p)
     this.moved.length=0
     for(const a of this.live.values())write(a.id,0,this.engine.pose(a.body))
     result.awake=this.live.size+this.hot.size+this.wake.size+this.bearingChecks.size
@@ -410,7 +459,7 @@ export class Simulation{
   }
   get stats(){return {fixed:this.engine.count-this.live.size,graphs:this.hot.size,dynamic:this.live.size,sites:this.regions.size,budget:this.budget,tick:this.iteration}}
   reset(){
-    this.engine.reset();this.hot.clear();this.regions.clear();this.live.clear();this.bearingChecks.clear();this.wake.clear()
+    this.engine.reset();this.hot.clear();this.regions.clear();this.live.clear();this.bearingChecks.clear();this.wake.clear();this.impulses.clear()
     this.moved.length=0;this.output=frame();this.accumulator=0;this.terrain=undefined;this.next=1
   }
   dispose(){this.engine.dispose()}

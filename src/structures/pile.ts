@@ -1,4 +1,4 @@
-import {type V,type Debris,type Bounds,plus,minus,turn} from './model'
+import {type V,type Debris,type Bounds,plus,minus,turn,undo} from './model'
 import {collisionSize} from './shapes'
 import {type Cuboid} from './rigid'
 
@@ -29,4 +29,19 @@ export function supportedBy(changed:Cuboid[],near:Iterable<Debris>){
     }
   }
   return wake
+}
+
+// Jolt reports the contact on a static compound. Resolve it back to its
+// actual child, in the rotated local frame, before disturbing the pile.
+export function atContact(pile:Debris[],point:V){
+  let distance=.36**2
+  let found:Debris|undefined
+  for(const p of pile){
+    const local=undo(minus(point,p.p),p.q)
+    const size=collisionSize(p.bounds)
+    let d=0
+    for(let i=0;i<3;i++)d+=Math.max(0,Math.abs(local[i])-size[i]*.5)**2
+    if(d<distance){found=p;distance=d}
+  }
+  return found
 }
