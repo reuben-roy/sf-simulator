@@ -231,7 +231,7 @@ function exposed(m:Batch,s:Site,b:Bounds,loose:boolean,detail:boolean){
 
 // Child groups rotate about their own physical centre. Materials are shared
 // with the intact city, geometry is private to the cut.
-export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,detail=true,generation=0,compact=false){
+export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,detail=true,generation=0,compact:boolean|'buckled'=false){
   const {site}=skin
   const root=new T.Group(),pieces=new T.Group(),shell=new Batch()
   const holes=state?.damage.length?damageCells(site,state).filter(g=>g.loss>=1).map(g=>g.bounds):[]
@@ -239,8 +239,8 @@ export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,deta
   pieces.position.set(-mid[0],-mid[1],-mid[2]);root.add(pieces)
   if(bounds.hi[1]>.01){
     const frame=edges(site,bounds)
-    if(!compact)for(const source of skin.surfaces){
-      const part=prepare(source,frame,holes.map(b=>edges(site,b)),state?1:Math.max(.68,.96-generation*.104))
+    if(compact!==true)for(const source of skin.surfaces){
+      const part=prepare(source,frame,holes.map(b=>edges(site,b)),state?1:compact==='buckled'?.63:Math.max(.68,.96-generation*.104))
       if(part)pieces.add(part)
     }
     if(skin.prop&&!generation){
@@ -251,7 +251,7 @@ export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,deta
     const house=site.kind==='building'
     if(house){
       if(!state||state.top<site.size[1]||!skin.surfaces.length){
-        if(generation||compact)ruins(shell,site,bounds,detail,compact)
+        if(generation||compact)ruins(shell,site,bounds,detail,!!compact)
         else if(!state||!skin.surfaces.length)exposed(shell,site,bounds,true,detail)
         else {
           const cap={lo:[...bounds.lo] as V,hi:bounds.hi}
@@ -260,7 +260,7 @@ export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,deta
         }
       }
       for(const gap of holes)openBay(shell,site,gap,holes)
-    }else if(generation&&!isPost(site))ruins(shell,site,bounds,detail,compact)
+    }else if(generation&&!isPost(site))ruins(shell,site,bounds,detail,!!compact)
     else if(!pieces.children.length)exposed(shell,site,bounds,true,detail)
   }
   if(state?.bearings)for(const {p,size} of ledges(site,state)){

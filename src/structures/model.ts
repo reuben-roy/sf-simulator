@@ -74,7 +74,8 @@ export const center=(b:Bounds)=>scale(plus(b.hi,b.lo),.5)
 export const volume=(b:Bounds)=>{const [w,h,d]=extent(b);return w*h*d}
 export const whole=({size:[w,h,d]}:Site,low=0,high=h):Bounds=>({lo:[-w/2,low,-d/2],hi:[w/2,high,d/2]})
 export const isSpan=(s:Site)=>s.kind==='bridge'||s.kind==='viaduct'
-export const isPost=(s:Site)=>s.kind==='sign'||s.kind==='mast'||s.kind==='light'||s.kind==='hydrant'
+export const isPole=(s:Site)=>s.kind==='mast'||s.kind==='light'
+export const isPost=(s:Site)=>s.kind==='sign'||isPole(s)||s.kind==='hydrant'
 export const isFrame=(s:Site)=>s.kind==='building'||s.kind==='pylon'||isSpan(s)||isPost(s)
 export const siteID=(kind:StructureKind,x:number,z:number)=>kind+'/'+Math.round(x*100)+'/'+Math.round(z*100)
 export const emptyState=(site:Site):State=>({top:site.size[1],damage:[]})

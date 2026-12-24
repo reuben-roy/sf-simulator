@@ -85,6 +85,96 @@ function tornWindow(m:Batch,r:Rng,c:V,size:number){
   m.tri(e,mix(e,f,.77),mix(e,b,.32),0x374949)
   m.tri(f,mix(f,b,.49),mix(e,f,.68),0xb8ced1)
 }
+// Broken floor plates and torn wall faces use metre-scale details even on
+// distant pieces. Each face shares a warped grid; there is no smooth pyramid
+// underneath the shards to show through a sideways or overturned section.
+function buckled(m:Batch,s:Site,b:Bounds,r:Rng,detail:boolean){
+  const c=center(b),size=extent(b)
+  const wood=s.material==='timber',brick=s.material==='masonry'
+  const skin=wood?timber:brick?bricks:stone
+  const dark=wood?0x3a3029:0x302f2e
+  const rim=wood?0xcea47d:brick?0xc29075:0xb4b0a6
+  const phase=r()*Math.PI*2
+  const faces=[0,1,2]
+  for(const axis of faces){
+    const u=axis===0?2:0,v=axis===1?2:1
+    const w=size[u],h=size[v],depth=size[axis]
+    const cols=clamp(Math.ceil(w/(detail?2.19:3.82)),2,detail?8:5)
+    const rows=clamp(Math.ceil(h/(axis===1?2.57:3.24)),2,detail?7:5)
+    for(const sign of [-1,1]){
+      const crimp=Math.min(depth*.19,1.55)
+      const lip=Math.min(depth*.12,.34)
+      const frame=(x:number,y:number,z:number):V=>{
+        const p:V=[...c]
+        p[u]+=x*w;p[v]+=y*h
+        p[axis]+=sign*(depth*.5+z)
+        return p
+      }
+      const raise=(p:V,k:number):V=>{
+        const q:V=[...p];q[axis]+=sign*k
+        return q
+      }
+      const vert:V[]=[]
+      const tint=choice(r,skin)
+      const end=axis===1
+      const lean=(r()-.5)*.29
+      for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+        const a=i/cols-.5,t=j/rows-.5
+        const edge=i===0||i===cols||j===0||j===rows
+        const wave=Math.sin(phase+a*5+t*1.8)*.18
+        const inset=crimp*(.55+.69*r()+wave)
+        const x=a+(r()-.5)*(edge?.23:.44)/cols
+        const y=t+(r()-.5)*(edge?.27:.45)/rows+(j===0||j===rows?0:lean*a)
+        vert.push(frame(x,y,-inset))
+      }
+      const strut=choice(r,wood?timber:iron)
+      for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+        const idx=j*(cols+1)+i
+        const a=vert[idx],e=vert[idx+1],f=vert[idx+cols+2],g=vert[idx+cols+1]
+        // Soot in the cavities. Break a jagged plate loose at one corner
+        // and leave its pale raw edge, tie rods or buckled frame attached.
+        m.quad(a,e,f,g,dark)
+        const k=r()
+        if(k<.14)continue
+        const push=crimp*(.31+r()*.57)
+        const x=raise(mix(a,e,.02+r()*.084),push)
+        const y=raise(mix(e,f,r()*.27),push*.59)
+        const z=raise(mix(f,g,r()*.18),push+lip*r())
+        const t=raise(mix(g,a,.037+r()*.19),push*(.83+r()*.79))
+        const join=raise(mix(t,z,.18+r()*.56),lip*(r()-.34))
+        join[v]-=h/rows*(.04+r()*.23)
+        const color=k>.75?tint:choice(r,skin)
+        m.tri(x,y,join,color);m.tri(y,z,join,k<.43?choice(r,skin):color)
+        m.tri(x,join,t,color);m.quad(a,e,y,x,0x4f4943)
+        m.quad(y,e,f,z,choice(r,skin))
+        const under=raise(join,-lip)
+        m.quad(t,join,under,raise(t,-lip),rim)
+        m.quad(join,z,raise(z,-lip),under,rim)
+        if(end||k<.37)continue
+        const a1=raise(x,lip*.61),b1=raise(y,lip*.61)
+        const cross=raise(mix(a1,b1,.56),-lip*.58)
+        cross[v]-=.11
+        m.rod(a1,cross,.079,strut,4)
+        m.rod(cross,b1,.081,strut,4)
+        if(k>.68){
+          const top=raise(mix(z,y,.28),lip*.93)
+          m.rod(b1,top,.069,wood?rim:0x736e63,4)
+          if(!wood&&!brick){
+            const edge=mix(a1,b1,.47)
+            m.tri(b1,edge,mix(top,b1,.27),i%3?0x57747f:0xacc1c1)
+            m.tri(top,mix(top,b1,.28),mix(top,t,.45),0x96a8ab)
+          }
+        }else if(detail){
+          const bent=raise(mix(t,join,.23),lip*2.79)
+          bent[v]-=.12+r()*.55
+          m.rod(t,bent,.031,strut,4)
+          m.rod(bent,raise(mix(bent,x,.27),lip),.027,strut,4)
+        }
+      }
+    }
+  }
+}
+
 export function stoneChip(){
   const m=new Batch(),r=seeded(184933)
   flake(m,r,[0,0,0],1.04,.99,1.07,0xcdc6b9,.09,-.03)
@@ -126,7 +216,8 @@ export function ruins(m:Batch,s:Site,b:Bounds,detail:boolean,compact:boolean){
   }else{
     // Crushed bays expose a field of overlapping angled floor sections,
     // never a uniform stack scaled to a building's bounding box.
-    flake(m,r,c,w,h*.89,d,choice(r,body),h*(r()-.5)*.6,h*(r()-.5)*.58)
+    if(compact&&Math.max(w,h,d)>4&&thin>.68)buckled(m,s,b,r,detail)
+    else flake(m,r,c,w,h*.89,d,choice(r,body),h*(r()-.5)*.6,h*(r()-.5)*.58)
     const count=detail?clamp(Math.round(w*d*.195),5,24):3
     for(let j=0;j<count;j++){
       const a=r()-.5,t=r()-.5

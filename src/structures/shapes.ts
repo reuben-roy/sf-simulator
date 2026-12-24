@@ -1,4 +1,4 @@
-import {type Bounds,type Site,type State,type GroundTile,type V,type Q,extent,center,world,whole,scale,yawQ,norm} from './model'
+import {type Bounds,type Site,type State,type GroundTile,type V,type Q,extent,center,world,whole,scale,yawQ,norm,isPole} from './model'
 import {buildLayout,damageCells} from './lattice'
 import type {Cuboid} from './rigid'
 
@@ -18,7 +18,7 @@ export function cuboid(s:Site,b:Bounds):Cuboid{
       return {p:world(s,m),q,size}
     }
   }
-  return {p:world(s,m),q:yaw,size}
+  return {p:world(s,m),q:yaw,size,...(isPole(s)?{round:true}:{})}
 }
 export function pavement(t:GroundTile):Cuboid{
   const [x,y,z]=norm([-t.slopeX,1,-t.slopeZ])

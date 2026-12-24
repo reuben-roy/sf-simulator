@@ -97,8 +97,9 @@ export async function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof s
     },
     contact(event){
       const p=new T.Vector3().fromArray(event.at)
-      if(p.distanceTo(stage.camera.position)>276)return
-      if(clouds<5||event.energy>19&&clouds<16){
+      const heavy=(event.mass??0)>92&&event.energy>7.6
+      if(p.distanceToSquared(stage.camera.position)>(heavy?438:276)**2)return
+      if(clouds<5||(heavy&&clouds<13)||(event.energy>19&&clouds<16)){
         blast.impact(p,event.energy,event.mass);clouds+=event.energy>10?2:.8
       }
       if(thud<=0){

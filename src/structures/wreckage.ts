@@ -55,8 +55,10 @@ export class Wreckage{
       const distance=Math.hypot(eye.x-p.p[0],eye.z-p.p[2])
       const detailed=p.generation===0||big>=4.25||big>2.35&&this.privateMeshes<78&&distance<183
       if(detailed||this.pool.count>=this.pool.instanceMatrix.count&&!this.free.length){
-        const near=big>3.2&&distance<188&&this.privateMeshes<85
-        const compact=p.compacted||p.generation>0&&p.mass>1.55*materials[site.material].density*volume(p.bounds)
+        const near=big>3.2&&distance<188&&(this.privateMeshes<85||big>10)
+        const packing=p.mass/(materials[site.material].density*volume(p.bounds))
+        const crushed=p.compacted||p.generation>0&&packing>1.55
+        const compact=crushed&&packing<1.65&&big>5.6?'buckled':crushed
         rec.model=section(skin,p.bounds,this.paint,undefined,near,p.generation,compact)
         rec.model.userData.piece=p.id
         this.scene.add(rec.model);this.privateMeshes++

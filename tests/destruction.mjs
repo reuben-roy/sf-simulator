@@ -85,7 +85,12 @@ async function test(name,i){
       await page.waitForFunction(()=>{
         const {seconds,phase}=window.trial.status()
         return seconds>4&&phase==='settled'
-      },undefined,{timeout:48000})
+      },undefined,{timeout:48000}).catch(async error=>{
+        const stalled=await page.evaluate(()=>window.trial.stop())
+        await writeFile(file+'-first.json',JSON.stringify(stalled))
+        if(film)await saveMovie(page,file+'-first')
+        throw error
+      })
       opening=await page.evaluate(()=>{
         const {replay}=window.trial.stop()
         sessionStorage.setItem('second','yes')

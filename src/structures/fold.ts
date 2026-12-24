@@ -30,11 +30,16 @@ export function fold(site:Site,b:Bounds,pose:Pose,at:V,normal:V,speed:number,slo
   }
   const span=Math.hypot(size[u],size[v])
   const strength=material.split*(1.01+.31*material.ductility)
+  // A torn frame lying on its side no longer has columns aligned with
+  // gravity. Once the side yields, closing the open bays releases further
+  // potential energy. No added impulse, and no failure on mere contact.
+  const drop=axis===1?0:Math.max(0,depth-4.6*material.ductility)*Math.max(0,-normal[1])/packed
   const bays=tiles.map(tile=>{
     const c=center(tile)
     const run=Math.hypot(c[u]-contact[u],c[v]-contact[v])
     const load=projected*(1-.57*clamp(run/span,0,1))*(.79+random()*.43)
-    const crush=load**2/(load**2+strength**2)
+    const work=load**2+2*9.81*drop*(.37+random()*.56)
+    const crush=work/(work+strength**2)
     const residual=clamp(1-crush*(.78+random()*.14),.14*packed,.85)
     const lo:V=[...tile.lo],hi:V=[...tile.hi]
     if(side<0)hi[axis]=lo[axis]+residual*depth

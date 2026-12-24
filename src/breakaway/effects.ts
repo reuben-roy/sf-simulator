@@ -123,10 +123,38 @@ export function effects(stage:Stage){
     glass.emit(p,ground(p.x,p.z),.9,64)
     for(let i=0;i<3;i++)fx.puff(p.clone().add(radial(rand()*1.6,rand()*1.7)),radial(4,rand()*4-2),2.72+rand()*4.6,1.32+rand()*1.49,i%3?4:1,.36,rand()*.23)
   }
+  // A falling facade pushes air and powdered concrete out past its edges.
+  // Start at the impact and send a low front across the road. Slower eddies
+  // roll up behind it, catching sunlight long after the glass has landed.
+  function plume(p:T.Vector3,base:number,mass:number,speed:number){
+    const size=Math.cbrt(mass/.48)
+    const force=clamp((speed-3)*.043+size*.022,.36,1.52)
+    const spread=clamp(size*.56,2,15)
+    const onStreet=p.y-base<5
+    const far=p.distanceToSquared(stage.camera.position)>176**2
+    const n=Math.round((far?6:10)+force*4)
+    const seed=rand()*6.28
+    for(let i=0;i<n;i++){
+      const a=seed+(i+rand()*.72)*6.28/n,dx=Math.cos(a),dz=Math.sin(a)
+      const r=spread*(.25+rand()*.76)
+      const src=p.clone().add(vec(dx*r,rand()*2.4,dz*r))
+      if(onStreet)src.y=base+.46+rand()*1.25
+      const push=force*(onStreet?9+rand()*9:4+rand()*9)
+      const rise=onStreet?1.36+rand()*2.6:rand()*4.8-2
+      const span=(5.3+rand()*5.8)*force
+      fx.puff(src,vec(dx*push,rise,dz*push),span,3.4+rand()*2.34,6,.72,rand()*.18)
+      if(i%2)continue
+      const v=vec(dx*push*.58,(2.6+rand()*6.2)*force,dz*push*.58)
+      fx.puff(src,v,span*1.13,4.5+rand()*2.66,6,.64,.17+rand()*.53)
+      if(!far&&force>.58)glass.emit(src,base,force*.89,24)
+    }
+  }
   function impact(p:T.Vector3,speed:number,mass=95){
     const scale=clamp(Math.cbrt(mass/170),.16,1)
     const k=clamp(speed/11,.36,1.62)*scale
     const base=ground(p.x,p.z)
+    if((mass>92&&speed>7.6)||(mass>410&&speed>4.2))plume(p,base,mass,speed)
+    if(p.distanceToSquared(stage.camera.position)>256**2)return
     const big=speed>10&&mass>52
     const pulse=big?Math.min(2.36,speed/9)*scale:k
     const count=big?12:3

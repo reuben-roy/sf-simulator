@@ -3,7 +3,7 @@ import {type V,type Q,type Pose,plus,minus,cross,dot,scale} from './model'
 
 export type Tag={site:string;piece?:number;seat?:boolean;ground?:boolean;settled?:boolean}
 export type Body={native:initJolt.Body;tag:Tag;mass:number}
-export type Cuboid={p:V;q:Q;size:V}
+export type Cuboid={p:V;q:Q;size:V;round?:boolean}
 type Dynamics={mass:number;v:V;w:V;friction:number;bounce:number}
 export type Collision={a:Body;b:Body;point:V;normal:V;speed:number;impulse:number;closingA:number;closingB:number}
 const read=(a:initJolt.Vec3|initJolt.RVec3):V=>[a.GetX(),a.GetY(),a.GetZ()]
@@ -41,8 +41,11 @@ export async function rigidWorld(){
   // Reuse the temporary native arguments. Shapes are reference-counted and
   // held by Jolt until the last body that owns them has been destroyed.
   const half=new J.Vec3(),pos=new J.RVec3(),rot=new J.Quat(0,0,0,1),vec=new J.Vec3()
-  function shape(size:V){
+  function shape(size:V,round=false){
     const dims=scale(size,.5).map(n=>Math.max(.03,n)) as V
+    // The corners of a long square pole alternately dig into the street
+    // as Jolt resolves a resting contact. Keep the real round cross-section.
+    if(round)return new J.CylinderShape(dims[1],Math.min(dims[0],dims[2]),Math.min(.024,...dims)*.76)
     half.Set(...dims)
     return new J.BoxShape(half,Math.min(.035,...dims)*.7)
   }
@@ -71,7 +74,7 @@ export async function rigidWorld(){
     return body
   }
   function box(tag:Tag,b:Cuboid,motion?:Dynamics){
-    return add(tag,b.p,b.q,shape(b.size),motion)
+    return add(tag,b.p,b.q,shape(b.size,b.round),motion)
   }
   function compound(tag:Tag,boxes:Cuboid[]){
     if(!boxes.length)return
@@ -80,7 +83,7 @@ export async function rigidWorld(){
     const origin=boxes[0].p
     for(const [i,b] of boxes.entries()){
       vec.Set(...minus(b.p,origin));rot.Set(...b.q)
-      set.AddShapeShape(vec,rot,shape(b.size),i)
+      set.AddShapeShape(vec,rot,shape(b.size,b.round),i)
     }
     const result=set.Create()
     if(!result.IsValid()){J.destroy(set);throw Error('Invalid pile collider')}

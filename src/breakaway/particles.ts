@@ -58,6 +58,7 @@ export function particles(scene:T.Scene,sun:T.Vector3){
         local=position.xy;info=spec;light=mat3(viewMatrix)*sun;
         visibility=smoothstep(.26,1.57,-eye.z/max(.08,center.w));
         if(spec.z>.5&&spec.z<4.5)visibility*=smoothstep(1.18,5.6,-eye.z);
+        if(spec.z>5.5)visibility*=smoothstep(3.,15.,-eye.z);
         eye.xy+=position.xy*center.w;
         gl_Position=projectionMatrix*eye;
       }`,
@@ -101,6 +102,12 @@ export function particles(scene:T.Scene,sun:T.Vector3){
           rgb+=vec3(.26,.065,.003)*pow(1.-age,3.);
         }else if(mode<4.5){
           rgb=mix(vec3(.11,.097,.082),vec3(.71,.639,.517),shade);
+        }else if(mode>5.5){
+          float rim=pow(clamp(dot(normal,light)*.6+.46,0.,1.),3.);
+          float turbulent=smoothstep(.34,.6,g.r+.11*local.y);
+          rgb=mix(vec3(.033,.031,.028),vec3(.39,.328,.263),shade*.76+turbulent*.16);
+          rgb+=vec3(.53,.38,.25)*rim*(.09+.42*sqrt(d));
+          a*=.72+.28*turbulent;
         }else{
           a=pow(1.-sqrt(d),2.6);
           rgb=vec3(6.4,2.13,.413)*(.91+.19*g.r);
@@ -164,7 +171,8 @@ export function particles(scene:T.Scene,sun:T.Vector3){
       if(u.age>=u.life){clouds.splice(i,1);continue}
       if(u.age<0)continue
       u.p.addScaledVector(u.v,dt)
-      u.v.multiplyScalar(Math.exp(-dt*(u.style===3?.39:1.31)))
+      u.v.multiplyScalar(Math.exp(-dt*(u.style===3?.39:u.style===6?.86:1.31)))
+      if(u.style===6){u.v.x+=dt*1.42;u.v.y+=dt*.71}
       if(u.style===0||u.style===3){u.v.y+=dt*2.82;u.v.x+=dt*1.04}
       if(u.style===2)u.v.y-=dt*4.9
       u.depth=forward.dot(u.p)

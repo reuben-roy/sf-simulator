@@ -1,5 +1,5 @@
 import {type Body,type Collision,type Physics,type Cuboid,rigidWorld} from './rigid'
-import {type V,type Pose,type Site,type State,type Command,type ScenePatch,type Blow,type Snapshot,type Frame,type Block,type Debris,type Bounds,whole,yawQ,scale,world,materials,center,volume,extent,turn,plus,minus,length,norm,cross,clamp,isFrame,isPost,stride} from './model'
+import {type V,type Pose,type Site,type State,type Command,type ScenePatch,type Blow,type Snapshot,type Frame,type Block,type Debris,type Bounds,whole,yawQ,scale,world,materials,center,volume,extent,turn,plus,minus,length,norm,cross,clamp,isFrame,isPost,isPole,stride} from './model'
 import {Structure,type Failure} from './support'
 import {pavement,standing,cuboid,collisionSize,ledges} from './shapes'
 import {split,crush,type Part} from './split'
@@ -60,7 +60,7 @@ export class Simulation{
   }
   private merge(r:Region){
     this.engine.remove(r.pile)
-    r.pile=this.engine.compound({site:r.site.id,settled:true},r.rubble.map(boxFor))
+    r.pile=this.engine.compound({site:r.site.id,settled:true},r.rubble.map(p=>({...boxFor(p),round:isPole(r.site)})))
   }
   private publish(r:Region){
     const prior=this.output.changes.find(p=>p.id===r.site.id)
@@ -220,7 +220,7 @@ export class Simulation{
   private spawn(r:Region,bounds:Bounds,pose:Pose,generation:number,id=this.next++,weight?:number,parent?:Pick<Block,'scars'|'compacted'>){
     const {site}=r,mat=materials[site.material]
     const mass=Math.max(.015,weight??volume(bounds)*mat.density)
-    const body=this.engine.box({site:site.id,piece:id},{p:pose.p,q:pose.q,size:collisionSize(bounds)},
+    const body=this.engine.box({site:site.id,piece:id},{p:pose.p,q:pose.q,size:collisionSize(bounds),round:isPole(site)},
       {mass,v:pose.v,w:pose.w,friction:mat.friction,bounce:mat.bounce})
     const part:Active={id,body,bounds,site:site.id,generation,mass,age:0,quiet:0,...inherit(bounds,parent)}
     r.motion.add(part);this.live.set(part.id,part)

@@ -212,3 +212,14 @@ test('a wedged pile can sleep through contact jitter without locking a slowly ti
   }
   assert.ok(resting)
 })
+
+test('once a bay yields, gravity helps crush a frame lying on its side more than an equal sideways knock',()=>{
+  const a=Math.SQRT1_2
+  const pose:Pose={p:[0,12,0],q:[0,0,a,a],w:[0,0,0],v:[0,0,0]}
+  const full=whole(tower)
+  const down=fold(tower,full,pose,[0,0,0],[0,-1,0],8,10)
+  const sideways=fold(tower,full,{...pose,p:[12,0,0],q:[0,0,0,1]},[0,0,0],[-1,0,0],8,10)
+  const fraction=(parts:typeof down)=>parts.reduce((sum,p)=>sum+volume(p.bounds),0)/volume(full)
+  assert.ok(fraction(down)<.55&&fraction(down)>.14)
+  assert.ok(fraction(down)<fraction(sideways)*.8)
+})
