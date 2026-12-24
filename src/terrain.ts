@@ -114,6 +114,7 @@ export type Road = {
   width: number
   name: string
   major: boolean
+  service?: boolean
   seed: number
 }
 const roads: Road[] = []

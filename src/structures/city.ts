@@ -4,11 +4,11 @@ import {settleDuringLoad} from './resume'
 import {type Collider} from '../buildings'
 import {corners,oriented,streetCollider} from './rubble'
 import {Closures,routeAround} from './detours'
-import {type Place} from '../places'
+import {type Place,roadside} from '../places'
 import {diningDoors} from '../food-fronts'
 import {stations} from '../fuel'
 import {type Act} from '../world'
-import {type XY,nearest,distance,along,contains} from '../terrain'
+import {type XY,nearest,distance,along,contains,onLand} from '../terrain'
 import properties from './properties.json'
 import {outline} from './catalog'
 import {ledges} from './shapes'
@@ -89,13 +89,34 @@ export class Incidents{
     }
     return best
   }
+  private stops=new Map<string,XY>()
+  private arrivals=new Map<string,Incident>()
+  byStop(key:string){return this.arrivals.get(key)}
   approach(call:Incident){
-    const {road,t}=nearest(...call.at)
-    if(distance(call.at,along(road,t))>58){
-      const [x,z]=call.at
-      return [x,z+call.radius+19] as XY
+    let stop=this.stops.get(call.id)
+    if(!stop){
+      stop=this.findStop(call)
+      this.stops.set(call.id,stop)
+      const key=roadside(stop)
+      if(!this.arrivals.has(key))this.arrivals.set(key,call)
     }
-    return along(road,t,Math.sign((road.a[0]-call.at[0])*road.dz+(call.at[1]-road.a[1])*road.dx||1)*-(road.width+1.85))
+    return stop
+  }
+  private findStop(call:Incident){
+    const {road,t}=nearest(...call.at)
+    const sign=Math.sign((road.a[0]-call.at[0])*road.dz+(call.at[1]-road.a[1])*road.dx||1)
+    const clear=(p:XY)=>onLand(...p)&&!this.unsafe(p,.71)&&!this.walls.some(w=>
+      (w.x-p[0])**2+(w.z-p[1])**2<(w.r+1)**2&&edgeDistance(w.points,p)<1)
+    if(distance(call.at,along(road,t))>58){
+      const [x,z]=call.at,edge:XY=[x,z+call.radius+19]
+      if(clear(edge))return edge
+    }
+    for(const gap of [0,-6,6,-14,14,-28,28,-43,43])for(const side of [-sign,sign]){
+      if(t+gap<0||t+gap>road.len)continue
+      const p=along(road,t+gap,side*(road.width+1.85))
+      if(clear(p))return p
+    }
+    return along(road,t)
   }
   blocks(a:Act,spot:Place,home:boolean,job:boolean){
     if(a.group==='station'&&this.tenants.has(a.id.split(':')[1]))return 'Station closed for repairs'

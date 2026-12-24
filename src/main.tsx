@@ -1403,6 +1403,7 @@ function Game() {
     ].filter((s, i, all) => all.findIndex((y) => same(y.xy, s.xy)) === i)
     if (focus) {
       const spot = place(focus)
+      const incident=damage?.byStop(spot.key)
       const crowd = company(w, spot)
       const hereNow = actual?same(mapStop(spot).xy,actual.xy):same(spot.xy,loc.xy)
       const isJob = same(spot.xy, job.xy)
@@ -1416,7 +1417,7 @@ function Game() {
           {damage?.has(spot)&&<p class="closure"><HardHat size={16}/> Closed for repairs. You can visit the street outside.</p>}
           {preview&&<TripButton trip={preview} go={jump} now={w.now}/>}
           <p class="map-copy">
-            {spot.listing?[spot.listing.code?spot.listing.address:'',spot.hood,spot.listing.zip].filter(Boolean).join(' · '):spot.key.startsWith('street~')?'Dropped pin · '+spot.hood:localSpot(spot)?.about ||
+            {incident?'Aftermath · '+(incident.site.kind==='mast'?'Utility pole':incident.site.kind)+' damage':spot.listing?[spot.listing.code?spot.listing.address:'',spot.hood,spot.listing.zip].filter(Boolean).join(' · '):spot.key.startsWith('street~')?'Dropped pin · '+spot.hood:localSpot(spot)?.about ||
               (isJob ? p.tasks.join(' · ') : spot.hood)}
           </p>
           {!damage?.has(spot)&&spot.listing?.kind==='food'&&<p class="fine">{isStall(spot.listing.code!)?'Walk-up counter':'Restaurant'} · {enRoute?'Park and press E at the entrance.':'Press E to order when you arrive.'}</p>}
@@ -1492,7 +1493,7 @@ function Game() {
         {!query&&<p class="map-copy">Search or tap the map to drop a pin.</p>}
         {!query&&damage&&<section class="closure">
           <h3><HardHat size={17}/> Aftermath</h3>
-          <p>{damage.routes.roads.size} road sections affected · {damage.dispatch.length} sites under repair</p>
+          <p>{damage.routes.roads.size} road {damage.routes.roads.size===1?'section':'sections'} affected · {damage.dispatch.length} damaged {damage.dispatch.length===1?'site':'sites'}</p>
           {damage.dispatch.slice(0,4).map(call=><button key={call.id} class="quiet" onClick={()=>go('City',roadside(approach(call)))}>
             <MapPin size={15}/>{call.street} · {call.site.kind==='mast'?'utility pole':call.site.kind}<ArrowUpRight size={16}/>
           </button>)}
@@ -2167,6 +2168,7 @@ function Game() {
       {(tab === 'City' || flat) && (
         <div class={'map-panel' + (tab === 'City' ? ' open' : '')}>
           <CityMap
+            incidents={damage}
             world={w}
             selected={tab === 'City' ? focus : null}
             position={actual}

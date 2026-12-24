@@ -1,5 +1,7 @@
 import { footpath, localDetours, type District } from './footpaths'
 import survey from './geography.json'
+import type {Incidents} from './structures/city'
+import {paintClosures} from './structures/closure-map'
 import {nearbyBuildings,footprint} from './buildings'
 import {start} from './panhandle'
 import {hasTracks} from './rail'
@@ -8,7 +10,7 @@ import { distance, project, type Road, type XY } from './terrain'
 export class Radar {
   path: XY[] = []
   target: XY | null = null
-  constructor(private canvas: HTMLCanvasElement) {}
+  constructor(private canvas: HTMLCanvasElement,private city?:Incidents) {}
   private streets: XY[] = []
   private origin?: XY
   guide(
@@ -84,6 +86,7 @@ export class Radar {
     street(walk(-290),walk(864),4.4,'#dad3b5')
     ctx.lineCap='butt'
     if(Math.hypot(x+4170,z+72)<399)street([-4271,16],[-4099,-140],8.6,'#a3a48c')
+    if(this.city)paintClosures(ctx,this.city,2,true)
   }
   draw(x:number,z:number,yaw:number,roads:Road[],origin:XY,places:XY[],meeting?:XY,car?:XY,coffee?:XY) {
     this.origin=origin

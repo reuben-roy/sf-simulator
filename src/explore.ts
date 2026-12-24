@@ -18,6 +18,7 @@ import {civicGround} from './civic'
 import {portGround} from './embarcadero'
 import {crossingPriority,port as ferryBlock} from './zebra'
 import {damage} from './structures/city'
+import {responders} from './structures/response'
 import {inYard} from './structures/yard'
 import {aftermath,clearSpot} from './structures/aftermath'
 import {historicDistrict} from './heritage'
@@ -197,7 +198,7 @@ export async function explore(
   hud: StreetHUD,
   signal: AbortSignal,
 ): Promise<Controls | undefined> {
-  const radar = new Radar(hud.mini)
+  const radar = new Radar(hud.mini,damage)
   let destination = ''
   const gl = canvas.getContext('webgl2', {
     alpha: false,
@@ -335,7 +336,8 @@ export async function explore(
   let addressDoor:Doorway|undefined,restaurant:ShopDoor|undefined
   let approachOnExit=false
   const autos=traffic(motors,id,groundShadow)
-  const crowds=neighborhoodLife(id,groundShadow)
+  const response=damage&&responders(damage,scene,motors,groundShadow)
+  const crowds=neighborhoodLife(id,groundShadow,makeFigure,damage)
   const diners=foodYard(groundShadow)
   const counters=kioskVendors(scene)
   scene.add(crowds.root,diners.root)
@@ -574,7 +576,7 @@ export async function explore(
     }
     const lot=service(ride.p,5.7)
     const preferCurb=lot?Math.sin(ride.yaw-lot.yaw)<0:locKey.startsWith('street~')||!!atStop()?.key.startsWith('street~')
-    const p=exitVehicle(ride,{...district,dynamic:[...autos.list,...crowds.people]},coffee,preferCurb)
+    const p=exitVehicle(ride,{...district,dynamic:[...autos.list,...crowds.people,...response?.boxes??[]]},coffee,preferCurb)
     if(!p){approachOnExit=false;advise('No room to get out. Pull forward.');return}
     const was=ride
     const exit=atStop()??(was.metres>18?exits.find(e=>distance(e.p,was.p)<14):undefined)
@@ -695,7 +697,7 @@ export async function explore(
         removeCar(chosenVehicle)
       }else if(selection){advise('This car is boxed in. Try another.');return}
     }
-    const available={...district,dynamic:autos.list}
+    const available={...district,dynamic:response?[...autos.list,...response.boxes]:autos.list}
     if(!chosen&&inputs().guide&&mode==='bike'){
       const p=findRide([x,z],yaw,'car',available)
       if(p)chosen=riding('bike',p.p,p.yaw)
@@ -943,6 +945,7 @@ export async function explore(
     hud.speed.textContent=''
     autos.reset()
     crowds.reset()
+    response?.reset()
     ride=parked=undefined
     hud.transport('foot')
     parking=false
@@ -1789,6 +1792,11 @@ export async function explore(
       onYield:hit=>{o.yielded=hit;o.speed=0}
     })
     if(coffee)streetObjects.push({p:roadOffset(coffee,kiosk.rotation.y,-.19,0),angle:kiosk.rotation.y,width:.963,length:.765,reason:'Coffee cart'})
+    if(response){
+      const focus:Box=ride?chassis(ride):{p:[x,z],angle:yaw,width:.38,length:.33,reason:'Pedestrian'}
+      response.tick(dt,time,district,[focus,...streetObjects,...autos.list,...crowds.people],reducedMotion.matches)
+      streetObjects.push(...response.boxes)
+    }
     const collisionScene={...district,dynamic:[...streetObjects,...autos.list,...crowds.people]}
     if(ride) {
       if(time>returnLook&&drag.id===-1&&(!clean()||firstPerson)){
@@ -1901,7 +1909,7 @@ export async function explore(
           : o.angle
       o.fig.step(o.speed ? time * o.speed * 4 + i : time, !!o.speed)
     }
-    if((ride?.mode!=='car'||following)&&(district.parked.some(o=>o.motion)||autos.list.some(o=>o.motion))){
+    if((ride?.mode!=='car'||following)&&(district.parked.some(o=>o.motion)||autos.list.some(o=>o.motion)||response?.boxes.some(o=>o.motion))){
       driftAfterContact(obstacles(collisionScene,[x,z],58),dt)
     }
     for(const [group,o]of rentalCars)if(o.motion){
@@ -1963,6 +1971,10 @@ export async function explore(
     if(clean()&&(live.paused||live.conversation||live.flight||live.scope||live.chase))hide()
     const state=hud.status.dataset
     state.crowd=String(crowds.people.length)
+    if(response){
+      state.rescue=response.phase
+      state.detours=String(crowds.detours)
+    }
     state.following=String(following)
     state.blocked=ride?.hit??''
     state.remaining=trip?String((trip.length-trip.progress).toFixed(2)):''
@@ -2220,7 +2232,8 @@ export async function explore(
       cancelAnimationFrame(frame)
       observer.disconnect()
       autos.reset()
-    crowds.reset()
+      crowds.reset()
+      response?.reset()
       cable?.destroy()
       wreckage?.dispose()
       homes.dispose()

@@ -3,6 +3,8 @@ import * as T from 'three'
 import {type Box,overlaps} from './clearance'
 import {type District,offset} from './driving'
 import {respond} from './stumble'
+import type {Incidents} from './structures/city'
+import {bypass} from './structures/response-paths'
 import {makeFigure} from './figures'
 import {obstacle} from './locomotion'
 import {axis,inPlaza,promenade} from './concourse'
@@ -21,13 +23,16 @@ type Walker=Box&{
   facing:number
   delay:number
   state:number
+  inspectAt?:number
+  alert?:number
+  bypass?:{path:XY[];resume:number}
 }
 const turn=(from:number,to:number)=>Math.atan2(Math.sin(to-from),Math.cos(to-from))
 
-export function neighborhoodLife(id:number,shadow:(group:T.Group,w:number,l:number)=>void,figure=makeFigure){
+export function neighborhoodLife(id:number,shadow:(group:T.Group,w:number,l:number)=>void,figure=makeFigure,city?:Incidents){
   const root=new T.Group(),people:Walker[]=[]
   const random=seeded(5163*id+398923)
-  let number=0,check=-1
+  let number=0,check=-1,detours=0
   function retire(o:Walker) {
     o.actor.dispose()
     people.splice(people.indexOf(o),1)
@@ -133,13 +138,30 @@ export function neighborhoodLife(id:number,shadow:(group:T.Group,w:number,l:numb
         if(done){o.yielded=undefined;o.delay=.48;o.left=Math.max(4,o.left)}
         continue
       }
+      if(city&&!o.bypass&&o.delay<=0&&time>=(o.inspectAt??0)){
+        o.inspectAt=time+.53+(i%7)*.057
+        const path=bypass(o.p,o.angle,city.walls,area)
+        if(path){
+          detours++
+          o.delay=.53;o.alert=.53
+          if(path.length)o.bypass={path,resume:o.angle}
+          else {o.angle+=Math.PI;o.left=19+random()*14}
+        }
+      }
+      if(o.bypass){
+        const {path,resume}=o.bypass
+        if(distance(o.p,path[0])<.135)path.shift()
+        if(path.length)o.angle=Math.atan2(path[0][0]-o.p[0],path[0][1]-o.p[1])
+        else {o.angle=resume;o.bypass=undefined}
+      }
       const delta=dt*o.speed
       o.delay-=dt
       const to=offset(o.p,o.angle,delta,0)
       const wait=avoid.some(q=>overlaps(to,o.angle,.66,.27,q))
       const blocked=obstacle(to,area)||roadway(to,area)
-      if((blocked||o.left<.03)&&o.delay<=0){
-        o.angle+=Math.PI
+      if((blocked||o.left<.03&&!o.bypass)&&o.delay<=0){
+        o.angle=(o.bypass?.resume??o.angle)+Math.PI
+        o.bypass=undefined
         o.left=20+random()*67
         o.delay=.62+random()*.89
         o.state++
@@ -155,8 +177,12 @@ export function neighborhoodLife(id:number,shadow:(group:T.Group,w:number,l:numb
       const {actor}=o
       actor.root.position.set(o.p[0],ground(...o.p)+(inCommons(...o.p)?.068:onTrail(...o.p)?-.038:inPlaza(...o.p)?-.019:civicGround(...o.p)??portGround(...o.p)??.181),o.p[1])
       actor.root.rotation.y=o.facing
-      actor.step(o.walking?o.stride:time,o.walking,o.speed>2)
+      if(o.alert&&o.alert>0){
+        const recoil=Math.sin(Math.PI*o.alert/.53)
+        actor.brace(time,recoil*.083,-recoil*.12,recoil*.51,.15,0)
+        o.alert-=dt
+      }else actor.step(o.walking?o.stride:time,o.walking,o.speed>2)
     }
   }
-  return {root,tick,people,reset(){for(const o of [...people])retire(o);check=-1}}
+  return {root,tick,people,get detours(){return detours},reset(){for(const o of [...people])retire(o);check=-1;detours=0}}
 }

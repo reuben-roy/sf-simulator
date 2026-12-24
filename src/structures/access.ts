@@ -14,7 +14,7 @@ export function yardStreets(roads:Road[]){
     for(let i=1;i<points.length;i++){
       const a=points[i-1],b=points[i]
       const len=Math.hypot(a[0]-b[0],a[1]-b[1])
-      result.push({name,a,b,len,width:4.84,major:false,dx:(b[0]-a[0])/len,dz:(b[1]-a[1])/len,seed:(roads.length+result.length)*29123})
+      result.push({name,a,b,len,width:4.84,major:false,service:true,dx:(b[0]-a[0])/len,dz:(b[1]-a[1])/len,seed:(roads.length+result.length)*29123})
     }
   }
   const west=3654,east=3930,spine=3762

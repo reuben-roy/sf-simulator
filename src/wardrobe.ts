@@ -50,7 +50,7 @@ const looks:Record<number,Look>={
 }
 export function wardrobe(id:number,material:T.MeshLambertMaterial,male:boolean,kitchen=false,formal=false) {
   const look=looks[id]??{}
-  if(id<0&&id!==-19&&!kitchen&&!formal)return
+  if(id<0&&id!==-19&&id!==-20&&!kitchen&&!formal)return
   material.customProgramCacheKey=()=> 'wardrobe'
   material.onBeforeCompile=s=>{
     s.uniforms.characterNumber={value:id}
@@ -95,6 +95,16 @@ export function wardrobe(id:number,material:T.MeshLambertMaterial,male:boolean,k
         vec3 dye=coat*(.139+1.9*luminance);
         float amount=fabric*(1.-smoothstep(.66,.984,luminance)*.43);
         diffuseColor.rgb=mix(diffuseColor.rgb,dye,amount*.87);
+      }
+      if(characterNumber==-20.){
+        float x=abs(actorPoint.x),y=actorPoint.y;
+        float shell=(1.-head)*(1.-skin)*step(.155,y)*(1.-step(1.51,y));
+        float stripe=max(step(abs(y-.36),.036),step(abs(y-1.054),.047));
+        stripe=max(stripe,step(abs(x-.124),.024)*step(1.08,y)*step(y,1.425));
+        stripe=max(stripe,step(abs(x-.48),.032)*step(1.24,y));
+        vec3 canvas=mix(vec3(.03,.042,.059),vec3(.179,.132,.061),step(.78,y));
+        vec3 reflective=mix(vec3(1.,.748,.085),vec3(.87,.915,.83),step(abs(y-1.054),.016));
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(canvas*(.61+2.46*luminance),reflective,stripe),shell);
       }
       if(formal>.5){
         float bodyOnly=1.-head;
@@ -147,6 +157,18 @@ export function headwear(id:number,male:boolean,kitchen=false) {
     f.grid(36,3,(t,v)=>at(t,.111+.009*v,1.037*(1-v)),0xd6cdb6)
     for(const u of [.003,.03])f.line(38,t=>at(t,u,1.091),.0037,0x1c2f3b,6)
   }
+  if(id===-20){
+    const cap=top+.135
+    const yellow=0xf9bc32
+    const at=(u:number,h:number,r:number):[number,number,number]=>[.121*Math.cos(u*tau)*r,cap+h,z+.142*Math.sin(u*tau)*r]
+    f.grid(30,9,(u,v)=>at(u,.106*Math.sin(1.57*v),Math.cos(1.57*v)),yellow)
+    f.grid(30,4,(u,v)=>at(u,.013*v-.008,1.02),0x343438)
+    f.grid(32,6,(u,v)=>at(u,-.012-.028*v+.025*v*Math.sin(u*tau),1+.35*v),yellow)
+    f.line(36,t=>at(t,.032,.971),.0068,0xffeed5,6)
+    for(const sign of [-1,1])f.line(20,t=>[.031*sign,cap+.11*Math.sin(Math.PI*t),z+.137*Math.cos(Math.PI*t)],.008,yellow,6)
+    f.box([0,cap+.032,z+.14],[.069,.072,.013],0x322621)
+    f.box([0,cap+.031,z+.148],[.038,.02,.006],0xffdec4)
+  }
   if(id===19||id===20||id===-19){
     const crown=id===-19?0x14243e:id===19?0xbe5525:0x514739
     const at=(t:number,k:number,r:number):[number,number,number]=>[r*.098*Math.cos(t*tau),top+(male?.146:.124)+k+r*.018*Math.sin(t*tau),z+.014+r*.121*Math.sin(t*tau)]
@@ -176,7 +198,7 @@ export function headwear(id:number,male:boolean,kitchen=false) {
     const r=id===2?.015:.012
     for(const side of [-1,1])f.line(22,u=>[side*(.078+Math.cos(u*tau)*r),top+.016+Math.sin(u*tau)*r,z+.022],.00165,id===15?0xd9d9d4:0xeab860,6)
   }
-  if(!(kitchen&&id<0)&&![-19,2,5,9,10,12,15,19,20,22,25,28,30,38,42].includes(id))return
+  if(!(kitchen&&id<0)&&![-20,-19,2,5,9,10,12,15,19,20,22,25,28,30,38,42].includes(id))return
   const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
   const mesh=f.mesh(mat,'accessories')
   mesh.matrixAutoUpdate=false

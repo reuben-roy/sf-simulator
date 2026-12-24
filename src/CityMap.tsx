@@ -15,6 +15,7 @@ import {
   Flower2,
   Guitar,
   Hammer,
+  HardHat,
   Hotel,
   House,
   Landmark,
@@ -33,18 +34,21 @@ import {
   Volleyball,
   Waves,
 } from 'lucide-preact'
-import {unproject,project as metres} from './terrain'
+import {unproject,project as metres,onLand,streets} from './terrain'
+import {paintClosures} from './structures/closure-map'
+import type {Incidents} from './structures/city'
 import {localSites,type Listing} from './directory'
 import {mapStop} from './fast-travel'
 import {siteIcon} from './FindAddress'
 import { Avatar } from './Avatar'
 import {shadeLand,rooftops} from './cartography'
 import geography from './geography.json'
-import { type Place, type Point, destinations, place, same } from './places'
+import { type Place, type Point, destinations, place, same, roadside } from './places'
 import { route } from './routes'
 import { type World, here, player, base as homeBase } from './world'
 
 interface Props {
+  incidents?:Incidents
   world: World
   selected: string | null
   onSelect: (key: string) => void
@@ -56,7 +60,7 @@ interface Props {
 }
 type View = { x: number; y: number; zoom: number }
 type Box = { x: number; y: number; w: number; h: number }
-type Marker=Pick<Place,'key'|'xy'|'name'|'listing'>
+type Marker=Pick<Place,'key'|'xy'|'name'|'listing'>&{approach?:string}
 type Pin = {
   spot: Marker
   current: boolean
@@ -146,7 +150,7 @@ function trace(path: Path2D, coords: number[][], project: Project) {
 // Keep contiguous runs of a road together. A long road can cross many
 // cells, so cull against the actual segment bounds, not the cell centre.
 type Roads = { l:number; t:number; r:number; b:number; major?:Path2D; minor?:Path2D }
-function buildPaths() {
+function buildPaths(incidents?:Incidents) {
   const polygons = (rings: number[][][]) => {
     const path = new Path2D()
     for (const ring of rings) trace(path, ring, km).closePath()
@@ -197,6 +201,10 @@ function buildPaths() {
       })
     }
   }
+  if(incidents)for(const r of streets())if(r.service){
+    const [x,y]=km(unproject((r.a[0]+r.b[0])*.5,(r.a[1]+r.b[1])*.5))
+    labels.push({name:r.name,x,y,angle:Math.atan(r.dz/r.dx),distance:r.len/1000,major:false})
+  }
   labels.sort(
     (a, b) => Number(b.major) - Number(a.major) || b.distance - a.distance,
   )
@@ -245,7 +253,7 @@ function pinLayout(
   ]
   const featured=['field','ferry','hall','shore','mission','yard','mina','pier','hill','cafe','square','park']
   const show=(p:Marker)=>{
-    if(p.listing)return true
+    if(p.listing||p.approach)return true
     if(p.key===current.key||p.key===selected||scale>=106)return true
     if(p.key===spots[1]?.key||p.key.startsWith('w')||p.key.startsWith('h')&&p.key[1]>='0'&&p.key[1]<='9')return true
     if(scale>68)return !['drumm','montgomery','grant','hyde','vanNess'].includes(p.key)
@@ -317,6 +325,7 @@ function paint(
   project: Project,
   path: Point[],
   layout: ReturnType<typeof pinLayout>,
+  incidents?:Incidents,
 ) {
   // Cap the backing store independently of CSS size on high-DPI displays.
   const pr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3600000/(w*h)), 4096/Math.max(w,h))
@@ -328,7 +337,7 @@ function paint(
   }
   const ctx = canvas.getContext('2d')
   if (!ctx) return
-  const paths = (cached ??= buildPaths())
+  const paths = (cached ??= buildPaths(incidents))
   ctx.setTransform(pr, 0, 0, pr, 0, 0)
   const ocean=ctx.createLinearGradient(0,0,w,h)
   ocean.addColorStop(0,'#84b9bf')
@@ -367,6 +376,13 @@ function paint(
   streets('major','#bcb6a5',road*1.65+.95)
   streets('major','#fff7dc',road*1.65)
   ctx.restore()
+  if(incidents){
+    ctx.save()
+    ctx.translate(...project(unproject(0,0)))
+    ctx.scale(scale/1000,scale/1000)
+    paintClosures(ctx,incidents,scale/1000)
+    ctx.restore()
+  }
   const south = project([-122.44, 37.70815])[1]
   if (south < h) {
     ctx.fillStyle = '#dcdad4'
@@ -442,6 +458,7 @@ function paint(
     return true
   }
   const size = limit(8.25 + scale / 24, 9.25, 15)
+  if(incidents&&scale>=195)caption('BREAKWATER YARD',...project(unproject(3752,2604)),size)
   for (const [name, lon, lat] of districts) {
     const [x, y] = project([lon, lat])
     const shift = Math.min(scale * 0.36, 24)
@@ -502,6 +519,7 @@ const styles = `
 .sfmap .sfpin { touch-action:none; position:absolute; transform:translate(-50%,-50%); border-radius:50%; }
 .sfmap .sfpin[data-kind=food],.sfmap .sfpin[data-kind=gas],.sfmap .sfpin[data-kind=street],.sfmap .sfpin[data-kind=address] { background:#a54822; color:#fffdf8; border:1.5px solid #fffaf2; }
 .sfmap .sfpin[data-kind=gas] {background:#305d7c}
+.sfmap .sfpin[data-kind=incident] {background:#802f19;color:#ffe3ad;border:2px solid #fff8e8;box-shadow:0 1px 5px #65332060}
 .sfmap .sfpin:is([data-kind=street],[data-kind=address]) {background:#24615a}
 .sfmap .sfpin[data-person] { z-index:2; background:#bc482e; border:none; box-shadow:0 0 0 2px #fff9f0,0 2px 6px #192a3055 }
 .sfmap .sfpin[data-person] .face {border:none;border-radius:50%;display:block}
@@ -525,7 +543,7 @@ function marker(entry:Listing,prefix:string):Marker{
   return {key:prefix+(entry.code??entry.label),xy:unproject(...entry.point),name:entry.label,listing:entry}
 }
 
-export default function CityMap({ world, selected, onSelect,position,line,drop,matches,choose }: Props) {
+export default function CityMap({ world, incidents, selected, onSelect,position,line,drop,matches,choose }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const { w, h } = size
@@ -561,7 +579,9 @@ export default function CityMap({ world, selected, onSelect,position,line,drop,m
     if (!w || !h) return origin
     if (!path.length&&!searching) {
       const [x,y]=km(current.xy)
-      return {x,y,zoom:Math.min(maxZoom,Math.max(3.6,295/base))}
+      const affected=incidents?.nearest(metres(current.xy),125)
+      const close=affected?limit(Math.min(w,h)/430,.59,1.55):0
+      return {x,y,zoom:Math.min(maxZoom,Math.max(3.6,295/base,1000*close/base))}
     }
     const coords = searching ? [km(current.xy),...matches.map(m=>km(unproject(...m.point)))] : path.map(km)
     const xs = coords.map((c) => c[0]),
@@ -576,7 +596,7 @@ export default function CityMap({ world, selected, onSelect,position,line,drop,m
       Math.min(maxZoom,(searching?2000:1600)/base),
     )
     return { x: (l + r) / 2, y: (t + b) / 2, zoom }
-  }, [path, w, h, matches, searching])
+  }, [path, w, h, matches, searching, incidents])
 
   const [camera,setCamera]=useState<{frame:View;view:View}>()
   const view=camera?.frame===frame?camera.view:frame
@@ -589,6 +609,18 @@ export default function CityMap({ world, selected, onSelect,position,line,drop,m
     return [w / 2 + (x - view.x) * scale, h / 2 + (y - view.y) * scale]
   }
   const pins:Marker[]=[...spots]
+  if(incidents&&!searching&&w&&h){
+    const visible:Point[]=[]
+    for(const call of incidents.dispatch){
+      const xy=unproject(...call.at),[x,y]=project(xy)
+      if(x<0||y<0||x>w||y>h||visible.some(([u,v])=>Math.hypot(u-x,v-y)<52))continue
+      const at=incidents.approach(call)
+      if(!onLand(...at))continue
+      visible.push([x,y])
+      pins.push({key:'incident:'+call.id,name:'Damage · '+call.street,xy,approach:roadside(at)})
+      if(visible.length===12)break
+    }
+  }
   if(searching){
     pins.splice(1,pins.length,...matches.map(r=>marker(r,'result:')))
   }else if(!target&&scale>=192&&w*h>0){
@@ -624,8 +656,8 @@ export default function CityMap({ world, selected, onSelect,position,line,drop,m
   }, [])
 
   useLayoutEffect(() => {
-    if (w && h) paint(canvas.current!, w, h, view, scale, project, path, layout)
-  }, [view, w, h, selected, current, world.lead, player(world).hasRoom,matches])
+    if (w && h) paint(canvas.current!, w, h, view, scale, project, path, layout, incidents)
+  }, [incidents,view, w, h, selected, current, world.lead, player(world).hasRoom,matches])
 
   function shifted(old:View, factor:number, from:Point, to:Point){
     const zoom=limit(old.zoom*factor,1,maxZoom)
@@ -754,7 +786,7 @@ export default function CityMap({ world, selected, onSelect,position,line,drop,m
       />
       {layout.pins.map((pin) => {
         const { spot, size, x, y } = pin
-        const Icon =
+        const Icon = spot.approach ? HardHat :
           (spot.listing&&siteIcon(spot.listing))??icons[spot.key] ??
           (spot.key.startsWith('street~')?Flag:spot.key.startsWith('w') ? BriefcaseBusiness : House)
         return (
@@ -764,7 +796,7 @@ export default function CityMap({ world, selected, onSelect,position,line,drop,m
             class="sfpin"
             aria-label={pin.current?'You · '+spot.name:spot.name}
             data-place={spot.key}
-            data-kind={spot.listing?.kind}
+            data-kind={spot.approach?'incident':spot.listing?.kind}
             data-longitude={spot.xy[0]}
             data-latitude={spot.xy[1]}
             title={spot.name}
@@ -774,7 +806,7 @@ export default function CityMap({ world, selected, onSelect,position,line,drop,m
             data-left={x < 95 ? '' : undefined}
             data-right={x > w - 95 ? '' : undefined}
             aria-pressed={pin.selected}
-            onClick={() => spot.listing&&!pin.current?choose(spot.listing):onSelect(spot.key)}
+            onClick={() => spot.listing&&!pin.current?choose(spot.listing):onSelect(spot.approach??spot.key)}
             style={{ left: x, top: y, width: size, height: size }}
           >
             {pin.current ? (

@@ -12,7 +12,10 @@
 .closure>h3 svg{vertical-align:-3px;margin-right:5px}
 .closure .quiet{display:flex;justify-content:flex-start;align-items:center;gap:7px;text-align:left;padding:8px 0}
 .closure p{line-height:1.44;margin:6px 0}
-@media(max-width:700px){
-  .response-link{left:12px;top:calc(57px + env(safe-area-inset-top));padding:0 9px;height:32px;font-size:11.5px;gap:5px}
-  .response-link span{max-width:142px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+@media(max-width:730px){
+  .response-link{left:var(--edge);top:calc(65px + env(safe-area-inset-top));padding:0;justify-content:center;width:34px;height:34px}
+  .response-link span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  .immersive:has(.response-link) .street-name{left:calc(var(--edge) + 39px);max-width:calc(100vw - 220px - 2 * var(--edge))}
+  .immersive:has(.response-link) .street-name div{min-width:0}
+  .immersive:has(.response-link) .street-name svg{flex-shrink:0}
 }
