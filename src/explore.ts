@@ -287,7 +287,7 @@ export async function explore(
   const bay=ocean(air,atmosphere)
   const boats=harbor(scene,atmosphere,bay.material,sun,light,signal,resize)
   const heritage=damage?()=>{}:historicDistrict(scene,mat.paint,air)
-  const wreckage=damage&&aftermath(scene,damage)
+  const wreckage=damage&&aftermath(scene,damage,air)
   const venues=damage?venueEntries.filter(v=>!damage!.closed.has(v.venue.id)):venueEntries
   function service(p:XY,range:number){
     const station=closeFuel(p,range)

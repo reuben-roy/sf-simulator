@@ -71,6 +71,12 @@ export function standing(s:Site,state?:State):Bounds[]{
   }
   return boxes
 }
+export function postBounds(state:State):Bounds[]{
+  const support=state.bearings
+  if(!support)return []
+  const {points,width,bottom,top}=support,r=width*.5
+  return points.map(([x,z])=>({lo:[x-r,bottom,z-r],hi:[x+r,top,z+r]}))
+}
 export function ledges(s:Site,state:State){
   const seat=state.bearings
   return seat?seat.points.map(([x,z]):Cuboid=>({

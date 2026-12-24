@@ -2,7 +2,7 @@
 // uses the production scene, hit handler, WASM, district stream, saves and
 // draw loop. The only scripted inputs are camera position and impacts.
 import * as T from 'three'
-import {restrike,corner} from './restrike'
+import {restrike,corner,oldSave} from './restrike'
 import {stage} from '../src/breakaway/stage'
 import {Pilot} from '../src/breakaway/pilot'
 import {weapons} from '../src/breakaway/weapons'
@@ -19,6 +19,7 @@ async function start(){
   document.body.append(canvas)
   const params=new URLSearchParams(location.search)
   const name=params.get('case')!
+  if(name==='legacy'||name==='posts'||name==='saved')await oldSave(name!=='legacy')
   const game=await stage(canvas)
   const {lot,camera,renderer}=game
   renderer.info.autoReset=false
@@ -30,7 +31,7 @@ async function start(){
   const street=name==='street'||name==='explore'
   const span=name==='bridge'||name==='overpass'
   const streetX=2246.97,streetZ=-1159.28
-  const again=name==='restrike'
+  const again=['restrike','legacy','posts','saved'].includes(name)
   const cx=again?corner[0]:street?streetX:span?3950:3790
   const cz=again?corner[1]:street?streetZ:span?2930:2700
   const find=(x:number,z:number)=>[...lot.targets.values()].find(t=>t.x===x&&t.z===z)!
@@ -44,7 +45,7 @@ async function start(){
   const post=[...lot.targets.values()].filter(t=>t.kind==='mast').sort((a,b)=>Math.hypot(a.x-cx,a.z-cz)-Math.hypot(b.x-cx,b.z-cz))[0]
   const target=street?post:tower
   const site=target&&siteFor(target)
-  const replay=again?restrike(game,pilot,shots,site):undefined
+  const replay=again?restrike(game,pilot,shots,name,site):undefined
   const startTime=performance.now()
   const times:number[]=[],costs:number[]=[],solver:number[]=[]
   let last=0,epoch=0,flight=0,maxBodies=0,maxCalls=0,settle=0,ticks=0
@@ -63,7 +64,7 @@ async function start(){
     impact(time+.47,x,z,12*sign,y,0)
   }
   switch(name){
-    case 'restrike':actions.push(...replay!.plan);break
+    case 'legacy':case 'saved':case 'posts':case 'restrike':actions.push(...replay!.plan);break
     case 'explore':break
     case 'partial':impact(.7,cx,cz,12,1.1,9);break
     case 'left':tip(cx,cz,-1,.56);break
@@ -86,6 +87,7 @@ async function start(){
     default:throw Error('Unrecognized scenario '+name)
   }
   actions.sort((a,b)=>a.time-b.time)
+  const clearAt=replay&&actions.length?actions.at(-1)!.time+.76:0
   let running=false,finished=false,requested=false
   function frame(now:number){
     if(finished)return
@@ -129,9 +131,10 @@ async function start(){
     renderer.info.reset()
     game.draw(dt)
     if(running){
-      phase=actions.length?'loading':rig.busy?'active':'settled'
+      phase=actions.length||t<clearAt?'loading':rig.busy?'active':'settled'
       if(rig.busy)wasActive=true
-      if(wasActive&&!rig.busy&&!actions.length&&!settle)settle=t
+      if(phase==='active')settle=0
+      if(wasActive&&phase==='settled'&&!settle)settle=t
       maxBodies=Math.max(maxBodies,stats.active)
       maxCalls=Math.max(maxCalls,renderer.info.render.calls)
       if(t>.12&&ms>0){times.push(ms);costs.push(performance.now()-begin);solver.push(stats.stepMs)}
@@ -151,6 +154,7 @@ async function start(){
   Object.assign(window,{trial:{
     run(){audio.wake();running=true;epoch=performance.now()},
     status:()=>({ticks,seconds:(performance.now()-epoch)/1000,stats,phase,settle}),
+    inspect:()=>replay?.result(),
     stop(){
       rig.flush();finished=true
       return {name,times,costs,solver,stats,settle,flight,maxBodies,maxCalls,records:inspect(),

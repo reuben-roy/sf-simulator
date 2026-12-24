@@ -23,8 +23,12 @@ export type Site={
   grade?:number
 }
 export type Blow={at:V;direction:V;power:number;mode:'direct'|'blast'|'impact'|'crush'}
-export type State={top:number;damage:[number,number][];lean?:number;bearings?:{bottom:number;top:number;width:number;points:XZ[]}}
-export type Block={id:number;site:string;bounds:Bounds;generation:number;mass:number}
+export type Seats={bottom:number;top:number;width:number;points:XZ[];loss?:number[]}
+export type State={top:number;damage:[number,number][];lean?:number;bearings?:Seats}
+// A scar lives on the piece, in the original building frame. Its location
+// survives rotation, settlement, streaming and a trip through IndexedDB.
+export type Scar={at:V;loss:number}
+export type Block={id:number;site:string;bounds:Bounds;generation:number;mass:number;scars?:Scar[];compacted?:boolean}
 export type Pose={p:V;q:Q;v:V;w:V}
 export type Debris=Block&Pose&{sleeping:boolean}
 export type Snapshot={site:Site;state:State;pieces:Debris[]}

@@ -33,7 +33,7 @@ const keyMap:Record<string,Control>={
   KeyK:'mute',KeyH:'hide',KeyT:'weather',KeyL:'lock',KeyP:'photo',KeyX:'recover',
   ControlLeft:'zoom',KeyZ:'zoom',KeyV:'look',KeyG:'scan',
 }
-export const locations=['roof','skyline','bay','drive','yards','yard','crossing']
+export const locations=['roof','skyline','bay','drive','yards','yard','crossing','23rd']
 export type Controls=Awaited<ReturnType<typeof play>>
 export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,signal:AbortSignal,update:(view:View)=>void,panel:(p:Panel)=>void){
   const loading=stage(canvas)
@@ -173,6 +173,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     nearby();roadAt=hudAt=-1;previous=0
     if(stop!==3){message='';messageTime=0}
     if(reset)note('Fresh run · South Park',1.7)
+    if(stop===7)note('R to fire · Aim at exposed supports or broken sections',4.3)
     if(stop===5)note('G to aim at the frame · R to fire · V for a wide view',6.5)
     if(frozen)pause('')
   }
@@ -374,8 +375,11 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     const which=gun?'turret':car?'car':p.mode
     const show=target&&lot.targets.has(target.key)&&target
     const floor=lot.height(p.p.x,p.p.z,p.p.y+.12)
+    const aim=show&&focus.target?.bearing?'Exposed support':
+      show&&show.kind==='rubble'&&show.box&&Math.max(...show.box.size)>3.1?
+        show.site?.kind==='building'?show.box.size[1]>4?'Building section':'Floor slab':'Wreckage':show?labels[show.kind]:''
     const state:View={
-      mode:which,aim:show?labels[show.kind]:'',distance:Math.round(focus.distance),
+      mode:which,aim,distance:Math.round(focus.distance),
       action:gun?'Leave turret':car?Math.abs(car.speed)>4?'Eject':'Get out':nearGun?'Use turret':nearCar?'Drive '+modelsByName[parkedModel(nearCar.car!)]:'',
       actionKey:gun?'E':car?'F':nearGun?'E':'F',
       points:score.points,best:score.best,multi:score.streak,remaining:score.remaining,accomplished:[...score.ticked],

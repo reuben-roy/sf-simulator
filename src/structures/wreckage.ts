@@ -1,7 +1,7 @@
 import * as T from 'three'
-import {Batch} from '../geometry'
-import {seeded} from '../terrain'
-import {type V,type Debris,type State,whole,center,world,extent} from './model'
+import {type Outdoors} from '../outdoors'
+import {aggregate,stoneChip} from './scrap'
+import {type V,type Debris,type State,whole,center,world,extent,materials,volume} from './model'
 import {section,release,type Skin} from './facade'
 import {corners,oriented,streetCollider} from './rubble'
 import type {Collider} from '../buildings'
@@ -11,48 +11,21 @@ type Instance={id:number;owner:string;model?:T.Group;slot?:number;wall?:Collider
 const signature=(s:State)=>s.top+'|'+s.damage.filter(v=>v[1]>=1).map(v=>v[0]).join('.')+'|'+(s.bearings?.points.length??0)
 const shades={concrete:0x86827c,masonry:0x956f5c,steel:0x55585c,timber:0xa48768,sheet:0x4b5155}
 
-// Recycle one instanced mesh for small late-generation fragments. Large
-// pieces retain the original skin. Physics does not depend on this choice.
-function crushed(){
-  // Irregular fractured core with exposed courses and steel ties.
-  const batch=new Batch(),rng=seeded(88437)
-  for(let i=0;i<4;i++){
-    const y=-.5+i*.245
-    const corners:V[]=[]
-    for(let j=0;j<8;j++){
-      const a=j*Math.PI/4+.36
-      const scale=.51+rng()*.09
-      corners.push([Math.cos(a)*scale,y+rng()*.083,Math.sin(a)*scale])
-    }
-    for(let j=0;j<8;j++){
-      const a=corners[j],b=corners[(j+1)%8]
-      const p:V=[a[0]*.92,a[1]+.16+rng()*.064,a[2]*.89]
-      const q:V=[b[0]*.92,b[1]+.16+rng()*.064,b[2]*.89]
-      batch.quad(a,p,q,b,j%3===0?0xaaa49d:0xdddeda)
-      batch.tri(p,[0,y+.23,0],q,0xf3f0ec);batch.tri(a,b,[0,y,0],0x454546)
-    }
-  }
-  batch.box(0,-.44,0,.69,.9,.67,0x696661)
-  for(let i=0;i<4;i++){
-    const x=rng()-.5,z=rng()-.5
-    batch.rod([x*.61,-.3,z*.72],[x+.23,.48,z+.25],.019,0x524f4a,4)
-  }
-  const material=new T.MeshLambertMaterial()
-  const result=batch.mesh(material).geometry
-  material.dispose()
-  return result
-}
+// Only genuinely small debris goes into the chip pool. Major sections keep
+// clipped windows and floor fragments regardless of their generation.
 export class Wreckage{
   private shells=new Map<string,Model>()
   private pieces=new Map<number,Instance>()
-  private paint=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
-  private rough=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
-  private pool=new T.InstancedMesh(crushed(),this.rough,1024)
+  private paint:T.MeshLambertMaterial
+  private pool:T.InstancedMesh
   private free:number[]=[]
   private matrix=new T.Object3D()
   private dirty=false
   private privateMeshes=0
-  constructor(private scene:T.Scene){
+  constructor(private scene:T.Scene,air:Outdoors){
+    this.paint=aggregate(air)
+    this.pool=new T.InstancedMesh(stoneChip(),this.paint,1024)
+    this.pool.castShadow=true
     this.pool.count=0;this.pool.frustumCulled=false;this.pool.receiveShadow=true
     this.pool.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.pool.name='Broken masonry'
@@ -66,6 +39,7 @@ export class Wreckage{
     if(prior)release(prior.root)
     const bounds=whole(site,0,state.top)
     const root=section(skin,bounds,this.paint,state)
+    root.userData.supports=site.id
     root.position.fromArray(world(site,center(bounds)))
     root.rotation.y=site.yaw
     this.shells.set(site.id,{signature:sig,root})
@@ -79,9 +53,12 @@ export class Wreckage{
       rec={id:p.id,owner:p.site}
       const big=Math.max(...extent(p.bounds))
       const distance=Math.hypot(eye.x-p.p[0],eye.z-p.p[2])
-      const detailed=p.generation===0||p.generation===1&&this.privateMeshes<38&&big>4.8&&distance<242
+      const detailed=p.generation===0||big>=4.25||big>2.35&&this.privateMeshes<78&&distance<183
       if(detailed||this.pool.count>=this.pool.instanceMatrix.count&&!this.free.length){
-        rec.model=section(skin,p.bounds,this.paint,undefined,big>5.6&&distance<167,p.generation)
+        const near=big>3.2&&distance<188&&this.privateMeshes<85
+        const compact=p.compacted||p.generation>0&&p.mass>1.55*materials[site.material].density*volume(p.bounds)
+        rec.model=section(skin,p.bounds,this.paint,undefined,near,p.generation,compact)
+        rec.model.userData.piece=p.id
         this.scene.add(rec.model);this.privateMeshes++
       }else{
         rec.slot=this.free.pop()??this.pool.count++
@@ -93,7 +70,7 @@ export class Wreckage{
     const mesh=rec.model??this.matrix
     mesh.position.fromArray(p.p);mesh.quaternion.fromArray(p.q)
     if(rec.slot!==undefined){
-      mesh.scale.fromArray(extent(p.bounds))
+      mesh.scale.fromArray(extent(p.bounds)).multiplyScalar(.976)
       mesh.updateMatrix();this.pool.setMatrixAt(rec.slot,mesh.matrix)
       this.dirty=true
     }
@@ -133,6 +110,6 @@ export class Wreckage{
   }
   dispose(){
     this.clear();this.pool.removeFromParent()
-    this.pool.geometry.dispose();this.pool.dispose();this.paint.dispose();this.rough.dispose()
+    this.pool.geometry.dispose();this.pool.dispose();this.paint.dispose()
   }
 }

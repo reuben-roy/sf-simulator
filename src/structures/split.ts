@@ -55,3 +55,44 @@ export function split(site:Site,block:Block,pose:Pose,impact:V,speed:number,slot
     },
   }))
 }
+
+// Axial failure leaves unevenly compacted bays. The part of the footprint
+// nearest the impact crushes further and receives the sharpest upward kick.
+// Keep mass fractions by occupied plan area, not by the new compressed depth.
+export function crush(site:Site,b:Bounds,pose:Pose,at:V,speed:number,slots:number){
+  const [w,h,d]=extent(b),mid=center(b)
+  const pivot=plus(mid,undo(minus(at,pose.p),pose.q))
+  const zones=[b]
+  const goal=clamp(Math.ceil(w*d/31),2,slots)
+  let seed=(Math.abs(at[0]*581+at[2]*337+at[1]*53)*419)|0
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296
+  while(zones.length<goal){
+    zones.sort((a,b)=>volume(b)-volume(a))
+    const patch=zones[0],[x,,z]=extent(patch)
+    const axis=x>z*(.85+random()*.32)?0:2
+    if(Math.max(x,z)<3.34)break
+    zones.splice(0,1,...slice(patch,axis,[.33+random()*.34]))
+  }
+  const shards=zones.map(bounds=>{
+    const dx=center(bounds)[0]-pivot[0],dz=center(bounds)[2]-pivot[2]
+    const share=volume(bounds)/volume(b)
+    const locality=1-clamp(Math.hypot(dx,dz)/Math.hypot(w,d),0,1)
+    const depth=h*clamp(.56+random()*.89-locality*.41,.28,1.26)
+    const hi:V=[...bounds.hi]
+    hi[1]=bounds.lo[1]+depth
+    const region={lo:bounds.lo,hi}
+    const offset=turn(minus(center(region),mid),pose.q)
+    const axis=turn(norm([dx,0,dz]),pose.q)
+    const impulse=Math.min(12,speed*(.26+random()*.6)/Math.sqrt(materials[site.material].absorb))*(.62+.61*locality)
+    const kick=plus(scale(axis,impulse),[0,impulse*(.24+.76*random()),0])
+    const spin=scale(cross([0,1,0],axis),impulse*(1.3+random()*2.7)/Math.max(2,...extent(region)))
+    return {bounds:region,share,offset,kick,spin}
+  })
+  let drift:V=[0,0,0]
+  for(const shard of shards)drift=plus(drift,scale(shard.kick,shard.share))
+  drift[1]=0
+  return shards.map(({bounds,share,offset,kick,spin})=>({
+    bounds,share,pose:{p:plus(pose.p,offset),q:pose.q,w:plus(pose.w,spin),
+      v:plus(plus(pose.v,cross(pose.w,offset)),minus(kick,drift))},
+  }))
+}

@@ -1,8 +1,11 @@
-import {type Body,type Collision,type Physics,rigidWorld} from './rigid'
+import {type Body,type Collision,type Physics,type Cuboid,rigidWorld} from './rigid'
 import {type V,type Pose,type Site,type State,type Command,type ScenePatch,type Blow,type Snapshot,type Frame,type Block,type Debris,type Bounds,whole,yawQ,scale,world,materials,center,volume,extent,turn,plus,minus,length,norm,cross,clamp,isFrame,isPost,stride} from './model'
 import {Structure,type Failure} from './support'
 import {pavement,standing,cuboid,collisionSize,ledges} from './shapes'
-import {split} from './split'
+import {split,crush,type Part} from './split'
+import {breach,inherit} from './breach'
+import {capacities,hitPosts,pressure,wearPosts} from './bearings'
+import {supportedBy} from './pile'
 
 type Active=Block&{body:Body;age:number;quiet:number}
 type Region={
@@ -11,6 +14,7 @@ type Region={
   graph?:Structure
   solid?:Body
   ledge?:Body
+  capacity?:number[]
   last?:Blow
   motion:Set<Active>
   rubble:Debris[]
@@ -21,13 +25,15 @@ type Region={
 const step=1/60
 const zero:V=[0,0,0]
 const boxFor=(p:Debris)=>({p:p.p,q:p.q,size:collisionSize(p.bounds)})
-const shape=(p:Block):Block=>({id:p.id,site:p.site,generation:p.generation,bounds:p.bounds,mass:p.mass})
+const shape=(p:Block):Block=>({id:p.id,site:p.site,generation:p.generation,bounds:p.bounds,mass:p.mass,...inherit(p.bounds,p)})
 const frame=():Frame=>({motion:new Float32Array(),spawned:[],retired:[],cuts:[],changes:[],contacts:[],awake:0,stepping:0,elapsed:0,heap:0})
 
 export class Simulation{
   private regions=new Map<string,Region>()
   private hot=new Set<Region>()
   private live=new Map<number,Active>()
+  private bearingChecks=new Set<Region>()
+  private wake=new Set<Debris>()
   private terrain?:Body
   private next=1
   private budget=118
@@ -53,9 +59,71 @@ export class Simulation{
     this.engine.remove(r.pile)
     r.pile=this.engine.compound({site:r.site.id,settled:true},r.rubble.map(boxFor))
   }
+  private publish(r:Region){
+    const prior=this.output.changes.find(p=>p.id===r.site.id)
+    if(prior)prior.state=r.state!
+    else this.output.changes.push({id:r.site.id,state:r.state!})
+  }
+  private unseat(shapes:Cuboid[]){
+    if(!shapes.length)return
+    const piles:Debris[]=[]
+    for(const r of this.regions.values())for(const p of r.rubble)if(!this.wake.has(p))piles.push(p)
+    if(piles.length)for(const p of supportedBy(shapes,piles))this.wake.add(p)
+  }
+  private release(){
+    const changed=new Set<Region>()
+    let slots=Math.max(0,Math.min(18,this.budget-this.live.size))
+    for(const p of this.wake){
+      if(!slots)break
+      this.wake.delete(p)
+      const r=this.regions.get(p.site)!
+      const index=r.rubble.indexOf(p)
+      if(index<0)continue
+      r.rubble.splice(index,1);changed.add(r)
+      this.spawn(r,p.bounds,p,p.generation,p.id,p.mass,p);slots--
+    }
+    for(const r of changed)this.merge(r)
+  }
+  private setPosts(r:Region){
+    this.engine.remove(r.ledge)
+    const s=r.state!.bearings
+    if(!s){
+      r.ledge=undefined;r.capacity=undefined;this.bearingChecks.delete(r)
+      return
+    }
+    r.ledge=this.engine.compound({site:r.site.id,seat:true},ledges(r.site,r.state!))
+    r.capacity=capacities(r.site,s)
+    this.bearingChecks.add(r)
+  }
+  private loadPosts(r:Region,delta:number[]){
+    const s=r.state!.bearings!
+    if(!delta.some(d=>d>0)&&s.loss)return false
+    const {next,gone}=wearPosts(s,delta)
+    r.state={...r.state!,bearings:next}
+    this.publish(r)
+    if(gone.length){
+      const lost=ledges(r.site,{...r.state,bearings:{...s,points:gone}})
+      this.setPosts(r)
+      this.unseat(lost)
+      for(const part of r.motion){this.engine.wake(part.body);part.quiet=0}
+      for(const b of lost.slice(0,4)){
+        this.output.contacts.push({at:b.p,site:r.site.id,energy:5.3,mass:12})
+      }
+    }
+    if(next)this.bearingChecks.add(r)
+    return true
+  }
+  private checkPosts(){
+    for(const r of this.bearingChecks){
+      const seats=r.state!.bearings!
+      const loads=[...r.rubble,...[...r.motion].map(a=>({...a,...this.engine.pose(a.body)}))]
+      const strain=pressure(r.site,seats,r.capacity!,loads,this.live.size?step*5:step)
+      if(!this.loadPosts(r,strain)&&!r.motion.size)this.bearingChecks.delete(r)
+    }
+  }
   private load(r:Region,data:Snapshot){
     r.state=data.state
-    if(r.state.bearings)r.ledge=this.engine.compound({site:r.site.id,seat:true},ledges(r.site,r.state))
+    if(r.state.bearings)this.setPosts(r)
     if(data.state.top>0&&data.state.damage.length){
       r.graph=new Structure(r.site,data.state)
       this.hot.add(r)
@@ -63,7 +131,7 @@ export class Simulation{
     for(const p of data.pieces){
       this.next=Math.max(this.next,p.id+1)
       if(p.sleeping)r.rubble.push(p)
-      else this.spawn(r,p.bounds,p,p.generation,p.id,p.mass)
+      else this.spawn(r,p.bounds,p,p.generation,p.id,p.mass,p)
     }
     this.merge(r)
   }
@@ -79,7 +147,7 @@ export class Simulation{
       if(!r.solid&&r.state?.top!==0)this.collider(r)
     }
     for(const r of this.regions.values()){
-      if(r.present||r.motion.size||this.hot.has(r))continue
+      if(r.present||r.motion.size||this.hot.has(r)||this.bearingChecks.has(r)||r.rubble.some(p=>this.wake.has(p)))continue
       this.engine.remove(r.solid);this.engine.remove(r.pile);this.engine.remove(r.ledge)
       this.regions.delete(r.site.id)
     }
@@ -89,6 +157,13 @@ export class Simulation{
     this.terrain=this.engine.compound({site:'',ground:true},tiles.map(pavement))
   }
   private strike(r:Region,hit:Blow){
+    if(r.state?.bearings){
+      const {bottom}=r.state.bearings
+      if(hit.at[1]>=r.site.base[1]+bottom-.01){
+        this.loadPosts(r,hitPosts(r.site,r.state.bearings,hit))
+        return
+      }
+    }
     if(r.state?.top===0)return
     r.last=hit
     const graph=r.graph??=new Structure(r.site,r.state)
@@ -105,24 +180,34 @@ export class Simulation{
         const p=r.rubble.find(a=>a.id===id)
         if(!p)continue
         r.rubble=r.rubble.filter(a=>a.id!==id);this.merge(r)
-        part=this.spawn(r,p.bounds,p,p.generation,p.id,p.mass)
+        this.wake.delete(p);this.unseat([boxFor(p)])
+        part=this.spawn(r,p.bounds,p,p.generation,p.id,p.mass,p)
         break
       }
       if(part){
+        const r=this.regions.get(part.site)!
+        if(r.ledge&&blow.power>.38)this.loadPosts(r,hitPosts(r.site,r.state!.bearings!,{...blow,power:blow.power*.78}))
         const amount=blow.power*clamp(36/Math.sqrt(part.mass),.2,12)
         this.engine.impulse(part.body,blow.at,scale(plus(blow.direction,[0,.35,0]),amount*part.mass))
+        const slots=Math.max(2,Math.min(this.budget-this.live.size+1,9,76-r.rubble.length-r.motion.size+1))
+        const parts=breach(r.site,part,this.engine.pose(part.body),blow,slots)
+        if(parts.length){
+          this.replace(r,part,parts)
+          this.output.contacts.push({at:blow.at,energy:5+blow.power*4,mass:Math.min(42,part.mass),site:part.site})
+        }else if(part.scars?.length)this.output.spawned.push(shape(part))
       }
       return
     }
     this.strike(this.region(command.site),command.blow)
   }
-  private spawn(r:Region,bounds:Bounds,pose:Pose,generation:number,id=this.next++,weight?:number){
+  private spawn(r:Region,bounds:Bounds,pose:Pose,generation:number,id=this.next++,weight?:number,parent?:Pick<Block,'scars'|'compacted'>){
     const {site}=r,mat=materials[site.material]
     const mass=Math.max(.015,weight??volume(bounds)*mat.density)
     const body=this.engine.box({site:site.id,piece:id},{p:pose.p,q:pose.q,size:collisionSize(bounds)},
       {mass,v:pose.v,w:pose.w,friction:mat.friction,bounce:mat.bounce})
-    const part:Active={id,body,bounds,site:site.id,generation,mass,age:0,quiet:0}
+    const part:Active={id,body,bounds,site:site.id,generation,mass,age:0,quiet:0,...inherit(bounds,parent)}
     r.motion.add(part);this.live.set(part.id,part)
+    if(r.ledge)this.bearingChecks.add(r)
     this.output.spawned.push(shape(part))
     return part
   }
@@ -133,11 +218,11 @@ export class Simulation{
     const fragment=extent(bounds)
     const h=fragment[1],mass=materials[site.material].density*volume(bounds)
     let v:V=[0,0,0],w:V=[0,0,0]
-    this.engine.remove(r.ledge);r.ledge=undefined
+    this.engine.remove(r.ledge);r.ledge=undefined;this.bearingChecks.delete(r)
     if(f.seats.length&&f.high>f.low){
       const width=clamp(r.graph!.layout.pitch*.16,.18,1.12)
-      r.state!.bearings={top:f.high,bottom:f.low,points:f.seats,width}
-      r.ledge=this.engine.compound({site:site.id,seat:true},ledges(site,r.state!))
+      r.state!.bearings={top:f.high,bottom:f.low,points:f.seats,width,loss:f.wear}
+      this.setPosts(r)
     }
     if(f.arm>.001){
       // Integrate the unbalanced gravity moment over the last interval of
@@ -179,16 +264,17 @@ export class Simulation{
       if(!prior||failure||yielded||prior.damage.length!==r.state.damage.length||
         r.state.damage.some(([k,v],i)=>v===1&&prior.damage[i]?.[1]!==1))this.collider(r)
       if(failure)this.detach(r,failure)
-      const patch={id:r.site.id,state:r.state}
-      const other=this.output.changes.find(p=>p.id===patch.id)
-      if(other)other.state=r.state
-      else this.output.changes.push(patch)
+      this.publish(r)
     }
     if(!unstable){this.hot.delete(r);r.graph=undefined}
   }
   private leave(a:Active,r:Region){
     this.live.delete(a.id);r.motion.delete(a)
     this.engine.remove(a.body)
+  }
+  private replace(r:Region,a:Active,parts:Part[]){
+    this.leave(a,r);this.output.retired.push(a.id)
+    for(const child of parts)this.spawn(r,child.bounds,child.pose,a.generation+1,undefined,a.mass*volume(child.bounds)/volume(a.bounds),a)
   }
   private fracture(a:Active,c:Collision){
     const r=this.regions.get(a.site)!
@@ -210,21 +296,19 @@ export class Simulation{
       const solid=cut*clamp(.18+mat.density*.27,.21,.42)
       const slab:Bounds={lo:[...lo],hi:[hi[0],lo[1]+solid,hi[2]]}
       const slabPose={...pose,p:plus(pose.p,scale(lift,(solid-height)/2))}
-      const blocks=split(r.site,{...a,bounds:slab},slabPose,c.point,c.speed,Math.min(4,slots-1))
+      const pieces=crush(r.site,slab,slabPose,c.point,c.speed,Math.max(2,slots-Number(cut<height)))
       this.leave(a,r);this.output.retired.push(a.id)
       const fraction=cut/height
-      const pieces=blocks.length?blocks:[{bounds:slab,pose:slabPose}]
-      for(const child of pieces)this.spawn(r,child.bounds,child.pose,1,undefined,a.mass*fraction*volume(child.bounds)/volume(slab))
+      for(const child of pieces)this.spawn(r,child.bounds,child.pose,1,undefined,a.mass*fraction*child.share,{compacted:true})
       if(cut<height){
         const upper:Bounds={lo:[lo[0],lo[1]+cut,lo[2]],hi:[...hi]}
-        this.spawn(r,upper,{...pose,p:plus(pose.p,scale(lift,cut/2)),v:[pose.v[0],Math.min(0,pose.v[1]),pose.v[2]]},0,undefined,a.mass*(1-fraction))
+        this.spawn(r,upper,{...pose,p:plus(pose.p,scale(lift,cut/2)),v:[pose.v[0],Math.min(0,pose.v[1]),pose.v[2]]},0,undefined,a.mass*(1-fraction),a)
       }
       return
     }
     const parts=split(r.site,a,pose,c.point,c.speed,slots)
     if(!parts.length)return
-    this.leave(a,r);this.output.retired.push(a.id)
-    for(const child of parts)this.spawn(r,child.bounds,child.pose,a.generation+1,undefined,a.mass*volume(child.bounds)/volume(a.bounds))
+    this.replace(r,a,parts)
   }
   private contacts(list:Collision[]){
     if(!list.length)return
@@ -280,6 +364,8 @@ export class Simulation{
   }
   private tick(){
     for(const r of this.hot)this.check(r,step)
+    if(this.wake.size)this.release()
+    if(this.bearingChecks.size&&(this.iteration%5===0||!this.live.size))this.checkPosts()
     if(this.live.size){
       for(const r of this.regions.values())if(r.strikes)r.strikes--
       this.contacts(this.engine.step(step))
@@ -293,7 +379,7 @@ export class Simulation{
     this.accumulator+=clamp(seconds,0,.2)
     while(this.accumulator+1e-9>=step){
       this.tick();this.accumulator-=step;result.stepping++
-      if(!this.hot.size&&!this.live.size){this.accumulator=0;break}
+      if(!this.hot.size&&!this.live.size&&!this.wake.size&&!this.bearingChecks.size){this.accumulator=0;break}
     }
     const count=this.moved.length+this.live.size
     const bytes=count*stride*4
@@ -307,7 +393,7 @@ export class Simulation{
     for(const p of this.moved)write(p.id,1,p)
     this.moved.length=0
     for(const a of this.live.values())write(a.id,0,this.engine.pose(a.body))
-    result.awake=this.live.size+this.hot.size
+    result.awake=this.live.size+this.hot.size+this.wake.size+this.bearingChecks.size
     result.heap=this.engine.heap
     result.elapsed=performance.now()-started
     if(result.stepping){
@@ -324,7 +410,7 @@ export class Simulation{
   }
   get stats(){return {fixed:this.engine.count-this.live.size,graphs:this.hot.size,dynamic:this.live.size,sites:this.regions.size,budget:this.budget,tick:this.iteration}}
   reset(){
-    this.engine.reset();this.hot.clear();this.regions.clear();this.live.clear()
+    this.engine.reset();this.hot.clear();this.regions.clear();this.live.clear();this.bearingChecks.clear();this.wake.clear()
     this.moved.length=0;this.output=frame();this.accumulator=0;this.terrain=undefined;this.next=1
   }
   dispose(){this.engine.dispose()}

@@ -9,9 +9,10 @@ export function nextTarget(lot:Backlot,origin:Vector3,yaw:number,pitch:number,se
   const forward=heading(yaw,pitch)
   const candidates:{t:Target;goal:Vector3;cost:number}[]=[]
   for(const t of lot.targets.values()){
-    if(t===gun||lot.resolve(t)!==t||t.kind==='rubble')continue
+    const fragment=t.kind==='rubble'
+    if(t===gun||!t.bearing&&lot.resolve(t)!==t||fragment&&(!t.box||Math.max(...t.box.size)<4.25))continue
     const goal=middle(t)
-    if(t.kind==='building')goal.y=t.top-Math.min(3.6,(t.top-t.bottom)*.14)
+    if(t.kind==='building'&&!t.bearing)goal.y=t.top-Math.min(3.6,(t.top-t.bottom)*.14)
     const course=t.x===3790&&t.z===2700&&origin.z>2770
     if(course)goal.set(t.x+12*Math.sign(origin.x-t.x),ground(t.x,t.z)+1.38,t.z)
     const delta=goal.clone().sub(origin),range=delta.length()
@@ -20,7 +21,7 @@ export function nextTarget(lot:Backlot,origin:Vector3,yaw:number,pitch:number,se
     const dot=delta.normalize().dot(forward)
     const feature=t.kind==='tank'||t.kind==='fuel'
     if(!feature&&dot<-.37)continue
-    const weight=course?-8:feature?-2.37:t.kind==='building'?.51:t.kind==='car'?.31:t.kind==='sign'||t.kind==='mast'||t.kind==='light'||t.kind==='hydrant'?1.4:0
+    const weight=course?-8:t.bearing?-.6:fragment?.95:feature?-2.37:t.kind==='building'?.51:t.kind==='car'?.31:t.kind==='sign'||t.kind==='mast'||t.kind==='light'||t.kind==='hydrant'?1.4:0
     const cost=weight+range*.011+(1-dot)*1.24
     candidates.push({t,goal,cost})
   }
@@ -32,7 +33,7 @@ export function nextTarget(lot:Backlot,origin:Vector3,yaw:number,pitch:number,se
       if(++count>40)break
       const delta=goal.clone().sub(origin)
       const hit=lot.cast(origin,delta.clone().normalize(),delta.length()+.15,gun?.key)
-      if(!hit.target||lot.resolve(hit.target)!==t||hit.distance<5.6)continue
+      if(!hit.target||hit.target!==t&&lot.resolve(hit.target)!==t||hit.distance<5.6)continue
       seen.add(t.key)
       return {goal,t}
     }

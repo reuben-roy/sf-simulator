@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import {cpus} from 'node:os'
 
 const args=process.argv.slice(2)
-const all=['explore','partial','left','right','progressive','symmetric','cascade','multiple','bridge','overpass','street','materials','stream','restrike']
+const all=['explore','partial','left','right','progressive','symmetric','cascade','multiple','bridge','overpass','street','materials','stream','restrike','legacy','posts','saved']
 const chosen=args.filter(x=>!x.startsWith('--'))
 const scenarios=chosen.length?chosen:all
 const repeat=Number(args.find(x=>x.startsWith('--repeat='))?.slice(9)||1)
@@ -78,6 +78,25 @@ async function test(name,i){
     await page.waitForFunction(()=>!!window.trial,undefined,{timeout:30000})
     await page.mouse.click(30,20)
     await page.waitForTimeout(750)
+    let opening
+    if(name==='saved'){
+      if(film)await page.evaluate(record)
+      await page.evaluate(()=>window.trial.run())
+      await page.waitForFunction(()=>{
+        const {seconds,phase}=window.trial.status()
+        return seconds>4&&phase==='settled'
+      },undefined,{timeout:48000})
+      opening=await page.evaluate(()=>{
+        const {replay}=window.trial.stop()
+        sessionStorage.setItem('second','yes')
+        return replay
+      })
+      if(film)await saveMovie(page,file+'-first')
+      await page.reload({waitUntil:'domcontentloaded'})
+      await page.waitForFunction(()=>!!window.trial,undefined,{timeout:30000})
+      await page.mouse.click(30,20)
+      await page.waitForTimeout(750)
+    }
     const graphics=await page.evaluate(()=>{
       const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2')
       const ext=gl.getExtension('WEBGL_debug_renderer_info')
@@ -112,7 +131,7 @@ async function test(name,i){
     const motion=windowOf(.5,settle||Infinity)
     const measurements={overall:profile(times),active:profile(motion),last:profile(windowOf(settle+.25,Infinity)),
       script:profile(costs),solver:profile(solver.filter(d=>d>0))}
-    const report={...rest,label,stats,records,settle,measurements,film,errors,viewport,platform:cpus()[0].model,graphics,engine,version:browser.version(),
+    const report={...rest,label,stats,opening,records,settle,measurements,film,errors,viewport,platform:cpus()[0].model,graphics,engine,version:browser.version(),
       jsHeapMiB:sample.length?{before:sample[0],peak:Math.max(...sample),end:sample.at(-1)}:null}
     reports.push(report)
     await writeFile(file+'.json',JSON.stringify(report,null,2)+'\n')
@@ -127,6 +146,27 @@ async function test(name,i){
     assert.equal(stats.sim,'worker')
     if(name==='explore')assert.equal(records.length,0)
     else assert(records.length,'no structural damage')
+    if(name==='legacy')assert(result.replay.resumed&&result.replay.shots===0&&result.replay.final.parts>1,'old save stayed balanced on failed posts')
+    if(name==='saved'){
+      assert(opening.resumed&&opening.final.parts>1,'initial section did not break')
+      assert.deepEqual(result.replay.starting,opening.ending,'reloaded fragments changed')
+      assert(result.replay.reloaded&&result.replay.resumed,'storage was not reloaded')
+      const first=opening.trace[0]
+      assert.equal(first.aim,'rubble')
+      assert(Math.abs(first.range-first.visualDepth)<.69,'ray does not reach visible wall')
+      assert(!opening.ending.includes(first.part),'targeted panel survived')
+    }
+    if(name==='restrike'||name==='saved'){
+      const {trace,final,ending}=result.replay
+      assert(final.parts>1&&final.sleep,'section never settled')
+      assert(trace.some(e=>e.kind==='rubble'&&e.part&&!ending.includes(e.part)),'repeat hits did not retire a section')
+    }
+    if(name==='posts'){
+      const first=result.replay.trace[0]
+      assert.equal(first.aim,'post')
+      assert(first.posts>1&&first.posts===first.seen&&first.seen===first.visible,'support render, aim and physics disagree')
+      assert(result.replay.final.posts<first.posts,'bearing did not break')
+    }
     if(name==='partial')assert(records.some(s=>s.original===s.height&&s.damage),'should withstand partial damage')
     if(['right','left','cascade','multiple','stream'].includes(name)){
       assert(stats.topple>25,'expected overturning')

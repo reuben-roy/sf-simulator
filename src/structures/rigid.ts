@@ -138,6 +138,7 @@ export async function rigidWorld(){
     for(const ref of [listener,half,pos,rot,vec])J.destroy(ref)
   }
   return {box,compound,pose,remove,impulse,step,reset,dispose,
+    wake(body:Body){api.ActivateBody(body.native.GetID())},
     get count(){return bodies.size},
     get heap(){return J.HEAPU8.byteLength}}
 }

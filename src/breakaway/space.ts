@@ -18,6 +18,7 @@ export type Target={
   radius:number
   site?:Site
   piece?:number
+  bearing?:boolean
   box?:Cuboid
   corners?:V[]
   gables?:Gable[]

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {seeded} from '../terrain'
 import {clamp} from './space'
+import {stoneChip} from '../structures/scrap'
 
 type Cloud={p:T.Vector3;v:T.Vector3;radius:number;age:number;life:number;seed:number;style:number;alpha:number;depth:number}
 type Shard={p:T.Vector3;v:T.Vector3;size:T.Vector3;spin:T.Quaternion;q:T.Quaternion;floor:number;age:number;life:number;color:T.Color;style:number}
@@ -55,7 +56,8 @@ export function particles(scene:T.Scene,sun:T.Vector3){
       void main(){
         vec4 eye=viewMatrix*vec4(center.xyz,1.);
         local=position.xy;info=spec;light=mat3(viewMatrix)*sun;
-        visibility=smoothstep(.16,1.34,-eye.z/max(.08,center.w));
+        visibility=smoothstep(.26,1.57,-eye.z/max(.08,center.w));
+        if(spec.z>.5&&spec.z<4.5)visibility*=smoothstep(1.18,5.6,-eye.z);
         eye.xy+=position.xy*center.w;
         gl_Position=projectionMatrix*eye;
       }`,
@@ -82,14 +84,14 @@ export function particles(scene:T.Scene,sun:T.Vector3){
         vec3 rgb;
         if(mode<.5){
           // Radiant core, orange combustion, then rolling soot.
-          float heat=clamp(1.54-2.34*age-.54*d+(detail-.58)*1.97-.16*local.y,0.,1.);
-          vec3 cold=mix(vec3(.038,.039,.044),vec3(.32,.292,.255),shade);
+          float heat=clamp(1.37-2.24*age-.56*d+(detail-.51)*2.45-.16*local.y,0.,1.);
+          vec3 cold=mix(vec3(.018,.016,.014),vec3(.22,.181,.137),shade);
           vec3 flame=mix(vec3(1.86,.079,.002),vec3(4.4,.82,.023),smoothstep(.13,.69,heat));
           flame+=vec3(3.6,2.25,.68)*smoothstep(.67,.96,heat);
           rgb=mix(cold,flame,smoothstep(.04,.37,heat));
           a=max(a,pow(1.-d,2.)*(1.-age)*.86);
         }else if(mode<1.5){
-          rgb=mix(vec3(.073,.065,.059),vec3(.67,.544,.428),shade);
+          rgb=mix(vec3(.064,.052,.041),vec3(.53,.428,.338),shade);
           rgb+=vec3(.44,.16,.05)*pow(1.-age,5.);
         }else if(mode<2.5){
           rgb=mix(vec3(.16,.325,.42),vec3(1.42,1.61,1.68),shade);
@@ -98,7 +100,7 @@ export function particles(scene:T.Scene,sun:T.Vector3){
           rgb=mix(vec3(.021,.024,.031),vec3(.236,.219,.208),shade);
           rgb+=vec3(.26,.065,.003)*pow(1.-age,3.);
         }else if(mode<4.5){
-          rgb=mix(vec3(.23,.24,.237),vec3(.96,.91,.816),shade);
+          rgb=mix(vec3(.11,.097,.082),vec3(.71,.639,.517),shade);
         }else{
           a=pow(1.-sqrt(d),2.6);
           rgb=vec3(6.4,2.13,.413)*(.91+.19*g.r);
@@ -110,7 +112,7 @@ export function particles(scene:T.Scene,sun:T.Vector3){
   })
   const cloud=new T.Mesh(quad,mat)
   cloud.frustumCulled=false;cloud.renderOrder=8
-  const solid=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),fragments)
+  const solid=new T.InstancedMesh(stoneChip(),new T.MeshLambertMaterial({side:T.DoubleSide}),fragments)
   const hot=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial(),fragments)
   for(const m of [solid,hot]){
     m.count=0;m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage)

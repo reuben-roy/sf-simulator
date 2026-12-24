@@ -30,13 +30,47 @@ export function effects(stage:Stage){
     const a=rand()*Math.PI*2
     return vec(r*Math.sin(a),y,r*Math.cos(a))
   }
+  // Ballistic ribbons of smoke trace hot fragments thrown by a blast.
+  // Emission is distance based so a low frame rate cannot leave holes.
+  const jets:{p:T.Vector3;v:T.Vector3;floor:number;age:number;life:number;scale:number}[]=[]
+  function fans(p:T.Vector3,k:number,count:number){
+    if(p.distanceToSquared(stage.camera.position)>223**2)return
+    const floor=lot.floor(p.x,p.z)
+    for(let j=0;j<count&&jets.length<31;j++){
+      const v=radial((6+rand()*21)*k,(5+rand()*21)*k)
+      const a=p.clone().addScaledVector(v,.047)
+      jets.push({p:a,v,floor,age:0,life:.46+rand()*.85,scale:k*(.34+rand()*.72)})
+    }
+  }
+  function cinders(dt:number){
+    for(let i=jets.length-1;i>=0;i--){
+      const q=jets[i]
+      q.age+=dt
+      if(q.age>=q.life||q.p.y<=q.floor){jets.splice(i,1);continue}
+      q.v.y-=dt*18;q.v.multiplyScalar(Math.exp(-dt*.51))
+      const k=q.scale*(1-q.age/q.life)
+      const stride=Math.max(.08,k*.49)
+      const steps=Math.min(4,Math.ceil(dt*q.v.length()/stride))
+      for(let j=0;j<steps;j++){
+        q.p.addScaledVector(q.v,dt/steps)
+        if(k<.087)continue
+        const v=q.v.clone().multiplyScalar(.037)
+        fx.puff(q.p,v,(1.12+rand()*.88)*k,.52+rand()*.51,3,.81)
+        if(j===0){
+          fx.puff(q.p,v.clone(),k*(.63+rand()),.234,0,.94)
+          fx.shard(q.p,q.v.clone().multiplyScalar(.71).add(radial(3,rand()*3)),.036,.32,.04,0xffad47,q.floor,.24,1)
+        }
+      }
+    }
+  }
   function burst(p:T.Vector3,k=1){
+    fans(p,k,Math.round(k*6))
     fx.flash(p,740*k*k,.49)
-    fx.puff(p,vec(0,1,0),8.1*k,.238,5,1.1)
+    fx.puff(p,vec(0,1,0),6.48*k,.213,5,1.14)
     for(let i=0;i<19;i++){
       const v=radial(k*(2+rand()*6),k*(2+rand()*7))
       const point=p.clone().addScaledVector(v,.082)
-      fx.puff(point,v,(3.25+rand()*3.76)*k,1.13+rand()*1.72,0,.966,rand()*.151)
+      fx.puff(point,v,(2.86+rand()*3.42)*k,.91+rand()*1.37,0,.953,rand()*.151)
     }
     const floor=lot.floor(p.x,p.z)
     for(let j=0;j<8;j++){
@@ -87,7 +121,7 @@ export function effects(stage:Stage){
   function shear(p:T.Vector3){
     if(p.distanceToSquared(stage.camera.position)>232**2)return
     glass.emit(p,ground(p.x,p.z),.9,64)
-    for(let i=0;i<6;i++)fx.puff(p.clone().add(radial(rand()*3,rand()*3)),radial(4,rand()*5-2),5+rand()*9,3.3+rand()*1.74,i%3?4:1,.63,rand()*.28)
+    for(let i=0;i<3;i++)fx.puff(p.clone().add(radial(rand()*1.6,rand()*1.7)),radial(4,rand()*4-2),2.72+rand()*4.6,1.32+rand()*1.49,i%3?4:1,.36,rand()*.23)
   }
   function impact(p:T.Vector3,speed:number,mass=95){
     const scale=clamp(Math.cbrt(mass/170),.16,1)
@@ -95,12 +129,13 @@ export function effects(stage:Stage){
     const base=ground(p.x,p.z)
     const big=speed>10&&mass>52
     const pulse=big?Math.min(2.36,speed/9)*scale:k
-    const count=big?14:4
+    const count=big?12:3
+    if(big||k>.66&&speed>8)fans(p,pulse*.73,big?4:2)
     for(let i=0;i<count;i++){
       const v=radial(pulse*(4+rand()*10),pulse*(1.5+rand()*4))
       const u=p.clone().addScaledVector(v,big?.25:.088)
-      fx.puff(u,v,(3+rand()*5)*pulse,(big?3.7:1.15)+rand()*1.52,1,.59,rand()*.47)
-      if(big&&i%2)fx.puff(u.clone(),radial(pulse*4,1.4+rand()*5),pulse*(4+rand()*5),5+rand()*2,4,.43,rand()*.8)
+      fx.puff(u,v,(2.2+rand()*4.8)*pulse,(big?2.9:1.15)+rand()*1.11,1,.49,rand()*.47)
+      if(big&&i%2)fx.puff(u.clone(),radial(pulse*4,1.4+rand()*5),pulse*(3+rand()*4),2.8+rand()*1.7,4,.33,rand()*.8)
     }
     glass.emit(p,base,pulse,big?198:Math.ceil(34*scale))
     chips(p,base,Math.ceil(6*k),false,k*.84)
@@ -123,17 +158,19 @@ export function effects(stage:Stage){
     }else if(t.kind==='building'||t.kind==='bridge'||t.kind==='viaduct'||t.kind==='pylon'){
       burst(hit,.94)
       const high=t.top-hit.y
-      chips(hit,flat,100,false)
+      chips(hit,flat,96,false)
+      glass.emit(hit,flat,1.55,144)
       for(let i=0;i<Math.min(76,14+size*(t.kind==='building'?1.57:.54));i++){
         const a=t.points[i%t.points.length],b=t.points[(i+1)%t.points.length],f=rand()
         const x=a[0]+(b[0]-a[0])*f,z=a[1]+(b[1]-a[1])*f
         const c=vec(x,Math.max(hit.y,ground(x,z))+.36,z)
         const v=vec(x-t.x,0,z-t.z).normalize().multiplyScalar(rand()*8+2);v.y=1.3+rand()*4.14
-        fx.puff(c,v,clamp(size*.45,3,8)+rand()*4,3+rand()*3.1,1,.83,.274+rand()*1.67)
+        fx.puff(c,v,clamp(size*.26,2,4.3)+rand()*2.12,1.45+rand()*1.72,1,.56,.11+rand()*.78)
         if(i%4===0){
           c.y=hit.y+Math.min(high,5.6)*rand()
           chips(c,flat,6,false)
-          fx.puff(c,radial(3.5,1.8),6.34,3.2,3,.6,rand()*.66)
+          fx.puff(c,radial(3.5,1.8),4.13,2.36,3,.49,rand()*.48)
+          glass.emit(c,flat,.69,27)
         }
       }
       shake=Math.max(shake,.49)
@@ -170,11 +207,11 @@ export function effects(stage:Stage){
       fx.puff(f.p.clone().add(radial(rand()*1.5,.21)),radial(1.5,3.4),k*(2.25+rand()),1.42,0,.86)
       fx.puff(f.p,radial(2,6.48),k*(3.26+rand()*2.2),4.93,3,.86,.28)
     }
-    glass.tick(dt);fx.tick(dt,stage.camera)
+    cinders(dt);glass.tick(dt);fx.tick(dt,stage.camera)
   }
   function reset(){
     for(const {run}of ongoing)run.dispose()
-    fire.length=ongoing.length=0
+    jets.length=fire.length=ongoing.length=0
     glass.clear();fx.reset();shake=slow=0
   }
   return {fx,shear,impact,breakApart,burst,ricochet,tick,reset,

@@ -17,7 +17,7 @@ export class Neighbourhood{
   private dirty=false
   constructor(private ledger:Ledger){}
   resume(){
-    const unfinished=[...this.ledger.records.values()].filter(d=>d.pieces.some(p=>!p.sleeping)||d.state.lean)
+    const unfinished=[...this.ledger.records.values()].filter(d=>d.pieces.some(p=>!p.sleeping)||d.state.lean||d.state.bearings&&!d.state.bearings.loss)
     if(!unfinished.length)return false
     for(const s of this.ledger.context){
       this.sites.set(s.id,s);this.surrounding.set(s.id,s)

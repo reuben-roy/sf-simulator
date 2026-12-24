@@ -22,7 +22,7 @@ export async function destruction(stage:Stage,listen:Listen){
   const {lot,scene,camera}=stage
   const cache=new Map<string,Skin>(),cut=new Map<string,string>()
   const debris=new Map<number,Target>()
-  const visuals=new Wreckage(scene)
+  const visuals=new Wreckage(scene,stage.air)
   const queue:Command[]=[]
   const [shelf,client]=await Promise.all([
     Ledger.open(()=>listen.note('City damage will only last for this session. Storage is unavailable.')),
@@ -43,6 +43,7 @@ export async function destruction(stage:Stage,listen:Listen){
       const block=shelf.getPiece(t.piece)
       if(!block)return
       const site=shelf.records.get(block.site)!.site
+      if(mode==='direct')shelf.focusOn(site.id)
       district.track(site);queue.push({type:'kick',id:t.piece,blow})
     }else{
       const site=siteFor(t)
@@ -65,7 +66,7 @@ export async function destruction(stage:Stage,listen:Listen){
   }
   function applyShell(data:Snapshot,t:Target){
     const {state,site}=data
-    const signature=state.top+'|'+state.damage.filter(d=>d[1]===1).map(d=>d[0]).join(',')
+    const signature=state.top+'|'+state.damage.filter(d=>d[1]===1).map(d=>d[0]).join(',')+'|'+(state.bearings?.points.length??0)
     if(cut.get(site.id)===signature)return
     if(state.top===site.size[1]&&!state.damage.some(d=>d[1]===1))return
     const skin=skinFor(data,t)

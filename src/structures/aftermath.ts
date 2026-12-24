@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type {Outdoors} from '../outdoors'
 import {type Collider} from '../buildings'
 import {type Block,hide} from '../breakaway/backlot'
 import {type Incidents,damaged} from './city'
@@ -6,7 +7,7 @@ import {siteID} from './model'
 import {isFixture,keyForPart} from './catalog'
 import {capture,type Skin} from './facade'
 import {Wreckage} from './wreckage'
-import {cuboid,standing} from './shapes'
+import {cuboid,standing,postBounds} from './shapes'
 import {streetCollider,corners} from './rubble'
 import {distance,type XY} from '../terrain'
 import {type Station} from '../fuel'
@@ -15,8 +16,8 @@ import {obstacle} from '../locomotion'
 
 // The residents see the same cuts and actual settled bodies as Vale.
 // There is no rigid-body scene or fracture solver running on their walk.
-export function aftermath(scene:T.Scene,city:Incidents){
-  const visuals=new Wreckage(scene)
+export function aftermath(scene:T.Scene,city:Incidents,air:Outdoors){
+  const visuals=new Wreckage(scene,air)
   function apply(area:Block,center:XY){
     const sites=new Set<string>(),pieces=new Set<number>()
     const exclude=new Set<Collider>()
@@ -49,7 +50,7 @@ export function aftermath(scene:T.Scene,city:Incidents){
       hide(segments)
       sites.add(id);local.set(id,skin)
       visuals.shell(skin,state)
-      for(const b of standing(site,state)){
+      for(const b of [...standing(site,state),...postBounds(state)]){
         const wall=streetCollider(corners(cuboid(site,b)))
         if(wall)pile.push(wall)
       }

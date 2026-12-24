@@ -12,7 +12,7 @@ import {pickup} from '../driving'
 import {Space,prism,rectangle,type Target} from './space'
 import {plots} from '../structures/yard'
 import {isFixture,outline} from '../structures/catalog'
-import {standing,cuboid} from '../structures/shapes'
+import {standing,cuboid,postBounds} from '../structures/shapes'
 import {type Site,type State,type Bounds} from '../structures/model'
 import {corners,streetCollider} from '../structures/rubble'
 
@@ -46,6 +46,7 @@ export const stops=[
   {label:'Mission Bay',sub:'Low flight over the rail yards',x:1152,z:593,yaw:-.6,pitch:-.49,air:104},
   {label:'Breakwater Yard',sub:'Towers and elevated spans',x:3850,z:2820,yaw:-2.678,pitch:.171,air:0},
   {label:'Western crossing',sub:'Above the Bay Bridge',x:3290,z:-2614,yaw:2.438,pitch:-.44,air:117},
+  {label:'23rd Street',sub:'Street-level demolition',x:292.996,z:1778.066,yaw:-.436,pitch:-.0003,air:0},
 ]
 
 const circle=(x:number,z:number,r:number):XY[]=>Array.from({length:16},(_,i)=>[x+r*Math.sin(i*Math.PI/8),z+r*Math.cos(i*Math.PI/8)])
@@ -276,12 +277,14 @@ export class Backlot extends Space{
   }
   reshape(t:Target,site:Site,state:State){
     this.clear(t)
-    if(!state.top)return
+    if(!state.top&&!state.bearings)return
     this.broken.delete(t.key)
     const obstacles:Collider[]=[]
-    const pieces=standing(site,state)
+    const shell=standing(site,state)
+    const pieces=[...shell,...postBounds(state)]
     for(const [i,b] of pieces.entries()){
       const part=this.segment(t,site,b,!i)
+      if(i>=shell.length)part.bearing=true
       this.proxy(part,t)
       const wall=streetCollider(part.corners??corners(cuboid(site,b)))
       if(wall)obstacles.push(wall)

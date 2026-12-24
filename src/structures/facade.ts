@@ -4,6 +4,7 @@ import {seeded} from '../terrain'
 import {type Site,type V,type Bounds,type State,whole,center,extent,clamp,isPost} from './model'
 import {damageCells} from './lattice'
 import {ledges} from './shapes'
+import {ruins} from './scrap'
 
 type Surface={material:T.Material;triangles:Float32Array;boxes:Float32Array}
 export type Skin={site:Site;surfaces:Surface[];prop?:T.Object3D}
@@ -230,7 +231,7 @@ function exposed(m:Batch,s:Site,b:Bounds,loose:boolean,detail:boolean){
 
 // Child groups rotate about their own physical centre. Materials are shared
 // with the intact city, geometry is private to the cut.
-export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,detail=true,generation=0){
+export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,detail=true,generation=0,compact=false){
   const {site}=skin
   const root=new T.Group(),pieces=new T.Group(),shell=new Batch()
   const holes=state?.damage.length?damageCells(site,state).filter(g=>g.loss>=1).map(g=>g.bounds):[]
@@ -238,8 +239,8 @@ export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,deta
   pieces.position.set(-mid[0],-mid[1],-mid[2]);root.add(pieces)
   if(bounds.hi[1]>.01){
     const frame=edges(site,bounds)
-    for(const source of skin.surfaces){
-      const part=prepare(source,frame,holes.map(b=>edges(site,b)),state?1:Math.max(.55,.96-generation*.16))
+    if(!compact)for(const source of skin.surfaces){
+      const part=prepare(source,frame,holes.map(b=>edges(site,b)),state?1:Math.max(.68,.96-generation*.104))
       if(part)pieces.add(part)
     }
     if(skin.prop&&!generation){
@@ -250,7 +251,8 @@ export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,deta
     const house=site.kind==='building'
     if(house){
       if(!state||state.top<site.size[1]||!skin.surfaces.length){
-        if(!state||!skin.surfaces.length)exposed(shell,site,bounds,true,detail)
+        if(generation||compact)ruins(shell,site,bounds,detail,compact)
+        else if(!state||!skin.surfaces.length)exposed(shell,site,bounds,true,detail)
         else {
           const cap={lo:[...bounds.lo] as V,hi:bounds.hi}
           cap.lo[1]=Math.max(0,cap.hi[1]-.38)
@@ -258,7 +260,8 @@ export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,deta
         }
       }
       for(const gap of holes)openBay(shell,site,gap,holes)
-    }else if(!pieces.children.length||generation>0&&!isPost(site))exposed(shell,site,bounds,true,detail)
+    }else if(generation&&!isPost(site))ruins(shell,site,bounds,detail,compact)
+    else if(!pieces.children.length)exposed(shell,site,bounds,true,detail)
   }
   if(state?.bearings)for(const {p,size} of ledges(site,state)){
     const dx=p[0]-site.base[0],dz=p[2]-site.base[2],c=Math.cos(site.yaw),s=Math.sin(site.yaw)

@@ -11,6 +11,7 @@ import {type Act} from '../world'
 import {type XY,nearest,distance,along,contains} from '../terrain'
 import properties from './properties.json'
 import {outline} from './catalog'
+import {ledges} from './shapes'
 
 const leases:Record<string,string>=properties
 export const damaged=({state,site}:Snapshot)=>state.top<site.size[1]||state.damage.some(d=>d[1]>=1)
@@ -52,6 +53,10 @@ export class Incidents{
       const walls:Collider[]=[]
       const radius=Math.hypot(site.size[0],site.size[2])*.5
       let reach=radius
+      for(const b of ledges(site,data.state)){
+        const wall=streetCollider(corners(b))
+        if(wall)walls.push(wall)
+      }
       for(const p of pieces){
         const wall=streetCollider(corners(oriented(p)))
         if(wall){walls.push(wall);reach=Math.max(reach,distance(at,[wall.x,wall.z])+wall.r)}

@@ -99,7 +99,13 @@ export class Ledger{
     }
     for(const block of frame.spawned){
       const record=this.records.get(block.site)
-      if(!record||this.pieces.has(block.id))continue
+      if(!record)continue
+      const existing=this.pieces.get(block.id)
+      if(existing){
+        existing.scars=block.scars
+        changed(record)
+        continue
+      }
       const piece:Debris={...block,p:[0,0,0],q:[0,0,0,1],v:[0,0,0],w:[0,0,0],sleeping:false}
       record.pieces.push(piece);this.pieces.set(piece.id,piece)
       this.next=Math.max(this.next,piece.id+1)

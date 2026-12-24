@@ -4,7 +4,7 @@ import {buildLayout,bearing,type Layout,type Column} from './lattice'
 const g=9.81
 type Load={vertical:number;centre:XZ;reactions:Float64Array;survivors:number[];pivot:XZ;ratio:number;moment:number;resistance:number}
 export type Failure={
-  low:number;high:number;top:number;seats:XZ[]
+  low:number;high:number;top:number;seats:XZ[];wear:number[]
   direction:V;point:V;arm:number;weight:number
 }
 export type Report={failure?:Failure;yielded:number;unstable:boolean;changed:boolean}
@@ -34,9 +34,13 @@ function distribute(columns:Column[],capacity:Float64Array,load:Float64Array,cen
   let remaining=0
   for(const i of active)remaining+=capacity[i]
   for(const i of active)forces[i]+=(total*capacity[i]/remaining-forces[i])*stiffness
+  return equilibrium(columns,capacity,forces,active,centre,total)
+}
+
+export function equilibrium(columns:Pick<Column,'x'|'z'>[],capacity:Float64Array,forces:Float64Array,active:Set<number>,centre:XZ,total:number){
   // Project the tributary loads onto force and moment equilibrium. Posts
   // only take compression. Drop unloaded bearings and solve the residual.
-  const reactions=new Float64Array(n)
+  const reactions=new Float64Array(columns.length)
   while(active.size){
     let mass=0,x=0,z=0,original=0
     for(const i of active){
@@ -182,6 +186,7 @@ export class Structure{
     const direction:V=arm>.001?turn([dx/arm,0,dz/arm],yawQ(site.yaw)):[0,0,0]
     const point=world(site,[load.pivot[0],low,load.pivot[1]])
     const seats=load.survivors.map((i):XZ=>[columns[i].x,columns[i].z])
+    const wear=load.survivors.map(i=>this.loss[k*columns.length+i])
     const post=isPost(site)
     const high=site.clearance??(post||!isFrame(site)?0:low+Math.min((top-low)*.28,(floors[k+1]-low)*.91))
     if(this.last&&site.kind!=='building'&&!arm){
@@ -191,7 +196,7 @@ export class Structure{
     this.loss.fill(0,k*columns.length)
     for(const y of this.stressed)if(y>=k)this.stressed.delete(y)
     this.lean=0
-    return {low,high,top,seats,direction,point,arm,weight:load.vertical}
+    return {low,high,top,seats,wear,direction,point,arm,weight:load.vertical}
   }
   advance(dt:number):Report{
     const {layout:{columns,floors},material}=this
