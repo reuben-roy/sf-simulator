@@ -54,6 +54,16 @@ async function play(touch){
     }).map(el=>el.ariaLabel))
     assert.equal(await page.locator('.bw-weapon').count(),3)
     assert.deepEqual(blocked,[])
+    const overlaps=await page.locator('.bw-rack,.bw-scan,.bw-use,.bw-commands button,.bw-stick,.bw-reticle svg')
+      .evaluateAll(nodes=>nodes.flatMap((node,i)=>{
+        const a=node.getBoundingClientRect()
+        return nodes.slice(i+1).filter(el=>{
+          const b=el.getBoundingClientRect()
+          return Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&
+                 Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1
+        }).map(el=>[node.getAttribute('class'),el.getAttribute('class')])
+      }))
+    assert.deepEqual(overlaps,[])
   }
   try{
     const launch=file&&file.endsWith('13-crossfire.html')?url:new URL('?scene=breakaway&start=second',url).href
@@ -81,13 +91,14 @@ async function play(touch){
       assert.equal((await read()).rounds,'5')
       await travel(/Skyline drop/,'skyline')
       await select('2','Machine gun','machine')
-      await button('Chute').tap();await see('mode','chute')
+      await button('Chute').tap();await see('mode','chute');await active()
       const shots=+(await read()).shot
       await button('Fire').tap()
       await see('shot',shots+1)
       await snap('chute')
       await travel(/Embarcadero/,'drive');await see('mode','car')
       await select('3','Scattergun','scatter')
+      await active()
       await button('Fire').tap();await see('rounds','4')
       await snap('drive')
     }else{
@@ -96,6 +107,7 @@ async function play(touch){
       await key('r');await see('glass',1);await see('rounds','44')
       assert.equal((await read()).panesBroken,'0')
       await page.waitForTimeout(443);await snap('crack')
+      assert.equal(await page.locator('.bw-first span').count(),0,'tutorial still covering the view after firing')
       await key('r');await see('panesBroken',1)
       assert.equal((await read()).shattered,'0')
       await page.waitForTimeout(1021);await snap('pane')
@@ -143,7 +155,10 @@ async function play(touch){
       await select('2','Machine gun','machine')
       await travel(/South Park/,'roof')
       await see('aim','tank')
-      await hold(()=>see('stunts','tank,building'))
+      await hold(()=>page.waitForFunction(()=>{
+        const done=document.querySelector('.bw-world').dataset.stunts.split(',')
+        return done.includes('tank')&&done.includes('building')
+      }))
       assert.ok(!(await read()).stunts.includes('turret'))
       await key('e');await see('mode','turret')
       await key('3');await page.waitForTimeout(160)

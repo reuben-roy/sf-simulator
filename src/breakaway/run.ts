@@ -24,7 +24,7 @@ export type Command=Weapon|'cycle'|'hook'|'space'|'suit'|'interact'|'drive'|'fir
 export type Control=Command|'up'|'down'|'left'|'right'|'sprint'|'brake'|'zoom'
 export type View={
   mode:Motion|'turret'|'car';overview:boolean;wide:boolean;aim:string;distance:number;action:string;actionKey:string
-  points:number;best:number;multi:number;remaining:number;accomplished:string[];goal:string;stunt:string
+  fired:boolean;points:number;best:number;multi:number;remaining:number;accomplished:string[];goal:string;stunt:string
   message:string;feedback:string;speed:number;height:number;ammo:number;cooling:boolean
   weapon:Weapon;rounds:number;reloading:boolean
   hit:boolean;hidden:boolean;audible:boolean;locked:boolean;weather:string;area:string;stop:number;ride:string
@@ -405,7 +405,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
       mode:which,overview:which==='foot'&&atYard(),wide:!!wide,aim,distance:Math.round(focus.distance),
       action:gun?'Leave turret':car?Math.abs(car.speed)>4?'Eject':'Get out':nearGun?'Use turret':nearCar?'Drive '+modelsByName[parkedModel(nearCar.car!)]:'',
       actionKey:gun?'E':car?'F':nearGun?'E':'F',
-      points:score.points,best:score.best,multi:score.streak,remaining:score.remaining,accomplished:[...score.ticked],
+      fired:shots.shots>0,points:score.points,best:score.best,multi:score.streak,remaining:score.remaining,accomplished:[...score.ticked],
       ...score.objective(which,locations[stop]),
       message:messageTime>0?message:'',feedback:score.ttl>0?score.last:'',
       height:Math.max(0,Math.round(p.p.y-floor)),speed:Math.round(p.pace*2.237),

@@ -208,7 +208,7 @@ function HUD({v,c}:{v:View;c:NonNullable<Controls>}){
       {badge('C',v.mode==='suit'?'Fold wings':'Wingsuit','suit',<Wind/>)}
       <HoldButton control="fire" controls={c} label="Fire" className="bw-key bw-fire"><Target/><span>Fire</span><kbd>R</kbd></HoldButton>
     </div>
-    <div class="bw-first">{!v.points&&foot&&!v.feedback&&!v.message&&<span><MousePointer2 size={15}/>{v.locked?'Move to aim · Click to fire':'Click a target to fire · Drag to aim'}</span>}</div>
+    <div class="bw-first">{!v.fired&&!v.points&&foot&&!v.feedback&&!v.message&&<span><MousePointer2 size={15}/>{v.locked?'Move to aim · Click to fire':'Click a target to fire · Drag to aim'}</span>}</div>
     <Stick c={c}/>
   </>
 }
