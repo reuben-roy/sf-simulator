@@ -49,13 +49,15 @@ export async function stage(canvas:HTMLCanvasElement){
   const reduce=matchMedia('(prefers-reduced-motion: reduce)')
   const lens=new Lens(renderer,air,software)
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(61,1,.064,12000)
+  const aimView=camera.clone()
+  aimView.visible=false
   const fog=new T.FogExp2(0xcadce6,.00052)
   scene.background=fog.color;scene.fog=fog
   const sky=marineSky(fog.color,air),sun=new T.DirectionalLight(),light=new T.HemisphereLight()
   scene.add(sky,sun,sun.target,light)
   const mat={
     paint:mineral(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),air),
-    windows:facades(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,map:frontages()}),air),
+    windows:facades(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,map:frontages()}),air,aimView),
     signs:letteringMaterial,roofs:membrane(air),
   }
   preparePaving(mat.paint,air);prepareForest(mat.paint,air);prepareGrass(mat.paint,air)
@@ -210,7 +212,8 @@ export async function stage(canvas:HTMLCanvasElement){
       range=back.length();back.divideScalar(range)
     }
     const wall=lot.cast(cameraGoal,back,range,gun?.key)
-    const room=Math.max(.105,wall.distance-.135)
+    const clearance=.135
+    const room=Math.max(.105,wall.distance-clearance)
     camera.position.copy(cameraGoal).addScaledVector(back,room)
     camera.position.y=Math.max(camera.position.y,lot.floor(camera.position.x,camera.position.z)+.2)
     let pitch=p.pitch
@@ -227,6 +230,17 @@ export async function stage(canvas:HTMLCanvasElement){
     const fov=(narrow?68:58)+(limit?0:Math.min(12,p.pace*.27))-(zoom?15:0)
     camera.fov=smooth(camera.fov,wide?Math.max(fov,wide-rise*.24):fov,7.8,mix)
     camera.updateProjectionMatrix();camera.updateMatrixWorld()
+    // Start streaming only the shop detail that will be visible when the
+    // shoulder camera finishes moving. A narrow viewport can take half a
+    // second to cross the pixel threshold if we wait for the actual lens.
+    aimView.visible=close
+    if(close){
+      aimView.fov=fov
+      aimView.aspect=camera.aspect
+      aimView.position.set(x-Math.cos(p.yaw)*shoulder,y+aimHeight,z+Math.sin(p.yaw)*shoulder)
+        .addScaledVector(back,Math.min(room,reach-clearance))
+      aimView.quaternion.copy(camera.quaternion)
+    }
     avatar.root.visible=!car&&room>.79
     if(!car)avatar.animate(p,time,dt,kick,gun?p.yaw:undefined)
     feet.visible=!car&&!airborne

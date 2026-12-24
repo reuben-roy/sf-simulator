@@ -4,6 +4,7 @@ import {reflectionUniforms} from './street-reflections'
 import {officeGlass} from './office-glass'
 import {retailShader} from './shop-glass'
 import { photo } from './pack'
+import {shopPhotos,stageShopTextures} from './shop-upload'
 
 export type Outdoors = Awaited<ReturnType<typeof outdoors>>
 
@@ -53,22 +54,35 @@ export function districtShader(s:T.WebGLProgramParametersWithUniforms,air:Outdoo
     'districtPosition=(modelMatrix*vec4(transformed,1.)).xyz;\n#include <project_vertex>')
   s.fragmentShader=commonGLSL+s.fragmentShader
 }
-export function facades(m:T.MeshLambertMaterial,air:Outdoors) {
+export function facades(m:T.MeshLambertMaterial,air:Outdoors,aimView?:T.PerspectiveCamera) {
   const reflections=reflectionUniforms()
   const insideShops={value:null as T.Texture|null},paintedSigns={value:null as T.Texture|null},readyShop={value:0}
   let quality=0,requested=0,checking=0,disposed=false
-  function load(level:number){
+  let release:(()=>void)|undefined
+  function load(renderer?:T.WebGLRenderer){
+    const level=renderer?2:1
     requested=level
-    const size=level===1?'-small':''
-    Promise.all([photo('displays'+size),photo('signs'+size)]).then(([inside,signs])=>{
-      if(disposed||quality>=level)return
+    function apply(inside:T.Texture,signs:T.Texture){
       insideShops.value=inside
       paintedSigns.value=signs
       readyShop.value=1
       quality=level
-    }).catch(()=>{if(requested===level){requested=quality;checking=performance.now()+6000}})
+    }
+    function retry(){
+      requested=quality
+      checking=performance.now()+6000
+    }
+    if(renderer){
+      shopPhotos().then(maps=>{
+        if(!disposed)release=stageShopTextures(renderer,maps,apply,retry)
+      }).catch(retry)
+    }else{
+      Promise.all([photo('displays-small'),photo('signs-small')]).then(maps=>{
+        if(!disposed)apply(...maps)
+      }).catch(retry)
+    }
   }
-  m.addEventListener('dispose',()=>{disposed=true})
+  m.addEventListener('dispose',()=>{disposed=true;release?.();release=undefined})
   m.onBeforeRender=(renderer,_s,camera,_geometry,obj)=>{
     reflections.select(_geometry)
     const shops=obj.userData.panes as Pane[]|undefined
@@ -76,13 +90,18 @@ export function facades(m:T.MeshLambertMaterial,air:Outdoors) {
     const now=performance.now()
     if(checking>now)return
     checking=now+157
-    if(!requested){load(1);return}
+    if(!requested){load();return}
     if(!quality||renderer.capabilities.maxTextureSize<3072)return
     const dest=renderer.getRenderTarget()
     const {width,height}=dest||renderer.domElement
-    if(needCloseups(shops,camera,width,height))load(2)
+    if(aimView?.visible){
+      aimView.updateProjectionMatrix()
+      aimView.updateMatrixWorld()
+      camera=aimView
+    }
+    if(needCloseups(shops,camera,width,height))load(renderer)
   }
-  load(1)
+  load()
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,{insideShops,paintedSigns,readyShop,wallMap:reflections.wallMap,wallOrigin:reflections.wallOrigin,
       crackedGlass:reflections.crackedGlass,paneCount:reflections.paneCount})
