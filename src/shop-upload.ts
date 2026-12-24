@@ -11,8 +11,8 @@ const decoder=`
 onmessage=async({data})=>{
   try{
     const maps=[]
-    for(const blob of data){
-      const bitmap=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none'})
+    for(const source of data){
+      const bitmap=source instanceof ImageBitmap?source:await createImageBitmap(source,{premultiplyAlpha:'none',colorSpaceConversion:'none'})
       const {width,height}=bitmap
       const ctx=new OffscreenCanvas(width,height).getContext('2d',{willReadFrequently:true})
       ctx.drawImage(bitmap,0,0)
@@ -25,7 +25,23 @@ onmessage=async({data})=>{
 }
 `
 
+// On an opaque file origin WebKit can't reopen WebP blobs in workers.
+// Decode in the document and transfer the finished bitmaps instead.
+async function localBitmap(file:Blob){
+  const url=URL.createObjectURL(file)
+  try{
+    const image=new Image()
+    image.decoding='async'
+    image.src=url
+    await image.decode()
+    return await createImageBitmap(image,{premultiplyAlpha:'none',colorSpaceConversion:'none'})
+  }finally{URL.revokeObjectURL(url)}
+}
+
 async function decode(files:ArrayBuffer[]):Promise<[Sheet,Sheet]>{
+  const blobs=files.map(data=>new Blob([data],{type:'image/webp'}))
+  const bitmaps=location.protocol==='file:'&&navigator.vendor.startsWith('Apple')
+    ?await Promise.all(blobs.map(localBitmap)):undefined
   const url=URL.createObjectURL(new Blob([decoder],{type:'text/javascript'}))
   try{
     const worker=new Worker(url,{name:'Meanwhile SF · shop windows'})
@@ -34,7 +50,7 @@ async function decode(files:ArrayBuffer[]):Promise<[Sheet,Sheet]>{
         worker.onmessage=({data})=>data?resolve(data):reject()
         worker.onmessageerror=reject
         worker.onerror=e=>{e.preventDefault();reject()}
-        worker.postMessage(files.map(data=>new Blob([data],{type:'image/webp'})))
+        worker.postMessage(bitmaps??blobs,bitmaps??[])
       })
     }finally{worker.terminate()}
   }finally{URL.revokeObjectURL(url)}

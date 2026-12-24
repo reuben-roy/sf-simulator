@@ -139,7 +139,7 @@ Open the address printed by the start command. The server picks up new builds wh
 - `npm run test:windows` compares the original facade with the furnished view, moves along it, reloads and checks offline and touch play.
 - `npm run test:map-performance` measures six map opens, pan, wheel and touch zoom and directions to 279 Seneca Ave. It uses 4× CPU slowdown for the phone layout in Chromium. Add `-- dist/index.html` to test the offline game.
 - `npm run test:crossfire` checks keyboard and touch weapon selection, sustained fire and reloads, glass damage after a round trip and a page reload, and switching in flight and from a car. It also accepts `--live` or a standalone HTML path.
-- `npm run test:shop-upload` reads the shop windows and signs back from WebGL at three mip levels. It checks close aiming, cancellation, texture disposal and both worker and main-thread decoding. Use `PW_CHANNEL=webkit` to check WebKit.
+- `npm run test:shop-upload` reads the shop windows and signs back from WebGL at three mip levels. It checks close aiming, cancellation, texture disposal, worker and main-thread decoding, and opening the embedded images from a local file. Use `PW_CHANNEL=webkit` to check WebKit.
 - `npm run test:breakaway` exercises flight, driving, destruction, all six stunts, touch controls and returning to an unchanged resident save. It also accepts the offline file path.
 - `npm run test:aftermath` tests an interrupted collapse, visiting the scene as a resident, switching lives, reloading and resetting. Add `-- --mobile` for a narrow touch layout.
 - `npm run test:destruction -- --repeat=2` exercises 17 scenarios. Use `--film` in a separate pass to record them. `npm run test:engines` runs the Jolt and Rapier comparison.

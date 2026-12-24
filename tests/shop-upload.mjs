@@ -1,9 +1,14 @@
 // Exercise the live material, including disposal mid-upload. Read back the
 // GPU textures so an empty, flipped or out-of-order strip can't pass on timing.
 import assert from 'node:assert/strict'
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {pathToFileURL} from 'node:url'
 import {build} from 'esbuild'
 import {chromium,webkit} from 'playwright'
 import {serve} from '../tools/serve.mjs'
+import {gamePage} from './game-page.mjs'
 
 const engine=process.env.PW_CHANNEL||'chrome'
 const bundle=await build({
@@ -17,14 +22,19 @@ const bundle=await build({
 })
 const browser=engine==='webkit'?await webkit.launch():await chromium.launch({channel:engine})
 const {server,url}=await serve()
-async function verify(fallback){
-  const page=await browser.newPage()
+async function verify(fallback,standalone){
+  const page=await gamePage(browser,{offline:!!standalone})
   if(fallback)await page.addInitScript(()=>{window.Worker=class {constructor(){throw Error('Worker disabled')}}})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',e=>{if(e.type()==='error')errors.push(e.text().slice(0,200))})
-  await page.route('**/shop.html',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}))
-  await page.goto(url+'shop.html')
+  if(standalone){
+    page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url())})
+    await page.goto(pathToFileURL(standalone).href)
+  }else{
+    await page.route('**/shop.html',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}))
+    await page.goto(url+'shop.html')
+  }
   await page.addScriptTag({content:bundle.outputFiles[0].text})
   const result=await page.evaluate(async()=>{
     const {T,facades,photo}=window.harness
@@ -132,10 +142,23 @@ async function verify(fallback){
   })
   assert.deepEqual(errors,[])
   assert.equal(result.raw,!fallback)
-  console.log(engine,fallback?'local decode':'worker decode',result)
+  console.log(engine,standalone?'offline':'web',fallback?'local decode':'worker decode',result)
   await page.close()
 }
 try{
   await verify(false)
   await verify(true)
+  // file:// has an opaque origin, even when an HTTP test also blocks the
+  // network. Use the same inert resource tags as the offline edition.
+  const dir=await mkdtemp(join(tmpdir(),'sf-shop-'))
+  try{
+    const path=join(dir,'shop.html')
+    let html='<!doctype html>'
+    for(const file of ['displays','signs','displays-small','signs-small']){
+      const data=await readFile('dist/web/'+file+'.webp','base64')
+      html+='<script type="application/octet-stream" id="data-'+file+'.webp">'+data+'</script>'
+    }
+    await writeFile(path,html)
+    await verify(false,path)
+  }finally{await rm(dir,{recursive:true,force:true})}
 }finally{await browser.close();server.close()}
