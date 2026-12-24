@@ -93,6 +93,51 @@ test('street tires limit rear slip through a bend and settle promptly on release
     }
   }
 })
+
+test('holding gas and steering completes a 25 mph street corner within 20 m in either direction',()=>{
+  // Drive to the end of the turn. Measuring rear slip on a short bend
+  // alone missed cars that went mostly straight under full power.
+  for(const body of Object.keys(bodies) as Body[])for(const wet of [false,true]){
+    const reaches=[-1,1].map(turn=>{
+      const v=car(11.18,0,body)
+      const label=body+' '+(wet?'wet':'dry')+(turn<0?' right':' left')
+      let reach=0,frames=0
+      while(v.yaw*turn<Math.PI/2&&frames++<180){
+        run(v,1/60,{turn,gas:1,wet})
+        reach=Math.max(reach,v.p[1]-3200)
+      }
+      assert.ok(reach<20,label+' ran wide by travelling '+reach+' m forward')
+      assert.ok(v.yaw*turn>=Math.PI/2&&turn*(v.p[0]-2040)>7,label+' did not make the turn')
+      assert.ok(v.speed>7&&v.speed<12,label+' exit speed '+v.speed)
+      const heading=v.yaw
+      let slip=0
+      for(let i=0;i<60;i++){
+        const q=run(v,1/60,{gas:1,wet})
+        slip+=Math.abs(q.side+q.omega*bodies[body].rear)/60
+      }
+      assert.ok(slip<.14,label+' rear tire travel after release '+slip)
+      assert.ok(Math.abs(v.yaw-heading)<.14,label+' kept rotating after release')
+      assert.ok(v.speed>11,label+' did not pick up speed after straightening')
+      return reach
+    })
+    assert.ok(Math.abs(reaches[0]-reaches[1])<.7,body+' left/right mismatch '+reaches)
+  }
+})
+
+test('a steering tap leaves power available and a held wet turn stays controllable at speed',()=>{
+  for(const body of Object.keys(bodies) as Body[]){
+    const v=car(18,0,body),straight=car(18,0,body)
+    run(straight,.8,{gas:1,wet:true})
+    run(v,.1,{turn:-1,gas:1,wet:true})
+    run(v,.7,{gas:1,wet:true})
+    assert.ok(v.yaw<-.004&&v.yaw>-.05&&Math.abs(v.speed-straight.speed)<.15,body+' lane correction')
+    const fast=car(21,0,body)
+    const q=run(fast,1.2,{turn:-1,gas:1,wet:true})
+    assert.ok(fast.yaw<-.32&&fast.speed<21&&fast.speed>14,body+' ran wide at speed')
+    assert.ok(Math.abs(q.side+q.omega*bodies[body].rear)<1,body+' rear axle lost grip')
+  }
+})
+
 test('handbrake locks the rear pair and steering recovers when released',()=>{
   const v=car(14)
   const q=run(v,.3,{turn:.6})

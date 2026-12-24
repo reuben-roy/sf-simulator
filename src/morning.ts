@@ -36,11 +36,11 @@ export function windowRun():Run{
   }}
 }
 
-// The long waterfront straight gives the driver room to feel speed build.
+// Start parallel to the waterfront lane so steering trim can hold the line.
 // Replay the drive over from Imani's home, as on any other timeline.
 export function sunbreakRun(eyes=false):Run{
   const place='street~165289~-370221'
   return {first:2,steps:['road:car:9760:'+place],street:{
-    lead:2,step:1,mode:'car',place,metre:0,route:'',x:1652.89,z:-3702.21,yaw:.59,eyes
+    lead:2,step:1,mode:'car',place,metre:0,route:'',x:1652.89,z:-3702.21,yaw:.61956,eyes
   }}
 }

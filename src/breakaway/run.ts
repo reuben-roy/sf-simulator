@@ -342,7 +342,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     if(e.repeat)return
     active.add(e.code)
     if(key)held.add(key)
-    if(key&&key!=='mute')audio.wake()
+    if((key&&key!=='mute')||(car&&!freeLook&&e.code.startsWith('Arrow')))audio.wake()
     if(key&&!['up','down','left','right','sprint','brake','zoom'].includes(key))act(key as Command)
   },options)
   document.addEventListener('keyup',e=>{
@@ -446,11 +446,12 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     const dt=real*shots.rate
     time+=dt
     messageTime-=real
-    const forward=clamp(Number(down('up'))-Number(down('down'))+ay,-1,1)
-    const right=clamp(Number(down('right'))-Number(down('left'))+ax,-1,1)
     const pan=Number(active.has('ArrowRight'))-Number(active.has('ArrowLeft'))
     const tilt=Number(active.has('ArrowDown'))-Number(active.has('ArrowUp'))
-    if(pan||tilt)look(pan*real*383,tilt*real*246,true)
+    const steering=car&&!freeLook
+    const forward=clamp(Number(down('up'))-Number(down('down'))+ay-(steering?tilt:0),-1,1)
+    const right=clamp(Number(down('right'))-Number(down('left'))+ax+(steering?pan:0),-1,1)
+    if(!steering&&(pan||tilt))look(pan*real*383,tilt*real*246,true)
     let driven=0
     if(gun&&!lot.targets.has(gun.key))unseat()
     if(car){

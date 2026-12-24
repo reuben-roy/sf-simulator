@@ -129,6 +129,7 @@ export type StreetInputs = {
   arrival: number
   act: (id: string) => void
 }
+export type Pedal='throttle'|'turn'|'brake'|'handbrake'
 export type Controls = {
   savePosition:()=>void
   windowView:ThroughWindow
@@ -136,7 +137,7 @@ export type Controls = {
   assist:()=>void
   weather:()=>void
   board:(mode:Transport)=>void
-  pedal:{throttle:number;turn:number;brake:boolean;handbrake:boolean}
+  pedal:(pointer:number,key?:Pedal,value?:number)=>void
   home: () => void
   camera: () => void
   zoom: (n: number) => void
@@ -502,6 +503,22 @@ export async function explore(
     if(e&&(distance(e.p,ride.p)<22||trip&&distance(trip.finish,ride.p)<12))return e
   }
   const pedal={throttle:0,turn:0,brake:false,handbrake:false}
+  const fingers=new Map<number,{key:Pedal,value:number}>()
+  function releasePedals(){
+    pedal.throttle=pedal.turn=0
+    pedal.brake=pedal.handbrake=false
+  }
+  // A newer touch wins on its axis. Lifting it restores an older
+  // touch if still held. Pointer-up and lost capture may both fire.
+  function setPedal(pointer:number,key?:Pedal,value=1){
+    if(key)fingers.set(pointer,{key,value})
+    else if(!fingers.delete(pointer))return
+    releasePedals()
+    for(const {key,value} of fingers.values()){
+      if(key==='brake'||key==='handbrake')pedal[key]=true
+      else pedal[key]=value
+    }
+  }
   function advise(message:string,duration=2.4){
     lastMessage=message
     messageUntil=time+duration
@@ -561,8 +578,9 @@ export async function explore(
     resize()
   }
   function forgetKeys(){
-    stick[0]=stick[1]=pedal.throttle=pedal.turn=0
-    pedal.brake=pedal.handbrake=false
+    stick[0]=stick[1]=0
+    fingers.clear()
+    releasePedals()
     keys.clear()
     goal=null
   }
@@ -2221,7 +2239,7 @@ export async function explore(
   }
   frame = requestAnimationFrame(render)
   return {
-    windowView,enter,assist,weather,stick,board,pedal,hide,photograph,
+    windowView,enter,assist,weather,stick,board,pedal:setPedal,hide,photograph,
     savePosition:()=>checkpoint(true),
     home: start,
     camera:switchCamera,

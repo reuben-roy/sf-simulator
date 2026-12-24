@@ -35,7 +35,7 @@ const keys=[
   ['W A S D','Move or steer'],['Drag','Aim the camera'],['R','Fire · or click a target'],['Q','Grapple or cut the line'],
   ['1','Rocket launcher'],['2','Machine gun'],['3','Scattergun'],['B','Cycle weapons'],
   ['Space','Jump · deploy or cut chute'],['C','Open or fold wingsuit'],['E','Use or leave a turret'],['F','Drive, exit or eject'],
-  ['G','Aim at the next target'],['V','Level view, yard overview or free aim in car'],['Shift','Sprint or handbrake'],['Z','Hold to zoom'],['L','Lock mouse to aim'],['↑ ↓ ← →','Fine aim'],
+  ['G','Aim at the next target'],['V','Level view, yard overview or free aim in car'],['Shift','Sprint or handbrake'],['Z','Hold to zoom'],['L','Lock mouse to aim'],['↑ ↓ ← →','Drive in chase view · fine aim otherwise'],
   ['X','Airdrop here'],['M','Choose a drop point'],['H','Hide the HUD'],['P','Save a photo'],['T','Change weather'],['K','Sound on or off'],
 ]
 

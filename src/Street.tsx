@@ -27,6 +27,7 @@ import {
   explore,
   type Interact,
   type Controls,
+  type Pedal,
   type StreetInputs,
 } from './explore'
 
@@ -157,18 +158,16 @@ export default function Street(
       'translate(' + (x / r) * 25 + 'px,' + (y / r) * 25 + 'px)',
     )
   }
-  function pedal(key:'throttle'|'turn'|'brake'|'handbrake',v:number){
-    const toggle=key==='handbrake'||key==='brake'
-    function release(){
-      const ctl=control.current?.pedal
-      if(ctl)Object.assign(ctl,{[key]:toggle?false:0})
+  function pedal(key:Pedal,v=1){
+    function release(e:PointerEvent){
+      control.current?.pedal(e.pointerId)
     }
     return {onPointerDown:(e:PointerEvent)=>{
       const ctl=control.current?.pedal;if(!ctl)return
       collapse(true)
       e.preventDefault()
       ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-      Object.assign(ctl,{[key]:toggle?true:v})
+      ctl(e.pointerId,key,v)
     },onPointerUp:release,onPointerCancel:release,onLostPointerCapture:release}
   }
   return (
@@ -292,8 +291,8 @@ export default function Street(
       {mode!=='foot'&&<div class="pedals">
         <button aria-label="Steer left" {...pedal('turn',-1)}><ArrowLeft/></button>
         <button aria-label="Steer right" {...pedal('turn',1)}><ArrowRight/></button>
-        {mode==='car'&&<button aria-label="Handbrake" {...pedal('handbrake',1)}>Slide</button>}
-        <button aria-label="Brake" {...pedal('brake',1)}>Brake</button>
+        {mode==='car'&&<button aria-label="Handbrake" {...pedal('handbrake')}>Slide</button>}
+        <button aria-label="Brake" {...pedal('brake')}>Brake</button>
         <button aria-label="Reverse" {...pedal('throttle',-1)}><ArrowDown/></button>
         <button aria-label="Accelerate" {...pedal('throttle',1)}><ArrowUp/></button>
       </div>}

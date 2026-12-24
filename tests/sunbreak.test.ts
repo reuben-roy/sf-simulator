@@ -9,7 +9,7 @@ import {poolAt,waterMap} from '../src/road-water'
 import {wheelSpray} from '../src/wheel-spray'
 import {corners} from '../src/suspension'
 import {Shutter} from '../src/drive-shutter'
-import {activeBody} from '../src/lineup'
+import {activeBody,bodies,type Body} from '../src/lineup'
 
 test('the waterfront is a regular Imani save with a clear lane on the wet grade',()=>{
   const run=sunbreakRun(),a=run.street!,world=replay(run)
@@ -30,6 +30,23 @@ test('the waterfront is a regular Imani save with a clear lane on the wet grade'
       assert.ok(offset>1.15&&offset<2.42,'Keep the vehicle on its side of the center line')
     }
     assert.ok(v.metres>=225)
+  }
+})
+
+test('a straight launch across the waterfront grade stays in lane on dry and wet asphalt',()=>{
+  const {x,z}=sunbreakRun().street!
+  const road=nearest(x,z,streets()).road
+  const area={roads:[road],houses:[],parked:[]}
+  const yaw=Math.atan2(-road.dx,-road.dz)
+  for(const body of Object.keys(bodies) as Body[])for(const wet of [false,true]){
+    const v=riding('car',[x,z],yaw)
+    v.body=body
+    for(let frame=0;frame<900&&v.metres<225;frame++){
+      drive(v,{gas:1,turn:0,brake:false,wet},area,1/60)
+      const sideways=(v.p[0]-x)*road.dz-(v.p[1]-z)*road.dx
+      assert.ok(Math.abs(sideways)<.4,body+' drifted '+sideways+' m on '+(wet?'wet':'dry')+' pavement')
+    }
+    assert.ok(v.metres>=225,body+' did not complete the straight')
   }
 })
 

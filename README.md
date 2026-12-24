@@ -1,6 +1,6 @@
 # Meanwhile, SF
 
-**[Play Meanwhile, SF in your browser](https://sf-simulator.explosion.fun/)** · **[Play Breakaway as Vale](https://sf-simulator.explosion.fun/?scene=breakaway)**
+**[Play Meanwhile, SF in your browser](https://sf-simulator.explosion.fun/)** · **[Drive with Imani](https://sf-simulator.explosion.fun/drive)** · **[Play Breakaway as Vale](https://sf-simulator.explosion.fun/?scene=breakaway)**
 
 A single-player 3D life simulation in San Francisco. The 42 playable people share a city, a calendar and a network of friends, employers, customers and family.
 
@@ -40,7 +40,7 @@ Choose **Menu → Breakaway · Play as Vale**. Only Vale carries the stunt gear.
 
 - Drag to aim. Click to fire or right-click to grapple. **G** cycles through targets. On touch screens, use the left stick to move, drag to aim and tap the action buttons.
 - **E** mounts the nearby turret. Hold **R** to fire and let the barrels cool between bursts. Hit a fuel stop and watch what happens to the vehicles beside it.
-- Approach a car and press **F** to drive. Press **F** again at speed to eject. **M** opens nine launch points and lets you pick a drop on land. **X** sends you back up right where you are.
+- Approach a car and press **F** to drive. Use **WASD** or the arrow keys in chase view. **V** switches to free aim, where the arrows move the camera and **WASD** still drives. Press **F** again at speed to eject. **M** opens nine launch points and lets you pick a drop on land. **X** sends you back up right where you are.
 - Try all six stunts in one run. Keep the chain going by landing another hit within six seconds. **I** opens the controls. **Escape → Return to 42 lives** ends the run. Your best score stays in this browser.
 
 ### Crossfire
@@ -78,7 +78,7 @@ The [destruction guide](DESTRUCTION.md) covers load transfer, performance limits
 | Interact | E, Enter at an entrance | Tap the action |
 | Drive or park | F | Drive or Get out |
 | Cycle or dismount | B | Bike or Dismount |
-| Drive | W to accelerate, S to brake or reverse, A and D to steer, Space to brake, Shift for the handbrake | Use the driving controls |
+| Drive | W or ↑ to accelerate, S or ↓ to brake or reverse, A and D or ← and → to steer, Space to brake, Shift for the handbrake | Use the driving controls |
 | Plan a trip | M or the minimap, G for directions during a ride | Tap Map or Directions |
 | See the controls | I or ? | Tap the question mark |
 | Change light or sound | T for weather and light, K for sound, J for car radio | Use the weather, speaker and radio buttons |
@@ -93,7 +93,11 @@ At a restaurant or fuel station, park and approach the entrance, stall or pump. 
 
 Press **T** to cycle through local daylight, fog, rain, golden hour, rainy night and Sunbreak. Sunbreak has wet traction and wet pavement after the rain clears. Lighting previews leave the in-game clock alone.
 
-Brake before sharp turns. A hard hit can push a parked car, knock a sign down or injure a pedestrian. The receipt shows the amount you paid and any balance. Unpaid collision costs stay with the driver in **Plans**, separate from rent. You can review the event in **Journal**. All charges are fictional.
+Tap **A** or **D** to change lanes. Hold a turn and the driver eases off the gas as the tires take the corner. Brake before tight turns at speed. Hold **Shift** for a deliberate slide.
+
+Open [Street Drive](https://sf-simulator.explosion.fun/drive) to start in Imani’s car on Jules Avenue. The checkpoint keeps separate saves from the main game. Drive straight to De Montfort Avenue and turn right at about 25 mph. Press **T** twice to try it in rain.
+
+A hard hit can push a parked car, knock a sign down or injure a pedestrian. The receipt shows the amount you paid and any balance. Unpaid collision costs stay with the driver in **Plans**, separate from rent. You can review the event in **Journal**. All charges are fictional.
 
 ## Living here
 
@@ -146,7 +150,7 @@ Open the address printed by the start command. The server picks up new builds wh
 - `npm run test:breakaway` exercises flight, driving, destruction, all six stunts, touch controls and returning to an unchanged resident save. It also accepts the offline file path.
 - `npm run test:aftermath` tests an interrupted collapse, visiting the scene as a resident, switching lives, reloading and resetting. Add `-- --mobile` for a narrow touch layout.
 - `npm run test:destruction -- --repeat=2` exercises 17 scenarios. Use `--film` in a separate pass to record them. `npm run test:engines` runs the Jolt and Rapier comparison.
-- `npm run test:driving` checks street handling, curbs and collisions.
+- `npm run test:driving` turns right from Jules onto De Montfort in sunshine and rain. It checks touch steering, the chase camera, free aim, curbs, slides and collisions. Add `-- --live` for the public build.
 - `npm run test:map`, `npm run test:business` and `npm run test:incidents` cover address search, restaurant and fuel stops, and collision costs.
 - `npm run test:directory` checks routes to every listed business. `npm run test:drive` checks the citywide drive set and traffic.
 - `npm run release` checks the cast, map performance, Breakaway, Aftermath and Crossfire. It also tests resolution changes and storefront uploads on the GPU. It uses Python 3 to package and verify the source, web build, Mac launcher and offline game.

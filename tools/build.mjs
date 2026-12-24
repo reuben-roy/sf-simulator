@@ -86,11 +86,13 @@ const css = files
     )
   })
 const js = files.get('main.js').text.replaceAll('</script', '<\\/script')
-const page = (offline) => `<!doctype html><html lang="en"><head>
+const cityTitle = 'Meanwhile, SF — A city of 42 lives'
+const driveTitle = 'Meanwhile, SF · Street Drive'
+const page = (offline, drive = false) => `<!doctype html><html lang="en"${drive ? ' data-edition="14-street-drive" data-seat="2"' : ''}><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light"><meta name="theme-color" content="#253338">
 <meta name="description" content="Live a different life on the streets of San Francisco. A single-player 3D life simulation.">
-<title>Meanwhile, SF — A city of 42 lives</title><link rel="icon" href="data:,">
+<title>${drive ? driveTitle : cityTitle}</title><link rel="icon" href="data:,">
 ${offline ? '<style>' + css + '</style>' : '<link rel="stylesheet" href="./main.css"><script defer src="./main.js"></script>'}
 </head><body><script id="footprints" type="application/octet-stream"${offline ? '>' + city.toString('base64') : ' data-src="./city.bin">'}<\/script>
 ${offline ? packed : ''}<div id="app"></div><noscript>Enable JavaScript in your browser to play Meanwhile, SF.</noscript>
@@ -110,22 +112,31 @@ await Promise.all([
   publish(out + '/city.bin', city),
   ...(!site ? [publish('dist/index.html', standalone)] : []),
 ])
-let web = page(false)
-if (site) {
-  const url = 'https://sf-simulator.explosion.fun/'
-  const description = 'Drive the Embarcadero, take a Muni shift or follow a friend home. Play 42 connected lives in San Francisco, right in your browser.'
+const root = 'https://sf-simulator.explosion.fun/'
+function webPage(drive) {
+  const web = page(false, drive)
+  if (!site) return web
+  const url = root + (drive ? 'drive' : '')
+  const description = drive
+    ? 'Take the wheel of Imani’s hatchback on Jules Avenue. Turn right onto De Montfort Avenue and try the same corner in the rain.'
+    : 'Drive the Embarcadero, take a Muni shift or follow a friend home. Play 42 connected lives in San Francisco, right in your browser.'
   const meta = `<link rel="canonical" href="${url}">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Meanwhile, SF — A city of 42 lives">
+<meta property="og:title" content="${drive ? driveTitle : cityTitle}">
 <meta property="og:url" content="${url}">
 <meta property="og:description" content="${description}">
-<meta property="og:image" content="${url}sunbreak.jpg">
-<meta property="og:image:alt" content="Imani’s red hatchback sprays water on the Embarcadero in San Francisco.">
+<meta property="og:image" content="${root}${drive ? 'street-drive' : 'sunbreak'}.jpg">
+<meta property="og:image:alt" content="${drive ? 'Imani turns right from Jules Avenue in a red hatchback.' : 'Imani’s red hatchback sprays water on the Embarcadero in San Francisco.'}">
 <meta name="twitter:card" content="summary_large_image">`
-  web = web.replace('</head>', meta + '\n</head>')
-  await publish(out + '/sunbreak.jpg', await sharp('assets/scene-sunbreak.webp').jpeg({quality:90}).toBuffer())
+  return web.replace('</head>', meta + '\n</head>')
 }
-await publish(out + '/index.html', web)
+if (site) {
+  for (const name of ['sunbreak','street-drive']) {
+    await publish(out + '/' + name + '.jpg', await sharp('assets/scene-' + name + '.webp').jpeg({quality:90}).toBuffer())
+  }
+}
+await publish(out + '/index.html', webPage(false))
+await publish(out + '/drive.html', webPage(true))
 console.log(
   site ? 'Public browser game in ' + out : 'Browser game in dist/web · Standalone dist/index.html · ' +
     (Buffer.byteLength(standalone) / 1e6).toFixed(2) +

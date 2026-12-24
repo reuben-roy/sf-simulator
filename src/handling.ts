@@ -9,6 +9,7 @@ type Four=[number,number,number,number]
 export type CarState={
   contacts:StreetImpact[]
   body:Body;elapsed:number;time:number;side:number;omega:number;pressure:number;gas:number;braking:number
+  straightYaw?:number
   hand:number;rpm:number;gear:number;shift:number;cut:number;ax:number;ay:number
   spring:Suspension;impact:Impact;shake:number;scuff:number;skid:number;cool:number
   windshield:number;bumpId:number;bumpCooldown:number;bumpStrength:number;dents:Four
@@ -59,19 +60,39 @@ function control(v:VehicleState,q:CarState,input:DriveInput,near:Boundary[],dt:n
   const turn=clamp(input.turn,-1,1)
   const keyDown=Math.abs(turn)>.045
   const recenter=!keyDown||turn*q.pressure<0
-  q.pressure=toward(q.pressure,turn,dt*(recenter?7.5:4.36))
+  q.pressure=toward(q.pressure,turn,dt*(recenter?14:4.36))
   // A tap makes a lane correction. Full lock is available in a car
   // park, with the requested lateral force taking over at road speed.
   const gain=clamp((speed-3.5)/11,0,1)
   const manual=q.pressure*mix(.78+.22*Math.abs(q.pressure),1,gain*.5)
   // A fixed minimum steering angle overdrives the front tires on fast
   // bends, especially with short wheelbases. Ease it out above city speed.
-  const highSpeed=clamp((speed-19)/13,0,1)
-  const command=.618/(1+speed*speed/(wheelbase*8.7))+.059*(1-(input.wet?.32:.21)*highSpeed)
+  const highSpeed=clamp((speed-14)/15,0,1)
+  const street=clamp((v.speed-3.5)/4,0,1)*(1-q.hand)
+  const steering=mix(8.7,16.5,street*(1-.74*highSpeed))
+  const command=.618/(1+speed*speed/(wheelbase*steering))+.059*(1-(input.wet?.48:.39)*highSpeed)
   const drift=Math.atan2(q.side,Math.max(speed,3.5))
-  const rescue=v.speed>3?clamp(drift*.42-q.omega*.027,-.24,.24)*(1-.66*q.hand):0
-  const desired=clamp(command*manual+rescue,-.654,.654)
-  v.steer=toward(v.steer,desired,dt*(recenter?3.61:2.56))
+  const aligning=recenter?.055*street:0
+  const rescue=v.speed>3?clamp(drift*.42-q.omega*(.027+aligning),-.24,.24)*(1-.66*q.hand):0
+  let desired=clamp(command*manual+rescue,-.654,.654)
+  // Limit the angle between a front tire and its direction of travel.
+  // Once the tire is saturated, adding steering mostly scrubs rubber.
+  // As the axle follows the curve, the driver gets more steering lock.
+  if(street>0&&!recenter&&desired*manual>0){
+    const direction=Math.sign(desired)
+    const frontSide=direction*(q.side+spec.front*q.omega)
+    const limit=Math.atan2(Math.max(0,frontSide),speed)+.091
+    desired=direction*mix(Math.abs(desired),Math.min(Math.abs(desired),limit),street)
+  }
+  // On a crowned street a small sideways force can keep yawing the
+  // car downhill. Trim the wheel by up to 2.6° to hold the driver's
+  // heading. Let go immediately on a turn, skid, curb or collision.
+  if(!turn&&!q.pressure&&!v.guided&&v.speed>=0&&!input.handbrake&&q.hand<.01&&
+    !q.spring.curb&&!q.spring.inAir&&q.cool<=0&&Math.abs(q.omega)<.1&&Math.abs(q.side)<.28){
+    q.straightYaw??=v.yaw
+    desired+=clamp(Math.sin(q.straightYaw-v.yaw)-q.omega*.18,-.045,.045)
+  }else q.straightYaw=undefined
+  v.steer=toward(v.steer,desired,dt*(recenter?6.1:2.56))
   let requested=clamp(input.gas,-1,1)
   const stopping=requested*v.speed<-.16
   let brake=input.brake||stopping
@@ -90,6 +111,14 @@ function control(v:VehicleState,q:CarState,input:DriveInput,near:Boundary[],dt:n
         break
       }
     }
+  }
+  // Sustained lock gives the tires priority over engine torque. Ease
+  // back onto the gas through the normal throttle ramp on corner exit.
+  // Taps, parking, reverse and deliberate handbrake turns keep power.
+  if(requested>0&&v.speed>6&&!input.handbrake){
+    const hold=clamp((Math.abs(q.pressure)-.45)/.55,0,1)
+    const ease=hold*hold*(3-2*hold)*(1-q.hand)*clamp((v.speed-6)/5,0,1)
+    requested*=1-ease
   }
   q.gas=toward(q.gas,brake||q.cut>0?0:requested,dt*(brake||!requested?14:5.7))
   q.braking=toward(q.braking,brake?1:0,dt*(brake?15:11))
@@ -142,7 +171,7 @@ function step(v:VehicleState,q:CarState,input:DriveInput,street:Pavement[],near:
   const grip=style.tires*(input.wet?.748:1.036)
   // Street tires take a set earlier than rally tires on pavement. Blend
   // out at parking speeds and during an intentional handbrake slide.
-  const streetBite=clamp((speed-5)/7,0,1)*(1-hand)
+  const streetBite=clamp((speed-3)/5,0,1)*(1-hand)
   const fast=q.gas>0
   const max=fast?style.limit:7.4
   const tractive=(fast?style.power:3.44)*q.gas*clamp(1.25-.84*speed/max,.19,1)
@@ -172,14 +201,14 @@ function step(v:VehicleState,q:CarState,input:DriveInput,street:Pavement[],near:
     const wear=Math.abs(w.slip)
     const peak=front?1:1.055-.847*hand
     const bite=streetBite*clamp((w.traction-.7)/.3,0,1)
-    const stiffness=front?12.1+5.1*bite:14.1+8.3*bite
+    const stiffness=front?12.1+9.5*bite:14.1+21*bite
     const corner=-traction*Math.tanh(stiffness*w.slip)*peak*(1-.22*clamp((wear-.169)*2.1,0,1))
     // Combined slip ellipse. More lateral grip must not shorten a
     // straight-line braking distance or unlock a stationary rear tire.
     const circle=Math.sqrt(corner*corner+torque*torque)
     const factor=circle>.0001?Math.min(1,traction/circle):0
     const long=torque*factor
-    const across=corner*factor*(1+(input.wet?.24:.17)*bite)
+    const across=corner*factor*(1+(input.wet?.43:.28)*bite)
     const a=long*cs-across*sn,b=long*sn+across*cs
     forward+=a;side+=b;moment+=w.z*b-w.x*a
     w.angle=steer

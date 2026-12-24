@@ -2,14 +2,18 @@ import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
 import {chromium,webkit} from 'playwright'
 import {serve} from '../tools/serve.mjs'
+import {checkSteering} from './steering.mjs'
 
 const engine=process.env.PW_CHANNEL||'chromium'
-const {server,url}=await serve()
+const live=process.argv[2]==='--live'
+const {server,url}=live?{url:'https://sf-simulator.explosion.fun/'}:await serve()
+const street=url+(!live&&process.argv[2]?process.argv[2]+'.html':'')
 const folder='.test-output/road-tests/'+engine
 await mkdir(folder,{recursive:true})
 const browser=engine==='webkit'?await webkit.launch():await chromium.launch({channel:engine})
 const errors=[]
 try{
+  await checkSteering({browser,engine,street,url,errors,folder})
   for(const [name,kind] of [['Yusuf','curb'],['Imani','parked car'],['Grace','handbrake']]){
     const page=await browser.newPage({viewport:{width:1320,height:806}})
     page.setDefaultTimeout(24000)
@@ -24,13 +28,15 @@ try{
     const ready=()=>page.locator('.street[data-vehicle="car"]>canvas[data-ready]').waitFor()
     const down=k=>page.keyboard.down(k),up=k=>page.keyboard.up(k)
     try{
-      await page.goto(url+(process.argv[2]?process.argv[2]+'.html':'')+'?as='+name)
+      await page.goto(street+'?as='+name)
       await ready()
       await page.waitForTimeout(450)
       await page.keyboard.press('h')
       const a=await state()
       await down('w')
-      await wait('distance',kind==='handbrake'?24:10)
+      // The tighter arc now reaches the curb sooner. Aim for the gap
+      // after Yusuf's parked car and the rear of the SUV on Jules.
+      await wait('distance',kind==='handbrake'?24:kind==='curb'?13:15)
       await down(kind==='handbrake'?'a':'d')
       if(kind==='curb'){
         await wait('curb',1)
@@ -94,5 +100,5 @@ try{
   assert.deepEqual(errors,[])
 }finally{
   await browser.close()
-  server.close()
+  server?.close()
 }

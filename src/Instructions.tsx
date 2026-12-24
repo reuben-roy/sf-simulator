@@ -8,8 +8,8 @@ const chapters={
   foot:{icon:Footprints,label:'On foot',tip:'Tap a spot to walk there. Look toward a person or a door to interact.',rows:[
     ['W A S D','Move'],['Shift','Hold to run'],['E','Interact'],['Enter','Go inside'],['F','Get in a car'],['B','Ride a bike'],['C','Change camera'],['R','Return to location']
   ]},
-  car:{icon:CarFront,label:'Driving',tip:'Ease off the gas before a corner. Hold the brake until you stop, then use S to reverse.',rows:[
-    ['W S','Gas · Brake or reverse'],['A D','Steer'],['Space','Brake'],['Shift','Handbrake'],['F','Park and get out'],['C','Cockpit or chase'],['G','Directions or route assist'],['J','Car radio']
+  car:{icon:CarFront,label:'Driving',tip:'Tap to change lanes. Hold to turn and the driver eases off the gas. Brake before a tight corner. Use S to reverse at a stop.',rows:[
+    ['W S / ↑ ↓','Gas · Brake or reverse'],['A D / ← →','Steer'],['Space','Brake'],['Shift','Handbrake'],['F','Park and get out'],['C','Cockpit or chase'],['G','Directions or route assist'],['J','Car radio']
   ]},
   bike:{icon:Bike,label:'Cycling',tip:'Slow down before a sharp bend. Pick a destination on the map, then use G to follow your route.',rows:[
     ['W S','Pedal · Slow down'],['A D','Steer'],['Space','Brake'],['F B','Dismount'],['G','Directions or route assist'],['C','Handlebars or chase'],['Q','Glance left'],['R','Return to location']
