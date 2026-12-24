@@ -52,13 +52,14 @@ async function checkRecords(){
           ruin:all.filter(r=>!r.state.top).length,focus,
           volume:Math.round(slabs.reduce((s,p)=>s+volume(p),0)),mass:Math.round(slabs.reduce((s,p)=>s+p.mass,0)),
           highest:Math.round(Math.max(...slabs.map(p=>p.p[1]))),slabs,
+          moving:pieces.filter(p=>!p.sleeping),
           positions:pieces.map(p=>[p.id,...p.p,...p.q]).sort((a,b)=>a[0]-b[0])})
         db.close()
       }
     }
   }))
 }
-const counts=({positions,slabs,...rest})=>rest
+const counts=({positions,slabs,moving,...rest})=>rest
 try{
   await go('scene=life&as=Denise')
   await street.waitFor()
@@ -103,6 +104,7 @@ try{
     return b.left>=a.right||a.bottom<=b.top
   }),'Aftermath link overlaps the street name')
   console.log('On scene, pedestrian detours',await page.locator('[data-detours]').getAttribute('data-detours'))
+  if(end.awake)console.log('Still in motion',end.moving.slice(0,3))
   assert(end.ruin>=2&&end.awake===0&&end.pieces>1)
   assert.equal(mid.focus,end.focus)
   assert.equal(mid.mass,end.mass,'lost tower mass across mid-fall save')

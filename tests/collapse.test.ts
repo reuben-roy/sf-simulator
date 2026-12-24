@@ -223,3 +223,37 @@ test('once a bay yields, gravity helps crush a frame lying on its side more than
   assert.ok(fraction(down)<.55&&fraction(down)>.14)
   assert.ok(fraction(down)<fraction(sideways)*.8)
 })
+
+test('a hollow frame that rolls slowly onto its side fails under its own weight, an upright section holds',async()=>{
+  const w=await simulation()
+  try{
+    const a=Math.SQRT1_2,bounds=whole(tower,4.16,19.94)
+    const mass=volume(bounds)*materials.steel.density
+    for(const side of [false,true]){
+      const pose:Pose={p:[1200,4+(side?12:7.89)*.976,-2100],q:side?[0,0,a,a]:[0,0,0,1],v:[0,0,0],w:[0,0,0]}
+      load(w,1,[],{site:tower,state:{top:0,damage:[]},pieces:[
+        {id:1,site:'tower',bounds,generation:1,mass,...pose,sleeping:false}
+      ]})
+      run(w)
+      const pile=w.inspect('tower')!.pieces
+      assert.ok(Math.abs(pile.reduce((s,b)=>s+b.mass,0)-mass)<.001)
+      if(side){
+        assert.ok(pile.some(b=>b.compacted),'broadside section kept all of its hollow volume')
+        assert.ok(pile.reduce((s,b)=>s+volume(b.bounds),0)<volume(bounds)*.7)
+      }else assert.equal(pile.length,1)
+      w.reset()
+    }
+  }finally{w.dispose()}
+})
+
+test('a wedged slab ignores alternating penetration corrections but stays live if it moves downhill',()=>{
+  const slab={quiet:0},drifting={quiet:0}
+  let slept=false
+  for(let i=0;i<480;i++){
+    const phi=.0038*Math.sin(i*.96)
+    const pose:Pose={p:[0,3+.026*Math.sin(i*.56),0],q:[0,0,Math.sin(phi),Math.cos(phi)],v:[0,-.00043,0],w:[0,.00016,0]}
+    slept||=atRest(slab,pose,8,.00171,1/60)
+    assert.ok(!atRest(drifting,{...pose,p:[i*.00067,pose.p[1],0]},8,.041,1/60))
+  }
+  assert.ok(slept)
+})

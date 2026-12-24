@@ -3,7 +3,7 @@ import {type V,type Pose,type Site,type State,type Command,type ScenePatch,type 
 import {Structure,type Failure} from './support'
 import {pavement,standing,cuboid,collisionSize,ledges} from './shapes'
 import {split,crush,type Part} from './split'
-import {foldContact} from './fold'
+import {fold,foldContact,sideLoad} from './fold'
 import {breach,inherit} from './breach'
 import {capacities,hitPosts,pressure,wearPosts} from './bearings'
 import {atContact,supportedBy,atRest,type Rest} from './pile'
@@ -122,7 +122,7 @@ export class Simulation{
       const lost=ledges(r.site,{...r.state,bearings:{...s,points:gone}})
       this.setPosts(r)
       this.unseat(lost)
-      for(const part of r.motion){this.engine.wake(part.body);part.quiet=0;part.anchor=undefined}
+      for(const part of r.motion){this.engine.wake(part.body);part.quiet=0;part.anchor=undefined;part.wedged=undefined}
       for(const b of lost.slice(0,4)){
         this.output.contacts.push({at:b.p,site:r.site.id,energy:5.3,mass:12})
       }
@@ -147,7 +147,7 @@ export class Simulation{
     }
     for(const p of data.pieces){
       this.next=Math.max(this.next,p.id+1)
-      if(p.sleeping)r.rubble.push(p)
+      if(p.sleeping&&(p.compacted||!sideLoad(r.site,p.bounds,p)))r.rubble.push(p)
       else this.spawn(r,p.bounds,p,p.generation,p.id,p.mass,p)
     }
     this.merge(r)
@@ -425,6 +425,18 @@ export class Simulation{
       const pose=this.engine.pose(a.body)
       const speed=length(pose.v)+length(pose.w)*Math.max(...extent(a.bounds))*.5
       if(a.body.native.IsActive()&&!atRest(a,pose,length(extent(a.bounds))*.5,speed,dt))continue
+      if(!a.compacted&&sideLoad(r.site,a.bounds,pose)){
+        const slots=Math.max(1,Math.min(this.budget-this.live.size+1,76-r.rubble.length-r.motion.size+1,12))
+        const packed=a.mass/(volume(a.bounds)*materials[r.site.material].density)
+        const bays=packed<1.55?fold(r.site,a.bounds,pose,pose.p,[0,-1,0],0,slots,packed,true):[]
+        if(bays.length){
+          this.unseat([{...pose,size:collisionSize(a.bounds)}])
+          this.leave(a,r);this.output.retired.push(a.id)
+          for(const b of bays)this.spawn(r,b.bounds,b.pose,a.generation+1,undefined,a.mass*b.share,{compacted:true})
+          this.output.contacts.push({at:pose.p,energy:5.8,mass:a.mass,site:a.site})
+          continue
+        }
+      }
       const data={...shape(a),...pose,w:zero,v:zero,sleeping:true}
       this.leave(a,r);this.moved.push(data);r.rubble.push(data);changed.add(r)
     }

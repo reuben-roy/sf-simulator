@@ -46,17 +46,27 @@ export function atContact(pile:Debris[],point:V){
   return found
 }
 
-export type Rest={quiet:number;anchor?:Pick<Pose,'p'|'q'>}
+type Reference=Pick<Pose,'p'|'q'>
+export type Rest={quiet:number;anchor?:Reference;wedged?:{from:Reference;time:number;travel:number}}
+function motion(from:Reference,pose:Pose,radius:number){
+  const {p,q}=from,b=pose.q
+  const sign=q[0]*b[0]+q[1]*b[1]+q[2]*b[2]+q[3]*b[3]<0?-1:1
+  const arc=2*radius*Math.hypot(q[0]-b[0]*sign,q[1]-b[1]*sign,q[2]-b[2]*sign,q[3]-b[3]*sign)
+  return arc+Math.hypot(p[0]-pose.p[0],p[1]-pose.p[1],p[2]-pose.p[2])
+}
 // A heavy slab can jitter on dozens of lightweight shards. Test how far
 // its outermost point could have travelled since a fixed reference pose.
 // Low instantaneous speed alone would also freeze a slow rolling frame.
 export function atRest(rest:Rest,pose:Pose,radius:number,speed:number,dt:number){
-  if(speed>.42){rest.quiet=0;rest.anchor=undefined;return false}
-  const {p,q}=rest.anchor??=pose
-  const b=pose.q,sign=q[0]*b[0]+q[1]*b[1]+q[2]*b[2]+q[3]*b[3]<0?-1:1
-  const arc=2*radius*Math.hypot(q[0]-b[0]*sign,q[1]-b[1]*sign,q[2]-b[2]*sign,q[3]-b[3]*sign)
-  const drift=Math.hypot(p[0]-pose.p[0],p[1]-pose.p[1],p[2]-pose.p[2])
-  if(arc+drift>.037){
+  if(speed>.42){rest.quiet=0;rest.anchor=undefined;rest.wedged=undefined;return false}
+  // Contact correction can rock a broad slab by several centimetres
+  // without carrying it anywhere. Over a longer period require both
+  // bounded pose changes and negligible integrated rigid movement.
+  const w=rest.wedged??={from:pose,time:0,travel:0}
+  w.time+=dt;w.travel+=speed*dt
+  if(w.travel>.06||motion(w.from,pose,radius)>.21)rest.wedged=undefined
+  else if(w.time>5.5)return true
+  if(motion(rest.anchor??=pose,pose,radius)>.037){
     rest.anchor=pose;rest.quiet=0
     return false
   }

@@ -4,13 +4,13 @@ import {seeded} from '../seeded'
 // When a hollow frame lands on its side, floors rack and connections tear
 // out towards the impact face. Keep the original mass of each tributary bay.
 // Splitting a solid cuboid without doing this preserves *all* the air space.
-export function fold(site:Site,b:Bounds,pose:Pose,at:V,normal:V,speed:number,slots:number,packed=1){
+export function fold(site:Site,b:Bounds,pose:Pose,at:V,normal:V,speed:number,slots:number,packed=1,underLoad=false){
   const facing=undo(normal,pose.q)
   const axes=[0,1,2].sort((i,j)=>Math.abs(facing[j])-Math.abs(facing[i]))
   const [axis,u,v]=axes,size=extent(b)
   const depth=size[axis],side=Math.sign(facing[axis])
   const projected=speed*Math.abs(facing[axis]),material=materials[site.material]
-  if(projected<material.split*.66||depth<2.12||volume(b)<19)return []
+  if((!underLoad&&projected<material.split*.66)||depth<2.12||volume(b)<19)return []
   // An end-on contact with a long upright column is a shear failure.
   if(axis===1&&depth>1.7*Math.max(size[u],size[v]))return []
   const mid=center(b)
@@ -61,6 +61,18 @@ export function fold(site:Site,b:Bounds,pose:Pose,at:V,normal:V,speed:number,slo
   return bays.map(({bounds,share,offset,velocity,spin})=>({bounds,share,pose:{
     p:plus(pose.p,offset),q:pose.q,v:plus(pose.v,minus(velocity,drift)),w:plus(pose.w,spin)
   }}))
+}
+
+// The supported side of a toppled hollow building can yield under the
+// sustained weight of the frame even after a gentle landing. Compare the
+// vertical depth of open bays above that face with the material's capacity.
+export function sideLoad(site:Site,b:Bounds,pose:Pick<Pose,'q'>){
+  if(site.kind!=='building'||volume(b)<180)return false
+  const axis=undo([0,-1,0],pose.q),dims=extent(b)
+  if(Math.abs(axis[1])>.43||dims[1]<3)return false
+  const i=Math.abs(axis[0])>Math.abs(axis[2])?0:2
+  const mat=materials[site.material]
+  return dims[i]*axis[i]**2>4.6*mat.ductility+mat.split**2/(2*9.81)
 }
 
 type Bay={bounds:Bounds;pose:Pose;share:number;compacted:boolean}
