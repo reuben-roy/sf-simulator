@@ -1,0 +1,106 @@
+import {test,before} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {gzipSync} from 'node:zlib'
+import * as T from 'three'
+import {buildings,collides} from '../src/buildings'
+import {ground} from '../src/terrain'
+import {Backlot,stops,pad,mainMast} from '../src/breakaway/backlot'
+import {Space,heading,rectangle,prism,crossing} from '../src/breakaway/space'
+import {Pilot,neutral} from '../src/breakaway/pilot'
+import {people} from '../src/people'
+
+const vec=(x:number,y:number,z:number)=>new T.Vector3(x,y,z)
+
+before(async()=>{
+  const textContent=gzipSync(readFileSync(new URL('../src/buildings.json',import.meta.url)),{level:1}).toString('base64')
+  Object.assign(globalThis,{document:{getElementById:()=>({textContent})}})
+  try{await buildings()}finally{Reflect.deleteProperty(globalThis,'document')}
+})
+
+test('the foot, grapple, parachute and wingsuit controls form one uninterrupted traversal',()=>{
+  for(const fps of [15,30,60,120]){
+    const space=new Space()
+    space.floor=()=>0
+    const roof=space.add(prism('building',{},0,40,-5,19,rectangle(0,40,26,16)))
+    const v=new Pilot(space)
+    v.reset(vec(0,0,0),0,.32)
+    v.tick(1/fps,{...neutral,forward:1})
+    assert.ok(v.p.z>0)
+    const shot=space.cast(vec(0,1,0),heading(0,.32),130)
+    assert.equal(shot.target,roof)
+    assert.equal(v.grapple(shot),'hook')
+    for(let i=0;i<Math.floor(fps*.48);i++)v.tick(1/fps,neutral)
+    assert.ok(v.p.y>5)
+    v.canopy();assert.equal(v.mode,'chute');assert.equal(v.tether,undefined)
+    v.wings();assert.equal(v.mode,'suit')
+    for(let i=0;i<20;i++){v.canopy();v.canopy()}
+    v.canopy()
+    assert.equal(v.mode,'chute');assert.equal(v.chutes,22)
+    v.wings();v.yaw=1.57;v.pitch=-.5
+    for(let i=0;i<fps*.68;i++)v.tick(1/fps,neutral)
+    assert.ok(v.glide>9)
+    v.canopy()
+    for(let i=0;i<fps*12;i++)v.tick(1/fps,neutral)
+    assert.equal(v.mode,'foot');assert.equal(v.p.y,0)
+  }
+})
+
+test('line of sight clips on facades, roofs, overhangs and narrow corners',()=>{
+  const space=new Space()
+  space.floor=()=>0
+  const house=space.add(prism('building',{},0,13,0,18,rectangle(0,13,6,6)))
+  const gas=space.add(prism('fuel',{},0,5,4,5,rectangle(0,5,7,3)))
+  assert.equal(space.cast(vec(0,1,0),heading(0),60).target,house)
+  assert.equal(space.cast(vec(0,4.2,0),heading(0),60).target,gas)
+  assert.equal(crossing(gas,vec(0,8,5),vec(0,-1,0),16),3)
+  assert.equal(space.height(0,5,1),0)
+  assert.equal(space.height(0,5,6),5)
+  assert.equal(space.cast(vec(0,8,0),heading(0),9).target,undefined)
+  const v=new Pilot(space)
+  v.reset(vec(0,1,0),0,0,true)
+  v.wings()
+  for(let i=0;i<8;i++)v.tick(.06,neutral)
+  assert.ok(v.p.z<10)
+  assert.ok(Number.isFinite(v.p.y))
+})
+
+test('Vale has a real launch roof, a grapple landing, a turret, cars and breakable lots, outside all 42 lives',()=>{
+  assert.equal(people.length,42)
+  const paint=new T.MeshLambertMaterial()
+  const lot=new Backlot(new T.Scene(),{paint,windows:paint})
+  lot.stream(...pad,true)
+  const v=new Pilot(lot),s=stops[0]
+  const y=lot.height(...pad,Infinity)
+  assert.ok(y>ground(...pad)+12)
+  v.reset(vec(pad[0],y,pad[1]),s.yaw,s.pitch)
+  const hit=lot.cast(v.p.clone().add(vec(0,1.42,0)),heading(s.yaw,s.pitch),280)
+  assert.equal(hit.target?.kind,'tank')
+  assert.deepEqual([hit.target.x,hit.target.z],mainMast)
+  assert.equal(v.grapple(hit),'hook')
+  for(let i=0;i<200;i++)v.tick(1/60,neutral)
+  assert.equal(v.mode,'foot')
+  assert.equal(v.p.y,hit.target.top)
+  const props=Array.from(lot.targets.values())
+  assert.ok(props.some(t=>t.kind==='turret'&&Math.hypot(t.x-pad[0],t.z-pad[1])<3.4))
+  assert.ok(lot.block.parked.length>2)
+  const tank=hit.target,house=lot.targets.get(tank.parent!)!
+  const gas=props.find(t=>t.kind==='fuel'&&lot.resolve(t)===t)!
+  assert.ok(house&&gas)
+  const cuts=lot.parts.get(house.key)!
+  assert.ok(cuts.length>0)
+  const a=cuts[0].geometry.getAttribute('position')
+  assert.ok(a.getY(cuts[0].first)>0)
+  assert.ok(collides(lot.block.houses,house.x,house.z))
+  lot.clear(tank);lot.clear(house);lot.clear(gas)
+  assert.ok(!collides(lot.block.houses,house.x,house.z))
+  assert.equal(a.getY(cuts[0].first),0)
+  assert.ok(![...lot.targets.values()].some(t=>lot.resolve(t)===gas))
+  lot.stream(stops[2].x,stops[2].z,true);lot.stream(...pad,true)
+  for(const k of [house,tank,gas])assert.ok(!lot.targets.has(k.key))
+  assert.ok(!collides(lot.block.houses,house.x,house.z))
+  lot.reset();lot.stream(...pad,true)
+  assert.ok(lot.targets.has(house.key)&&lot.targets.has(gas.key))
+  assert.equal(lot.broken.size,0)
+  lot.dispose();paint.dispose()
+})

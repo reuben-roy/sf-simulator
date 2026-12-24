@@ -22,7 +22,7 @@ import {grass} from './grass'
 import { start as parkStart, panhandle, onTrail, paintingKit } from './panhandle'
 import { placeDetails, meadow } from './vistas'
 import * as T from 'three'
-import { Batch, surface } from './geometry'
+import { Batch, surface, type Parts } from './geometry'
 import {
   ground,
   junction,
@@ -403,11 +403,12 @@ export function horizon(mat: T.Material) {
 }
 // Fast travel drains this in one pass. While walking, keep the previous block
 // visible and build the next one a small piece at a time.
-export function* growDistrict(x: number, z: number, mat: Batches) {
+export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) {
   const houses: Collider[] = [],
     furniture: Furniture[] = []
   const area = new T.Group()
   const paths=new Pathways()
+  paths.signs.parts=parts
   const posts:Box[]=[]
   const parkTrunks:XY[]=[]
   const paving = new Paving(),
@@ -500,9 +501,16 @@ export function* growDistrict(x: number, z: number, mat: Batches) {
   for (let i = 0; i < buildings.length; i++) {
     if (i % 20 === 0) yield
     const b = buildings[i]
+    const firstWall=walls.count,firstTrim=solid.count
+    if(parts)paths.signs.owner=b
     modelBuilding(b, walls, solid, Math.hypot(b[1] - x, b[2] - z), houses,paths)
+    if(parts){
+      walls.mark(b,parts,firstWall)
+      solid.mark(b,parts,firstTrim)
+    }
   }
   yield
+  paths.signs.owner=undefined
   paths.lay(paving.walk)
   houses.push(...nearbyFixtures(x,z,170))
   forecourts(solid,paving,paths.signs,x,z)
@@ -527,7 +535,11 @@ export function* growDistrict(x: number, z: number, mat: Batches) {
   const far = new Batch(), farWindows=new Batch()
   for (const b of skyline) {
     const d = Math.hypot(b[1] - x, b[2] - z)
-    if (d > 466 && d < 7300) modelBuilding(b, farWindows, far, Infinity, houses)
+    if (d > 466 && d < 7300){
+      const firstWall=farWindows.count,firstTrim=far.count
+      modelBuilding(b, farWindows, far, Infinity, houses)
+      if(parts){farWindows.mark(b,parts,firstWall);far.mark(b,parts,firstTrim)}
+    }
   }
   area.add(far.mesh(mat.paint, false),farWindows.mesh(mat.windows,false))
   const parked=parkingFor([x,z],around).filter(slot=>{

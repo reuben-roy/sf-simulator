@@ -11,8 +11,18 @@ export const surface = (x: number, z: number, h = 0): V => [
   z,
 ]
 
+export type Section={geometry:T.BufferGeometry;material:T.Material;first:number;count:number}
+export type Parts=Map<object,Section[]>
+
 // City geometry is batched into a handful of meshes per neighborhood.
 export class Batch {
+  // Optional ownership of contiguous triangle runs. The ordinary game keeps
+  // the original batches and pays no per-building draw or allocation cost.
+  private slices?:{owner:object;parts:Parts;first:number;count:number}[]
+  get count(){return this.used/8}
+  mark(owner:object,parts:Parts,first:number){
+    if(this.count>first)(this.slices??=[]).push({owner,parts,first,count:this.count-first})
+  }
   lights:V[]=[]
   homes:HomePane[]=[]
   panes:import('./shop-pixels').Pane[]=[]
@@ -188,6 +198,14 @@ export class Batch {
     if (uv) g.setAttribute('uv', new T.BufferAttribute(uv, 2))
     this.used = 0
     if (this.values.length > 32768) this.values = new Float32Array(8 * 2048)
+    if(this.slices){
+      for(const {owner,parts,first,count} of this.slices){
+        let list=parts.get(owner)
+        if(!list)parts.set(owner,list=[])
+        list.push({first,count,geometry:g,material})
+      }
+      this.slices=undefined
+    }
     const m = new T.Mesh(g, material)
     if(this.panes.length){m.userData.panes=this.panes;this.panes=[]}
     m.castShadow = shadows

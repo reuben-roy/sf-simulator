@@ -1,0 +1,139 @@
+import {Vector3 as Vec} from 'three'
+import {contains,ground,type XY} from '../terrain'
+import type {Parked} from '../lanes'
+
+export type Kind='building'|'fuel'|'tank'|'car'|'turret'|'freight'|'generator'
+export type Target={
+  key:object
+  kind:Kind
+  x:number
+  z:number
+  bottom:number
+  top:number
+  points:XY[]
+  radius:number
+  strength:number
+  parent?:object
+  deck?:number
+  yaw:number
+  car?:Parked
+}
+export type Hit={target?:Target;point:Vec;distance:number}
+export const clamp=(v:number,min:number,max:number)=>Math.min(max,Math.max(min,v))
+export const smooth=(value:number,end:number,speed:number,dt:number)=>value+(end-value)*(1-Math.exp(-speed*dt))
+export const angle=(v:number)=>Math.atan2(Math.sin(v),Math.cos(v))
+export function heading(yaw:number,pitch=0){
+  const c=Math.cos(pitch)
+  return new Vec(Math.sin(yaw)*c,Math.sin(pitch),Math.cos(yaw)*c)
+}
+export function rectangle(x:number,z:number,w:number,d:number,yaw=0):XY[]{
+  const s=Math.sin(yaw),c=Math.cos(yaw)
+  return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[x+.5*(a*w*c+b*d*s),z+.5*(b*d*c-a*w*s)])
+}
+export function prism(kind:Kind,key:object,x:number,z:number,bottom:number,top:number,points:XY[],strength=1,yaw=0):Target{
+  let radius=0
+  for(const [u,v] of points)radius=Math.max(radius,Math.hypot(u-x,v-z))
+  return {key,kind,x,z,bottom,top,points,radius,strength,yaw}
+}
+export const covers=(b:Target,x:number,z:number)=>(b.x-x)**2+(b.z-z)**2<=b.radius*b.radius&&contains(b.points,x,z)
+export const middle=(t:Target)=>new Vec(t.x,(t.top+t.bottom)*.5,t.z)
+
+// Intersect the sloping sight line with the roof, underside and individual
+// edges of the actual footprint, including concave lots. Directions are unit vectors.
+export function crossing(b:Target,o:Vec,d:Vec,limit:number){
+  const dx=b.x-o.x,dz=b.z-o.z,n=d.x*d.x+d.z*d.z
+  const t=n>1e-8?clamp((dx*d.x+dz*d.z)/n,0,limit):0
+  if((dx-t*d.x)**2+(dz-t*d.z)**2>b.radius*b.radius+.0001)return Infinity
+  if((o.y>b.top&&o.y+d.y*limit>b.top)||(o.y<b.bottom&&o.y+d.y*limit<b.bottom))return Infinity
+  let nearest=Infinity
+  if(Math.abs(d.y)>1e-7){
+    const u=((d.y<0?b.top:b.bottom)-o.y)/d.y
+    if(u>=0&&u<=limit&&contains(b.points,o.x+d.x*u,o.z+d.z*u))nearest=u
+  }
+  if(o.y>=b.bottom&&o.y<=b.top&&contains(b.points,o.x,o.z))return 0
+  for(let j=b.points.length-1,i=0;i<b.points.length;j=i++){
+    const a=b.points[j],e=b.points[i],ex=e[0]-a[0],ez=e[1]-a[1]
+    const den=d.x*ez-d.z*ex
+    if(Math.abs(den)<1e-8)continue
+    const ux=a[0]-o.x,uz=a[1]-o.z
+    const hit=(ux*ez-uz*ex)/den
+    if(hit<0||hit>=nearest||hit>limit)continue
+    const v=(ux*d.z-uz*d.x)/den
+    if(v>=0&&v<=1&&o.y+d.y*hit<=b.top&&o.y+d.y*hit>=b.bottom)nearest=hit
+  }
+  return nearest
+}
+
+export class Space{
+  readonly targets=new Map<object,Target>()
+  readonly broken=new Set<object>()
+  readonly damage=new Map<object,number>()
+  floor=(x:number,z:number)=>ground(x,z)+.1
+  add(t:Target){
+    if(!this.broken.has(t.key))this.targets.set(t.key,t)
+    return t
+  }
+  remove(key:object){
+    this.targets.delete(key)
+    this.broken.add(key)
+    this.damage.delete(key)
+  }
+  // Find the highest surface the feet just crossed, never the top of an
+  // unrelated building high above the player.
+  height(x:number,z:number,ceiling:number,ignore?:object){
+    let y=this.floor(x,z)
+    for(const t of this.targets.values()){
+      if(t.top<=y||t.top>ceiling||t.key===ignore)continue
+      if(covers(t,x,z))y=t.top
+    }
+    return y
+  }
+  cast(o:Vec,d:Vec,max:number,ignore?:object,terrain=true):Hit{
+    let distance=max,target:Target|undefined
+    for(const t of this.targets.values()){
+      if(t.key===ignore)continue
+      const h=crossing(t,o,d,distance)
+      if(h<distance){distance=h;target=t}
+    }
+    if(terrain){
+      const above=(u:number)=>o.y+u*d.y-this.floor(o.x+u*d.x,o.z+u*d.z)
+      for(let t=0;t<distance;){
+        const end=Math.min(t+Math.min(6,1.5+t*.09),distance)
+        if(above(end)<0){
+          let a=t,b=end
+          for(let i=0;i<8;i++){
+            const m=(a+b)/2
+            if(above(m)<0)b=m
+            else a=m
+          }
+          distance=b;target=undefined;break
+        }
+        t=end
+      }
+    }
+    return {distance,target,point:o.clone().addScaledVector(d,distance)}
+  }
+  // Project a capsule out of each wall, retaining motion along the edge.
+  // The simulation subdivides travel into steps smaller than its radius.
+  slide(p:Vec,v:Vec,r:number,height:number,ignore?:object){
+    for(const t of this.targets.values()){
+      if(t.key===ignore||t.bottom>=p.y+height||t.top<=p.y+.08||
+        (p.x-t.x)**2+(p.z-t.z)**2>(t.radius+r)**2)continue
+      let near=Infinity,dx=0,dz=0
+      for(let i=0,j=t.points.length-1;i<t.points.length;j=i++){
+        const a=t.points[j],b=t.points[i],u=b[0]-a[0],w=b[1]-a[1]
+        const s=clamp(((p.x-a[0])*u+(p.z-a[1])*w)/Math.max(.000001,u*u+w*w),0,1)
+        const x=p.x-a[0]-u*s,z=p.z-a[1]-w*s,dist=x*x+z*z
+        if(dist<near){near=dist;dx=x;dz=z}
+      }
+      const inside=contains(t.points,p.x,p.z)
+      if(near>=r*r&&!inside)continue
+      const d=Math.max(.000001,Math.sqrt(near)),sign=inside?-1:1
+      dx*=sign/d;dz*=sign/d
+      const push=r-d*sign+.002
+      p.x+=dx*push;p.z+=dz*push
+      const into=Math.min(0,v.x*dx+v.z*dz)
+      v.x-=dx*into;v.z-=dz*into
+    }
+  }
+}

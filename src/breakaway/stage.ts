@@ -1,0 +1,230 @@
+import * as T from 'three'
+import {outdoors,facades} from '../outdoors'
+import {marineSky,mineral} from '../light'
+import {frontages} from '../geometry'
+import {finishes} from '../workshop'
+import {motorWorks,wheelPose} from '../vehicles'
+import {loadMotorpool,roadMotion} from '../motorpool'
+import {poseRoad} from '../traffic'
+import {bodies,parkedModel,streetColor} from '../lineup'
+import {prepareCast} from '../figures'
+import {buildings} from '../buildings'
+import {preparePaving} from '../paving'
+import {prepareForest} from '../trees'
+import {prepareGrass} from '../grass'
+import {treeSurvey,distantForest} from '../plantings'
+import {horizon} from '../streetscape'
+import {letteringMaterial} from '../yard-lettering'
+import {distantCity} from '../skyline'
+import {alcatraz} from '../island'
+import {ocean} from '../ocean'
+import {Lens} from '../lens'
+import {contactShadows} from '../contact'
+import {lighting,type Conditions} from '../weather'
+import {loadAddresses} from '../directory'
+import {ground,distance,type XY} from '../terrain'
+import {underfoot,surfaceAt} from '../suspension'
+import {type VehicleState} from '../driving'
+import {type Target,clamp,heading,smooth} from './space'
+import {type Pilot} from './pilot'
+import {suit,rig} from './gear'
+import {fixtures} from './props'
+import {Backlot} from './backlot'
+
+export async function stage(canvas:HTMLCanvasElement){
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'})
+  if(!gl)throw Error('Breakaway needs WebGL 2. Turn on hardware acceleration to play.')
+  const [air]=await Promise.all([outdoors(),buildings(),treeSurvey(),loadMotorpool(),prepareCast(rig),loadAddresses().catch(()=>{})])
+  const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true})
+  const ext=gl.getExtension('WEBGL_debug_renderer_info')
+  const software=!!ext&&/swiftshader|llvmpipe|software/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+  const lens=new Lens(renderer,air,software)
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(61,1,.064,12000)
+  const fog=new T.FogExp2(0xcadce6,.00052)
+  scene.background=fog.color;scene.fog=fog
+  const sky=marineSky(fog.color,air),sun=new T.DirectionalLight(),light=new T.HemisphereLight()
+  scene.add(sky,sun,sun.target,light)
+  const mat={
+    paint:mineral(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),air),
+    windows:facades(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,map:frontages()}),air),
+    signs:letteringMaterial,
+  }
+  preparePaving(mat.paint,air);prepareForest(mat.paint,air);prepareGrass(mat.paint,air)
+  const palette=finishes(air),motors=motorWorks(palette),props=fixtures(palette)
+  const avatar=await suit(palette),shade=contactShadows(),feet=shade.add(scene,.96,.62)
+  const panorama=distantCity(air)
+  const forest=distantForest(air)
+  const horizonGroup=new T.Group()
+  horizonGroup.add(panorama,forest,horizon(mat.paint),alcatraz(mat.paint),ocean(air,fog))
+  scene.add(horizonGroup,avatar.root)
+  renderer.shadowMap.enabled=true
+  renderer.shadowMap.autoUpdate=false
+  renderer.shadowMap.type=T.PCFShadowMap
+  renderer.shadowMap.needsUpdate=true
+  sun.castShadow=true;sun.shadow.mapSize.setScalar(software?1024:2048)
+  sun.shadow.bias=-.000085;sun.shadow.normalBias=.042
+  Object.assign(sun.shadow.camera,{left:-44,right:44,top:44,bottom:-44,near:1,far:260})
+  sun.shadow.camera.updateProjectionMatrix()
+  const lot=new Backlot(scene,mat)
+  const objects=new Map<object,T.Group>()
+  const carIDs=new Set<object>()
+  let ride:T.Group|undefined
+  let quality=software?.79:Math.min(1.42,window.devicePixelRatio||1),frameSum=0,frames=0
+  let width=0,height=0,lastShadow=-3,weather:Conditions=5
+  let boom=3.42,lift=1.56,across=.73
+  const cameraGoal=new T.Vector3()
+  let pavement:ReturnType<typeof underfoot>=[],lastRoad:XY=[Infinity,Infinity]
+  lot.floor=(x,z)=>{
+    if(Math.abs(x-lastRoad[0])+Math.abs(z-lastRoad[1])<7)return surfaceAt(x,z,pavement,.14).h+.006
+    return ground(x,z)+.105
+  }
+  const lightScene=(mode:Conditions)=>{
+    weather=mode
+    lighting(875,mode,air,fog,sun,light,mode===5?.00051:.00039)
+    renderer.shadowMap.needsUpdate=true
+  }
+  lightScene(weather)
+  function resize(){
+    width=canvas.clientWidth||window.innerWidth;height=canvas.clientHeight||window.innerHeight
+    camera.aspect=width/Math.max(height,1)
+    camera.updateProjectionMatrix()
+    renderer.setPixelRatio(Math.min(quality,Math.sqrt(3.3e6/(width*height))))
+    renderer.setSize(width,height,false)
+  }
+  resize()
+
+  function discard(key:object){
+    const obj=objects.get(key)
+    if(!obj)return
+    if(carIDs.delete(key))motors.release(obj)
+    objects.delete(key)
+    obj.removeFromParent()
+  }
+  function add(t:Target){
+    if(lot.resolve(t)!==t||objects.has(t.key)||t.kind==='building'||t.kind==='fuel')return
+    const d=Math.hypot(t.x-lot.center[0],t.z-lot.center[1])
+    let obj:T.Group
+    if(t.car){
+      const c=t.car,name=parkedModel(c),size=bodies[name]
+      obj=motors.make(name,streetColor(name,c.seed),d<81,false,Math.floor(c.seed*3447)%8)
+      shade.add(obj,size.width*1.81,size.length*1.5)
+      poseRoad(obj,...c.p,c.angle)
+      carIDs.add(t.key)
+    }else obj=props.build(t,d)
+    objects.set(t.key,obj);scene.add(obj)
+  }
+  function stream(x:number,z:number,instant=false){
+    if(lot.stream(x,z,instant)){
+      for(const k of objects.keys())discard(k)
+      for(const t of lot.targets.values())add(t)
+      renderer.shadowMap.needsUpdate=true
+      lastRoad=[Infinity,Infinity]
+    }
+    if(Math.abs(x-lastRoad[0])+Math.abs(z-lastRoad[1])>4.4){
+      lastRoad=[x,z];pavement=underfoot(lot.block,lastRoad)
+    }
+  }
+  function vehicle(t?:Target){
+    if(ride){motors.release(ride);ride.removeFromParent();ride=undefined}
+    if(!t?.car)return
+    discard(t.key)
+    const c=t.car,name=parkedModel(c),size=bodies[name]
+    ride=motors.make(name,streetColor(name,c.seed),true,true,Math.floor(c.seed*3447)%8)
+    shade.add(ride,size.width*1.81,size.length*1.5)
+    scene.add(ride)
+  }
+  function pose(p:Pilot,dt:number,time:number,kick:number,gun?:Target,car?:VehicleState,shake=0,zoom=false){
+    const {x,y,z}=p.p
+    if(width!==canvas.clientWidth||height!==canvas.clientHeight)resize()
+    if(ride&&car){
+      const spring=car.gearbox?.spring
+      if(spring){
+        ride.position.set(x,spring.level+.007,z)
+        ride.rotation.set(-Math.atan(spring.pitch),car.yaw,Math.atan(spring.roll),'YXZ')
+      }else poseRoad(ride,x,z,car.yaw)
+      wheelPose(ride,car.steer,car.spin,!!car.gearbox?.braking,car.speed<-.1,time)
+      roadMotion(ride,car.gearbox)
+      for(const slot of lot.block.parked){
+        if(!slot.motion)continue
+        const obj=objects.get(lot.carKey(slot)!)
+        if(obj)poseRoad(obj,...slot.p,slot.angle)
+      }
+    }
+    if(gun){
+      const mount=objects.get(gun.key),barrel=mount?.getObjectByName('gun')
+      if(barrel){
+        barrel.rotation.set(-p.pitch-kick*.047,p.yaw-gun.yaw,0,'YXZ')
+        barrel.position.z=-kick*.044
+        if(kick>.01)barrel.children[0].rotation.z+=dt*31
+      }
+    }
+    const narrow=camera.aspect<1,airborne=p.airborne&&!gun,chute=p.mode==='chute'
+    const limit=reduce.matches
+    const far=car?7.05:gun?3.38:chute?10.28:p.mode==='suit'?5.61:airborne?5.38:3.52
+    const reach=far*(narrow?1.13:1)*(zoom?.731:1)+(limit?0:Math.min(.76,p.pace*.016))
+    const aimHeight=car?1.94:chute?2.83:p.mode==='suit'?2.01:gun?1.51:1.54
+    const shoulder=car||chute?0:(p.mode==='suit'?.2:gun?.52:.811)*(narrow?.61:1)
+    const mix=dt===0?1:dt
+    boom=smooth(boom,reach,7.4,mix);lift=smooth(lift,aimHeight,9,mix);across=smooth(across,shoulder,10,mix)
+    const direction=heading(p.yaw,p.pitch)
+    cameraGoal.set(x-Math.cos(p.yaw)*across,y+lift,z+Math.sin(p.yaw)*across)
+    if(gun)cameraGoal.set(gun.x-Math.cos(p.yaw)*across,gun.bottom+lift,gun.z+Math.sin(p.yaw)*across)
+    const back=direction.clone().negate()
+    if(car){
+      back.y+=.087;back.normalize()
+    }
+    const wall=lot.cast(cameraGoal,back,boom,gun?.key)
+    const room=Math.max(.105,wall.distance-.135)
+    camera.position.copy(cameraGoal).addScaledVector(back,room)
+    camera.position.y=Math.max(camera.position.y,lot.floor(camera.position.x,camera.position.z)+.2)
+    const j=limit?0:shake+.18*kick
+    const incline=p.pitch+(j*Math.sin(time*62.7)*.016)+Math.min(.035,j*.017)
+    camera.lookAt(camera.position.clone().add(heading(p.yaw+j*.009*Math.sin(time*51),incline)))
+    if(!limit)camera.rotateZ(p.bank*.14+j*.008*Math.sin(81*time))
+    const fov=(narrow?68:58)+(limit?0:Math.min(12,p.pace*.27))-(zoom?15:0)
+    camera.fov=smooth(camera.fov,fov,7.8,mix)
+    camera.updateProjectionMatrix();camera.updateMatrixWorld()
+    avatar.root.visible=!car&&room>.79
+    if(!car)avatar.animate(p,time,dt,kick,gun?p.yaw:undefined)
+    feet.visible=!car&&!airborne
+    feet.position.set(x,y+.018,z);feet.rotation.y=p.facing
+    sky.position.copy(camera.position)
+    air.uniforms.oceanTime.value=time
+    if(renderer.shadowMap.needsUpdate||time-lastShadow>(software?.22:.069)){
+      const dir=air.uniforms.sunVector.value
+      sun.position.set(x+dir.x*108,y+Math.max(.18,dir.y)*108,z+dir.z*108)
+      sun.target.position.set(x,y,z);renderer.shadowMap.needsUpdate=true;lastShadow=time
+    }
+    return lot.cast(camera.position,direction,280,gun?.key)
+  }
+  function draw(dt:number,car?:VehicleState){
+    if(ride&&car?.body&&!reduce.matches)lens.shutter.expose(camera,ride,car.body,dt,Math.abs(car.speed))
+    else lens.shutter.reset()
+    lens.draw(scene,camera,lot.block.lights,ride)
+    if(dt<.001||dt>.15)return
+    frameSum+=dt;frames++
+    if(frameSum>2.2){
+      const fps=frames/frameSum
+      const q=clamp(quality*(fps<33?.88:fps>57?1.04:1),.74,software?.82:Math.min(1.42,devicePixelRatio))
+      if(Math.abs(q-quality)>.018){quality=q;resize()}
+      frameSum=frames=0
+    }
+  }
+  function dispose(){
+    vehicle()
+    for(const k of objects.keys())discard(k)
+    lot.dispose();shade.dispose();props.dispose();avatar.dispose();motors.destroy();palette.dispose()
+    lens.destroy();sun.shadow.dispose()
+    scene.traverse(o=>{
+      if(o instanceof T.Mesh){
+        o.geometry.dispose()
+        if(o.material instanceof T.Material)o.material.dispose()
+      }
+    })
+    mat.windows.map?.dispose();mat.paint.dispose();mat.windows.dispose();renderer.dispose()
+  }
+  return {lot,scene,camera,renderer,avatar,palette,air,reduce,objects,add,discard,vehicle,stream,pose,draw,lightScene,
+    get weather(){return weather},dispose}
+}
+export type Stage=Awaited<ReturnType<typeof stage>>

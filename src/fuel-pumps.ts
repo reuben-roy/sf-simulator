@@ -68,7 +68,10 @@ export function forecourts(m:Batch,p:Paving,signs:SignWriter,x:number,z:number){
   for(const a of stations){
     const d=Math.hypot(x-a.x,z-a.z)
     if(d>370)continue
+    const start=m.count
+    if(signs.parts)signs.owner=a
     forecourt(a,m,p,signs,d)
+    if(signs.parts){m.mark(a,signs.parts,start);signs.owner=undefined}
   }
 }
 function forecourt(a:Station,m:Batch,p:Paving,signs:SignWriter,distance:number){

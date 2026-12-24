@@ -12,9 +12,9 @@ with ZipFile(output, "w", compression=ZIP_DEFLATED, compresslevel=7) as bundle:
     for file in sorted((root / "dist" / "web").iterdir()):
         if file.is_file() and not (file.suffix==".html" and file.name!="index.html") and file.suffix in {".html", ".css", ".js", ".webp", ".woff2", ".bin"}:
             bundle.write(file, file.relative_to(root))
-    for name in ["README.md", "MAP-SOURCES.md", "Play Meanwhile SF.command", "package.json", "package-lock.json", "tsconfig.json", ".gitignore"]:
+    for name in ["README.md", "MAP-SOURCES.md", "Play Meanwhile SF.command", "package.json", "package-lock.json", "tsconfig.json", "cloudflare.config.ts", ".gitignore"]:
         bundle.write(root / name, name)
-    for folder in ["assets", "tools", "tools/homes", "src", "tests", "art"]:
+    for folder in ["assets", "tools", "tools/homes", "src", "src/breakaway", "tests", "art"]:
         for file in sorted((root / folder).glob("*")):
             if file.is_file() and file.suffix in {".md", ".json", ".css", ".tsx", ".ts", ".mjs", ".png", ".py", ".bin", ".webp"}:
                 bundle.write(file, file.relative_to(root))

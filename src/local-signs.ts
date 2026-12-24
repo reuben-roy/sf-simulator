@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {Batch,texture,type V} from './geometry'
+import {Batch,texture,type V,type Parts} from './geometry'
 
 type Paint=(ctx:CanvasRenderingContext2D)=>void
 type Sheet=[V,V,V,V]
@@ -7,10 +7,14 @@ type Sheet=[V,V,V,V]
 // One atlas for the visible neighborhood only. Letters stay legible at
 // walking distance without dedicating one texture per business in the city.
 export class SignWriter {
+  owner?:object
+  parts?:Parts
+  private owners?:Map<Sheet,object>
   private designs=new Map<string,{draw:Paint,faces:Sheet[]}>()
   add(key:string,draw:Paint,...corners:Sheet){
     let sign=this.designs.get(key)
     if(!sign)this.designs.set(key,sign={draw,faces:[]})
+    if(this.owner)(this.owners??=new Map()).set(corners,this.owner)
     sign.faces.push(corners)
   }
   install(group:T.Group){
@@ -33,7 +37,11 @@ export class SignWriter {
         ctx.clip()
         draw(ctx)
         ctx.restore()
-        for(const points of faces)panels.quad(...points,0xffffff,.994/columns,.947/rows,1-(j+.974)/rows,(i+.003)/columns)
+        for(const points of faces){
+          panels.quad(...points,0xffffff,.994/columns,.947/rows,1-(j+.974)/rows,(i+.003)/columns)
+          const owner=this.owners?.get(points)
+          if(owner&&this.parts)panels.mark(owner,this.parts,panels.count-6)
+        }
       }
     },w*columns,Math.ceil(h*rows))
     map.anisotropy=4
