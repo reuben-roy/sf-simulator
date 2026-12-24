@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Incidents} from '../src/structures/city'
 import {Ledger} from '../src/structures/ledger'
+import {firstDrop} from '../src/structures/access'
 import {routeAround} from '../src/structures/detours'
 import {bypass,dispatchTo} from '../src/structures/response-paths'
 import {type Snapshot,type Site,siteID,whole} from '../src/structures/model'
@@ -19,6 +20,20 @@ import {directions} from '../src/navigation'
 import {collides} from '../src/buildings'
 import {drive,riding,offset,type District} from '../src/driving'
 import {overlaps} from '../src/clearance'
+
+test('only the stunt opening gets a drop point and extra roads in the offline edition',()=>{
+  const drop=(query:string,edition='12-aftershock')=>firstDrop(new URLSearchParams(query),edition)
+  assert.equal(drop(''),'yard')
+  assert.equal(drop('','11-breakaway'),'roof')
+  assert.equal(drop('',''),undefined)
+  assert.equal(drop('scene=breakaway'),'roof')
+  assert.equal(drop('scene=breakaway&start=23rd',''),'23rd')
+  assert.equal(drop('start=crossing'),'crossing')
+  for(const query of ['scene=life','as=Denise','continue','choose','view=map','to=279+Seneca+Ave','city=aftermath','scene=sunbreak']){
+    assert.equal(drop(query),undefined,query)
+    assert.equal(drop(query,'11-breakaway'),undefined,query)
+  }
+})
 
 function damaged(x:number,z:number,kind:Site['kind']='building'):Snapshot{
   const site:Site={id:siteID(kind,x,z),kind,base:[x,ground(x,z),z],size:[12,10,12],yaw:0,material:'masonry'}

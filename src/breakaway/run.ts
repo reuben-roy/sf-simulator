@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {stage} from './stage'
+import {firstDrop} from '../structures/access'
 import {nextTarget,sight} from './aim'
 import {stops} from './backlot'
 import {Pilot,type Motion} from './pilot'
@@ -471,7 +472,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     game.draw(real,car)
     if(time>=hudAt){nearby();status()}
   }
-  const start=locations.indexOf(new URLSearchParams(location.search).get('start')??'roof')
+  const start=locations.indexOf(firstDrop(new URLSearchParams(location.search))??'roof')
   travel(Math.max(0,start))
   tick(performance.now())
   signal.addEventListener('abort',()=>{

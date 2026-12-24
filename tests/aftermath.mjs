@@ -63,8 +63,10 @@ try{
   await go('scene=life&as=Denise')
   await street.waitFor()
   assert(Object.keys(await saved()).length)
-  await go('scene=breakaway&start=yard')
+  if(offline&&arg.includes('12-aftershock'))await page.goto(url,{waitUntil:'domcontentloaded'})
+  else await go('scene=breakaway&start=yard')
   await stunt.waitFor()
+  assert.equal(await stunt.getAttribute('data-run'),'yard')
   // pagehide saves the resident camera as we leave. Freeze that final snapshot.
   const regular=await saved()
   await page.waitForTimeout(340)

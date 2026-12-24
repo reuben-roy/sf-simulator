@@ -1,12 +1,21 @@
 import type {Road,XY} from '../terrain'
 
+// The standalone edition changes the opening only. Deep links to a
+// resident, their save or a destination must keep the ordinary road graph.
+export function firstDrop(query:URLSearchParams,edition=typeof document==='undefined'?'':document.documentElement?.dataset?.edition){
+  const scene=query.get('scene')
+  if(scene==='breakaway')return query.get('start')||'roof'
+  if(scene!==null||!['11-breakaway','12-aftershock'].includes(edition??''))return
+  if(['as','continue','choose','to','view','city'].some(key=>query.has(key)))return
+  return query.get('start')||(edition==='12-aftershock'?'yard':'roof')
+}
+
 // Fictional service streets join the existing Cargo Way junction. Append
 // after the survey so existing lane-clearance and address indices stay put.
 export function yardStreets(roads:Road[]){
   if(typeof location==='undefined')return []
   const query=new URLSearchParams(location.search)
-  if(query.get('city')!=='aftermath'&&query.get('scene')!=='breakaway'&&
-    !(typeof document!=='undefined'&&document.documentElement?.dataset?.edition==='12-aftershock'&&!query.has('scene')))return []
+  if(query.get('city')!=='aftermath'&&!firstDrop(query))return []
   const port=roads.find(r=>r.name==='Cargo Way'&&Math.abs(r.b[0]-3350.75)<.5&&Math.abs(r.b[1]-2982.57)<.5)
   if(!port)return []
   const result:Road[]=[]

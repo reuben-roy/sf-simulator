@@ -138,6 +138,7 @@ import {Breakaway,BreakawayLink} from './breakaway/Breakaway'
 import './breakaway/overlay.css'
 import './structures/aftermath.css'
 import {inAftermath} from './structures/ledger'
+import {firstDrop} from './structures/access'
 import {damage,readAftermath,type Incident} from './structures/city'
 import {nearest as nearestRoad,along as roadPoint,onLand as isLand} from './terrain'
 import {HardHat,ArrowLeft} from 'lucide-preact'
@@ -2245,11 +2246,7 @@ function Game() {
     </div>
   )
 }
-const bootOptions=new URLSearchParams(location.search)
-// The downloadable stunt edition changes the default only. Existing
-// links to a life, a saved run or an address still go to the regular city.
-const lifeLink=['as','continue','choose','to','view','city'].some(key=>bootOptions.has(key))
-const stunt=bootOptions.get('scene')==='breakaway'||(edition==='11-breakaway'&&!bootOptions.has('scene')&&!lifeLink)
+const stunt=firstDrop(new URLSearchParams(location.search))
 const root=document.getElementById('app')!
 if(!stunt&&inAftermath()){
   render(<div class="aftermath-loading" role="status"><HardHat size={29}/> Checking the streets…</div>,root)

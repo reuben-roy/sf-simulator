@@ -18,7 +18,7 @@ A single-player 3D life simulation in San Francisco. The 42 playable people shar
 
 **Start on Powell Street.** In a fresh game, you're Yusuf. You’ve just finished a drop-off. A $48 fare to the airport would cover the rental, but you promised Denise you’d open the chess hall. Take the fare or follow your own plans. Use **Menu → Choose another life** to switch residents.
 
-**Drive with Imani.** Open [Sunbreak on the Embarcadero](https://sf-simulator.explosion.fun/?scene=sunbreak) or choose **Menu → Drive the Embarcadero after rain**. Accelerate with **W**. Watch the tires displace water in the low spots, then press **Space** to brake. Use **C** for the cockpit. The chase view lowers at speed and follows the car through a turn. Your device’s reduced motion setting disables the speed zoom and motion blur.
+**Drive with Imani.** Open [Sunbreak on the Embarcadero](https://sf-simulator.explosion.fun/?scene=sunbreak) or choose **Menu → Drive the Embarcadero after rain**. Accelerate with **W**. Watch the tires displace water in the low spots, then press **Space** to brake. Use **C** for the cockpit. Slow down before a tight turn. The new street tires grip earlier when you release the steering, especially in the wet. Hold **Shift** for a handbrake slide. The chase view lowers at speed and follows the car through a turn. Your device’s reduced motion setting disables the speed zoom and motion blur.
 
 **Try a walk as Noa.** Open [Lupine Avenue](https://sf-simulator.explosion.fun/?scene=windows), or download the window walk checkpoint. Step to the right with **D** to see past the window frame. Press **C** to see Noa and the bike, **H** to hide the controls and **P** to take a picture. Ten furnished sets appear behind nearby windows. The interiors, characters and stories are fictional. Private residences have restricted entry.
 
@@ -40,8 +40,18 @@ Choose **Menu → Breakaway · Play as Vale**. Only Vale carries the stunt gear.
 
 - Drag to aim. Click to fire a rocket or right-click to grapple. **G** cycles through targets. On touch screens, use the left stick to move, drag to aim and tap the action buttons.
 - **E** mounts the nearby turret. Hold **R** to fire and let the barrels cool between bursts. Hit a fuel stop and watch what happens to the vehicles beside it.
-- Approach a car and press **F** to drive. Press **F** again at speed to eject. **M** opens five launch points and lets you pick a drop on land. **X** sends you back up right where you are.
-- Try all six stunts in one run. Keep the chain going by landing another hit within six seconds. **I** opens the controls. **Escape → Return to 42 lives** ends the run. Your best score stays in this browser. Wreckage disappears when the run ends and cannot affect a resident’s life.
+- Approach a car and press **F** to drive. Press **F** again at speed to eject. **M** opens eight launch points and lets you pick a drop on land. **X** sends you back up right where you are.
+- Try all six stunts in one run. Keep the chain going by landing another hit within six seconds. **I** opens the controls. **Escape → Return to 42 lives** ends the run. Your best score stays in this browser.
+
+### Aftershock
+
+**[Bring down a tower at Breakwater Yard](https://sf-simulator.explosion.fun/?scene=breakaway&start=yard).** Press **G** once to aim near one side of the foundation. Hold **R** for about a second and a half, then press **V** to watch from across the yard. Try the opposite side on a fresh run. A tower can lean, hit a roof, shear off a section and keep falling.
+
+**[Return to 23rd Street](https://sf-simulator.explosion.fun/?scene=breakaway&start=23rd).** Make a hole at street level. Take aim through the opening and hit a remaining post, or keep shooting the same patch of the upper floors. You can still break large pieces after they settle. [The crossing](https://sf-simulator.explosion.fun/?scene=breakaway&start=crossing) has a bridge and an elevated roadway.
+
+**Walk through the damage.** Use **Escape → Visit Aftermath as a resident** once you’ve damaged a structure. Look on the map for closures and on the street for rescue crews. Residents in Aftermath share the damage. Your ordinary city keeps its own saves. Use **Escape → Reset stunt run → Reset and play** in Breakaway to clear damage in both Breakaway and Aftermath.
+
+The [destruction guide](DESTRUCTION.md) covers load transfer, performance limits, saved damage and replaying the tests.
 
 ## Controls
 
@@ -114,9 +124,12 @@ Open the address printed by the start command. The server picks up new builds wh
 - `npm run test:windows` compares the original facade with the furnished view, moves along it, reloads and checks offline and touch play.
 - `npm run test:map-performance` measures six map opens, pan, wheel and touch zoom and directions to 279 Seneca Ave. It uses 4× CPU slowdown for the phone layout in Chromium. Add `-- dist/index.html` to test the offline game.
 - `npm run test:breakaway` exercises flight, driving, destruction, all six stunts, touch controls and returning to an unchanged resident save. It also accepts the offline file path.
+- `npm run test:aftermath` tests an interrupted collapse, visiting the scene as a resident, switching lives, reloading and resetting. Add `-- --mobile` for a narrow touch layout.
+- `npm run test:destruction -- --repeat=2` exercises 17 scenarios. Use `--film` in a separate pass to record them. `npm run test:engines` runs the Jolt and Rapier comparison.
+- `npm run test:driving` checks street handling, curbs and collisions.
 - `npm run test:map`, `npm run test:business` and `npm run test:incidents` cover address search, restaurant and fuel stops, and collision costs.
 - `npm run test:directory` checks routes to every listed business. `npm run test:drive` checks the citywide drive set and traffic.
-- `npm run release` runs the checks, cast playthrough, map performance test and stunt run, then uses Python 3 to package and verify the source, web build, Mac launcher and offline game.
+- `npm run release` runs the checks, cast playthrough, map performance test and stunt run and Aftermath test, then uses Python 3 to package and verify the source, web build, Mac launcher and offline game.
 
 The browser tests use installed Chrome by default. Set `PW_CHANNEL=chromium` after installing Playwright Chromium with `npx playwright install chromium`. The HTTP test also accepts `PW_CHANNEL=webkit` after `npx playwright install webkit`. Touch emulation uses a desktop browser. Performance on physical phones varies.
 
