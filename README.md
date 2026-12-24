@@ -2,6 +2,8 @@
 
 A single-player 3D life simulation in San Francisco. The 42 playable people share a city, a calendar and a network of friends, employers, customers and family.
 
+![Imani drives south on the Embarcadero after rain, passing palm trees and the Bay Bridge](assets/scene-sunbreak.webp)
+
 | Yusuf on Powell Street | Noa on Lupine Avenue |
 | --- | --- |
 | ![A first-person view from Yusuf’s car, looking down Powell Street](assets/scene-powell.webp) | ![A lit reading room seen through a window in the rain](assets/scene-lupine.webp) |
@@ -13,6 +15,8 @@ A single-player 3D life simulation in San Francisco. The 42 playable people shar
 **From source**, use the [build steps](#build-test-and-package) below. Once built, the Mac launcher **Play Meanwhile SF.command** opens the local browser game. Leave its Terminal window open. The local links below work on the computer running that server.
 
 **Start on Powell Street.** In a fresh game, you're Yusuf. You’ve just finished a drop-off. A $48 fare to the airport would cover the rental, but you promised Denise you’d open the chess hall. Take the fare or follow your own plans. Use **Menu → Choose another life** to switch residents.
+
+**Drive with Imani.** Open [Sunbreak on the Embarcadero](http://127.0.0.1:4173/?scene=sunbreak) or choose **Menu → Drive the Embarcadero after rain**. Accelerate with **W**. Watch the tires displace water in the low spots, then press **Space** to brake. Use **C** for the cockpit. The chase view lowers at speed and follows the car through a turn. Your device’s reduced motion setting disables the speed zoom and motion blur.
 
 **Try a walk as Noa.** Open [Lupine Avenue](http://127.0.0.1:4173/?scene=windows), or download the window walk checkpoint. Step to the right with **D** to see past the window frame. Press **C** to see Noa and the bike, **H** to hide the controls and **P** to take a picture. Ten furnished sets appear behind nearby windows. The interiors, characters and stories are fictional. Private residences have restricted entry.
 
@@ -46,6 +50,8 @@ Open **Map** from the main toolbar or press **M**. Search by street, address, bu
 
 At a restaurant or fuel station, park and approach the entrance, stall or pump. Use **E** when the prompt appears. Some merchants share a storefront. Prices, hours and menu items are part of the simulation. If an address has no enterable building, the destination is the street nearby.
 
+Press **T** to cycle through local daylight, fog, rain, golden hour, rainy night and Sunbreak. Sunbreak has wet traction and wet pavement after the rain clears. Lighting previews leave the in-game clock alone.
+
 Brake before sharp turns. A hard hit can push a parked car, knock a sign down or injure a pedestrian. The receipt shows the amount you paid and any balance. Unpaid collision costs stay with the driver in **Plans**, separate from rent. You can review the event in **Journal**. All charges are fictional.
 
 ## Living here
@@ -78,6 +84,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). The server picks up new b
 - `npm run test:browser` plays Imani and Bea on a temporary loopback origin. It checks the visible first action, clock and inventory after reload, and reports transfer size and time to the street.
 - `npm run test:cast` plays each of the 42 openings, alternating desktop and touch layouts. It checks that walking to a character leads to that person's conversation and a playable decision.
 - `npm run test:routes` runs the longer robot walk from every home to the available destinations, plus a trip from every stop to a nearby public place. It checks cars, kiosks and featured encounters in the starting area and permanent obstacles throughout. It also tests the eight kiosk approaches separately.
+- `npm run test:sunbreak` drives, brakes, switches cameras and checks a saved street position in wide and narrow layouts. To check the offline version, run `npm run test:sunbreak -- dist/index.html`.
 - `npm run test:windows` compares the original facade with the furnished view, moves along it, reloads and checks offline and touch play.
 - `npm run test:map`, `npm run test:business` and `npm run test:incidents` cover address search, restaurant and fuel stops, and collision costs.
 - `npm run test:directory` checks routes to every listed business. `npm run test:drive` checks the citywide drive set and traffic.
@@ -85,6 +92,6 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). The server picks up new b
 
 The browser tests use installed Chrome by default. Set `PW_CHANNEL=chromium` after installing Playwright Chromium with `npx playwright install chromium`. The HTTP test also accepts `PW_CHANNEL=webkit` after `npx playwright install webkit`. Touch emulation uses a desktop browser. Performance on physical phones varies.
 
-To preserve a local standalone edition, build first and run `node tools/checkpoint.mjs 10-example 29 "A morning on Powell"` with an unused edition name. This writes a new file in `checkpoints/` and a copy alongside the web build. Local saves and checkpoint files stay outside the Git history. See [room production](tools/homes/README.md) to regenerate the optional art assets.
+To preserve a local standalone edition, build first and run `node tools/checkpoint.mjs 11-example 29 "A morning on Powell"` with an unused edition name. This writes a new file in `checkpoints/` and a copy alongside the web build. Local saves and checkpoint files stay outside the Git history. See [room production](tools/homes/README.md) to regenerate the optional art assets.
 
 See [Map sources](MAP-SOURCES.md) for geographic coverage, data vintages, attribution and import tools. [Artwork](assets/ART-DIRECTION.md) records the illustration prompts. Software licenses are under Menu → About the city.
