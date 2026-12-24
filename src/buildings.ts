@@ -26,14 +26,15 @@ import { landmarkSites } from './landmarks'
 export type Building = number[]
 export const blocks = new Map<number, Building[]>()
 export const skyline: Building[] = []
-function cell(x: number, z: number) {
-  return Math.floor(x / 128) + Math.floor(z / 128) * 1024
+export const blockSize = 128
+export function buildingCell(x: number, z: number) {
+  return Math.floor(x / blockSize) + Math.floor(z / blockSize) * 1024
 }
 export function nearbyBuildings(x: number, z: number, r: number) {
   const results: Building[] = []
-  for (let i = x - r; i < x + r + 128; i += 128)
-    for (let j = z - r; j < z + r + 128; j += 128) {
-      const b = blocks.get(cell(i, j))
+  for (let i = x - r; i < x + r + blockSize; i += blockSize)
+    for (let j = z - r; j < z + r + blockSize; j += blockSize) {
+      const b = blocks.get(buildingCell(i, j))
       if (b)
         for (const house of b)
           if ((house[1] - x) ** 2 + (house[2] - z) ** 2 <= r * r)
@@ -71,7 +72,7 @@ export function buildings(includeCanopies=false) {
         )
           continue
         clearWalkway(b)
-        const id = cell(x, z)
+        const id = buildingCell(x, z)
         let cluster = blocks.get(id)
         if (!cluster) {
           cluster = []
@@ -117,7 +118,7 @@ const plantedHomes=new Map([
 const roofColor = [0x909697, 0x838588, 0xa39d92, 0x768187]
 const roadsByCell = new Map<number, ReturnType<typeof streets>>()
 export function facadeRoads(x: number, z: number) {
-  const index = cell(x, z)
+  const index = buildingCell(x, z)
   let list = roadsByCell.get(index)
   if (!list) {
     const cx = Math.floor(x / 128) * 128 + 64,

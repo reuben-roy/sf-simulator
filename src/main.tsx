@@ -599,10 +599,15 @@ function Game() {
     if(muted)return
     const stop=new AbortController()
     const wake=(e:Event)=>{
+      const target=e.target as HTMLElement
+      const code=e.type==='keydown'?(e as KeyboardEvent).code:''
+      if(code!=='KeyK'&&!target?.closest?.('.audio-toggle')){
+        // A cold AudioContext can block a first map gesture for hundreds
+        // of milliseconds. Wake on a street gesture once play resumes.
+        if(code==='KeyM'||code==='Digit2'||target?.closest?.('[aria-keyshortcuts~=M]')||document.querySelector('.atlas'))return
+        turnOn()
+      }
       stop.abort()
-      if(e.type==='keydown'&&(e as KeyboardEvent).code==='KeyK')return
-      if((e.target as HTMLElement)?.closest?.('.audio-toggle'))return
-      turnOn()
     }
     document.addEventListener('pointerdown',wake,{signal:stop.signal,capture:true})
     document.addEventListener('keydown',wake,{signal:stop.signal,capture:true})

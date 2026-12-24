@@ -1,5 +1,5 @@
 import elevations from './terrain.json'
-import {blocks,nearbyBuildings} from './buildings'
+import {blocks,buildingCell,blockSize} from './buildings'
 import {project} from './terrain'
 
 // The map and street scene use different reference points for the same
@@ -35,35 +35,62 @@ export function shadeLand(c:CanvasRenderingContext2D,land:Path2D){
   c.restore()
 }
 
-let cached:{x:number;z:number;r:number;roofs:Path2D[]}|undefined
-export function rooftops(c:CanvasRenderingContext2D,scale:number,centerX:number,centerY:number,w:number,h:number){
-  if(scale<207||!blocks.size)return
-  const x=ox+centerX*1000,z=oz+centerY*1000
-  const r=Math.hypot(w,h)*500/scale
-  if(!cached||Math.hypot(x-cached.x,z-cached.z)+r>cached.r||cached.r>r*2.5+861){
-    const roofs=[new Path2D(),new Path2D(),new Path2D()]
-    const reach=r+Math.min(720,r*.61)
-    for(const b of nearbyBuildings(x,z,reach)){
-      const path=roofs[b[0]<18?0:b[0]<56?1:2]
-      const dx=b[1]-ox,dz=b[2]-oz
-      path.moveTo((dx+b[3])/1000,(dz+b[4])/1000)
-      for(let i=5;i<b.length-1;i+=2)path.lineTo((dx+b[i])/1000,(dz+b[i+1])/1000)
-      path.closePath()
+// Four by four survey cells per tile. The street scene already owns the
+// spatial index. Keep only enough vector tiles for the map and a short pan.
+const tileSize=blockSize*4
+const tiles=new Map<number,Path2D[]>()
+const tileLimit=256
+
+function roofTile(x:number,z:number){
+  const key=buildingCell(x,z)
+  let paths=tiles.get(key)
+  if(paths){
+    tiles.delete(key)
+  }else{
+    paths=[]
+    for(let u=x;u<x+tileSize;u+=blockSize)for(let v=z;v<z+tileSize;v+=blockSize){
+      const houses=blocks.get(buildingCell(u,v))
+      if(!houses)continue
+      for(const b of houses){
+        const path=paths[b[0]<18?0:b[0]<56?1:2]??=new Path2D()
+        const dx=b[1]-ox,dz=b[2]-oz
+        path.moveTo((dx+b[3])/1000,(dz+b[4])/1000)
+        for(let i=5;i<b.length-1;i+=2)path.lineTo((dx+b[i])/1000,(dz+b[i+1])/1000)
+        // fill() closes each outline implicitly. Repeated closePath() on a
+        // growing multi-polygon path can take seconds in Chromium.
+      }
     }
-    cached={x,z,r:reach,roofs}
+    if(tiles.size>=tileLimit)tiles.delete(tiles.keys().next().value!)
   }
+  tiles.set(key,paths)
+  return paths
+}
+
+const roofColors=['#c7bfac','#b7ad9c','#ada18e']
+export function rooftops(c:CanvasRenderingContext2D,scale:number,centerX:number,centerY:number,w:number,h:number){
+  // Keep the footprint pass local even on an ultrawide display.
+  const threshold=Math.max(207,w/6.4,h/6.4)
+  if(scale<=threshold||!blocks.size)return
+  const x=ox+centerX*1000,z=oz+centerY*1000
+  const dx=w*500/scale+blockSize,dz=h*500/scale+blockSize
+  const roofs:Path2D[][]=[]
+  for(let i=Math.floor((x-dx)/tileSize)*tileSize;i<=x+dx;i+=tileSize)
+    for(let j=Math.floor((z-dz)/tileSize)*tileSize;j<=z+dz;j+=tileSize){
+      const tile=roofTile(i,j)
+      if(tile.length)roofs.push(tile)
+    }
   c.save()
-  c.globalAlpha=Math.min(1,(scale-207)/196)
-  for(const [i,roof] of cached.roofs.entries()){
+  c.globalAlpha=Math.min(1,(scale-threshold)/196)
+  for(const [i,color] of roofColors.entries()){
     if(i){
       c.save()
       c.translate(.0025*i,.003*i)
       c.fillStyle='#51443637'
-      c.fill(roof)
+      for(const tile of roofs)if(tile[i])c.fill(tile[i])
       c.restore()
     }
-    c.fillStyle=['#c7bfac','#b7ad9c','#ada18e'][i]
-    c.fill(roof)
+    c.fillStyle=color
+    for(const tile of roofs)if(tile[i])c.fill(tile[i])
   }
   c.restore()
 }

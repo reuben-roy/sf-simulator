@@ -1,4 +1,4 @@
-import {useMemo} from 'preact/hooks'
+import {useEffect,useState} from 'preact/hooks'
 import {ArrowRight, Bike,BusFront,CarFront,FastForward,Footprints} from 'lucide-preact'
 import {type StoredPosition} from './driving'
 import {morningChoice} from './morning'
@@ -36,21 +36,31 @@ export function quickThumb(spot:Place){
 }
 
 export function FastLinks({world,pose,go}:{world:World;pose?:StoredPosition;go:(trip:FastTrip)=>void}){
-  const tours=useMemo(()=>{
+  type Offer={trip:FastTrip;site:string}
+  const [result,update]=useState<{world:World;pose?:StoredPosition;tours:Offer[];done:boolean}>()
+  // Routing and finding parking for four trips can starve the first frame.
+  // Resolve one at a time, and discard the work when the player leaves.
+  useEffect(()=>{
     const list=morningChoice(world)?sites:['field','ferry','shore','mission','yard','mina','square','grove']
     const options=destinations(world.lead)
-    const offers:{trip:FastTrip;site:string}[]=[]
-    for(const site of list){
+    const offers:Offer[]=[]
+    let i=0
+    function next(){
+      const site=list[i++]
       const stop=options.find(s=>same(s.xy,place(site).xy))
-      if(!stop)continue
-      const trip=fastTrip(world,stop,pose)
+      const trip=stop&&fastTrip(world,stop,pose)
       if(trip)offers.push({trip,site})
-      if(offers.length===4)break
+      const done=offers.length===4||i===list.length
+      if(trip||done)update({world,pose,tours:[...offers],done})
+      if(!done)frame=requestAnimationFrame(next)
     }
-    return offers
+    let frame=requestAnimationFrame(next)
+    return ()=>cancelAnimationFrame(frame)
   },[world,pose])
-  if(!tours.length)return null
-  return <section aria-label="Quick travel" class="fast-links">
+  const current=result?.world===world&&result.pose===pose?result:undefined
+  const tours=current?.tours??[]
+  if(current?.done&&!tours.length)return null
+  return <section aria-label="Quick travel" class="fast-links" aria-busy={!current?.done}>
     <h3><FastForward size={16}/>Quick travel</h3>
     <div>{tours.map(({trip,site})=>{
       const Icon=icons[trip.mode]
@@ -60,6 +70,7 @@ export function FastLinks({world,pose,go}:{world:World;pose?:StoredPosition;go:(
         onClick={()=>go(trip)}>
         <span><b>{name}</b><small><Icon size={14}/>{summary(trip)}{trip.walk>0&&<Footprints size={12}/>}</small></span>
       </button>
-    })}</div>
+    })}{!current?.done&&Array.from({length:4-tours.length},(_,i)=>
+      <div key={i} class="quick-photo loading" aria-hidden="true"/>)}</div>
   </section>
 }

@@ -9,6 +9,7 @@ export function siteIcon(item:Listing){
   return item.kind==='gas'?Fuel:item.kind==='food'?Utensils:item.kind==='street'?Signpost:MapPin
 }
 
+const noResults:Listing[]=[]
 export function useMatches(here:Place|undefined,value:string){
   const [data,loaded]=useState(addressCount())
   useEffect(()=>{
@@ -17,7 +18,7 @@ export function useMatches(here:Place|undefined,value:string){
     loadAddresses().then(()=>{if(!closed)loaded(addressCount())}).catch(()=>{if(!closed)loaded(-1)})
     return ()=>{closed=true}
   },[data,here])
-  const results=useMemo(()=>here&&value.trim()?searchDirectory(value,project(here.xy)):[],[value,here,data])
+  const results=useMemo(()=>here&&value.trim()?searchDirectory(value,project(here.xy)):noResults,[value,here,data])
   return {data,results}
 }
 

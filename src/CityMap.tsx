@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -34,7 +33,7 @@ import {
   Volleyball,
   Waves,
 } from 'lucide-preact'
-import {unproject,project as metres,distance} from './terrain'
+import {unproject,project as metres} from './terrain'
 import {localSites,type Listing} from './directory'
 import {mapStop} from './fast-travel'
 import {siteIcon} from './FindAddress'
@@ -144,14 +143,16 @@ function trace(path: Path2D, coords: number[][], project: Project) {
   for (let i = 1; i < coords.length; i++) path.lineTo(...project(coords[i]))
   return path
 }
+// Keep contiguous runs of a road together. A long road can cross many
+// cells, so cull against the actual segment bounds, not the cell centre.
+type Roads = { l:number; t:number; r:number; b:number; major?:Path2D; minor?:Path2D }
 function buildPaths() {
   const polygons = (rings: number[][][]) => {
     const path = new Path2D()
     for (const ring of rings) trace(path, ring, km).closePath()
     return path
   }
-  const minor = new Path2D(),
-    major = new Path2D()
+  const grid=new Map<number,Roads>()
   const labels: {
     name: string
     major: boolean
@@ -161,11 +162,29 @@ function buildPaths() {
     angle: number
   }[] = []
   for (const street of geography.streets) {
-    trace(street.major ? major : minor, street.points, km)
-    if (street.name.includes('Ramp')) continue
+    const kind=street.major?'major':'minor'
+    const ramp=street.name.includes('Ramp')
+    let previous:Roads|undefined
+    let end=km(street.points[0])
     for (let i = 1; i < street.points.length; i++) {
-      const [x, y] = km(street.points[i - 1])
-      const [tx, ty] = km(street.points[i])
+      const [x, y] = end
+      end=km(street.points[i])
+      const [tx, ty] = end
+      const key=Math.floor((tx+x)/2)+Math.floor((ty+y)/2)*64
+      let tile=grid.get(key)
+      if(!tile){
+        tile={l:x,r:x,t:y,b:y}
+        grid.set(key,tile)
+      }
+      const ink=tile[kind]??=new Path2D()
+      if(previous!==tile)ink.moveTo(x,y)
+      ink.lineTo(tx,ty)
+      previous=tile
+      tile.l=Math.min(tile.l,x,tx)
+      tile.r=Math.max(tile.r,x,tx)
+      tile.t=Math.min(tile.t,y,ty)
+      tile.b=Math.max(tile.b,y,ty)
+      if(ramp)continue
       const distance = Math.hypot(tx - x, ty - y)
       if (distance < 0.035) continue
       labels.push({
@@ -186,8 +205,7 @@ function buildPaths() {
     labels,
     green: polygons(geography.parks),
     water: polygons(geography.water),
-    minor,
-    major,
+    roads:[...grid.values()],
   }
 }
 let cached: ReturnType<typeof buildPaths> | undefined
@@ -300,7 +318,8 @@ function paint(
   path: Point[],
   layout: ReturnType<typeof pinLayout>,
 ) {
-  const pr = Math.min(window.devicePixelRatio || 1, 2)
+  // Cap the backing store independently of CSS size on high-DPI displays.
+  const pr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3600000/(w*h)), 4096/Math.max(w,h))
   const cw = Math.round(w * pr),
     ch = Math.round(h * pr)
   if (canvas.width !== cw || canvas.height !== ch) {
@@ -334,9 +353,19 @@ function paint(
   ctx.fillStyle = '#87bec1'
   ctx.fill(paths.water)
   const road = limit(scale / 56, 0.72, 6)+Math.max(0,scale-450)*.011
-  pathStroke(ctx, paths.minor, scale<60?'rgba(255,254,248,.62)':'rgba(255,254,248,.9)', (road * 0.78) / scale)
-  pathStroke(ctx, paths.major, '#bcb6a5', (road * 1.65 + 0.95) / scale)
-  pathStroke(ctx, paths.major, '#fff7dc', (road * 1.65) / scale)
+  const dx=(w/2+road+2)/scale,dy=(h/2+road+2)/scale
+  const visible=paths.roads.filter(t=>t.l<=view.x+dx&&t.r>=view.x-dx&&t.t<=view.y+dy&&t.b>=view.y-dy)
+  const streets=(kind:'minor'|'major',color:string,width:number)=>{
+    ctx.strokeStyle=color
+    ctx.lineWidth=width/scale
+    for(const tile of visible){
+      const ink=tile[kind]
+      if(ink)ctx.stroke(ink)
+    }
+  }
+  streets('minor',scale<60?'rgba(255,254,248,.62)':'rgba(255,254,248,.9)',road*.78)
+  streets('major','#bcb6a5',road*1.65+.95)
+  streets('major','#fff7dc',road*1.65)
   ctx.restore()
   const south = project([-122.44, 37.70815])[1]
   if (south < h) {
@@ -438,7 +467,7 @@ function paint(
     const used = new Set<string>()
     for (const label of paths.labels) {
       if (!label.major && scale < 195) break
-      if (label.distance * scale < 8 || used.has(label.name)) continue
+      if(label.distance*scale<8||Math.abs(label.x-view.x)>dx||Math.abs(label.y-view.y)>dy||used.has(label.name))continue
       const x = w / 2 + (label.x - view.x) * scale,
         y = h / 2 + (label.y - view.y) * scale
       if (caption(label.name, x, y, 11, label.angle, 'street'))
@@ -470,7 +499,7 @@ const styles = `
 .sfmap canvas { position:absolute; inset:0; width:100%; height:100%; cursor:grab; touch-action:none; }
 .sfmap canvas:active { cursor:grabbing }
 .sfmap button { color:#232e32; background:#fbfaf6; box-shadow:0 1px 4px #23313738; border:1px solid #414c5136; display:grid; place-items:center; padding:0; cursor:pointer; min-width:0; min-height:0; }
-.sfmap .sfpin { position:absolute; transform:translate(-50%,-50%); border-radius:50%; }
+.sfmap .sfpin { touch-action:none; position:absolute; transform:translate(-50%,-50%); border-radius:50%; }
 .sfmap .sfpin[data-kind=food],.sfmap .sfpin[data-kind=gas],.sfmap .sfpin[data-kind=street],.sfmap .sfpin[data-kind=address] { background:#a54822; color:#fffdf8; border:1.5px solid #fffaf2; }
 .sfmap .sfpin[data-kind=gas] {background:#305d7c}
 .sfmap .sfpin:is([data-kind=street],[data-kind=address]) {background:#24615a}
@@ -500,26 +529,22 @@ export default function CityMap({ world, selected, onSelect,position,line,drop,m
   const canvas = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const { w, h } = size
-  const [view, setView] = useState<View>(origin)
   const base = Math.max(1, Math.min((w - 32) / 13.6, (h - 42) / 11.7))
   const maxZoom=Math.max(15,3600/base)
-  const scale = base * view.zoom
-  const project: Project = (p) => {
-    const [x, y] = km(p)
-    return [w / 2 + (x - view.x) * scale, h / 2 + (y - view.y) * scale]
-  }
   const current = position??here(world)
   const target = selected ? (position?mapStop(place(selected)):place(selected)) : null
-  const options = destinations(world.lead)
-  const home=homeBase(world)
-  if(world.lead===18&&home.key!==options[0].key)options.unshift(home)
-  else options[0]=home
-  if(position)for(let i=0;i<options.length;i++)options[i]=mapStop(options[i])
-  if (target) options.unshift(target)
-  options.unshift(current)
-  const spots = options.filter(
-    (spot, i) => options.findIndex((p) => same(p.xy, spot.xy)) === i,
-  )
+  const spots=useMemo(()=>{
+    const options = destinations(world.lead)
+    const home=homeBase(world)
+    if(world.lead===18&&home.key!==options[0].key)options.unshift(home)
+    else options[0]=home
+    if(position)for(let i=0;i<options.length;i++)options[i]=mapStop(options[i])
+    if (target) options.unshift(target)
+    options.unshift(current)
+    return options.filter(
+      (spot, i) => options.findIndex((p) => same(p.xy, spot.xy)) === i,
+    )
+  },[current, target, world, position])
   const selectedPin =
     target && same(current.xy, target.xy) ? current.key : selected
   const path = useMemo(
@@ -529,42 +554,16 @@ export default function CityMap({ world, selected, onSelect,position,line,drop,m
         : [],
     [current,target,line],
   )
-  const pins:Marker[]=[...spots]
   const searching=matches.length>0&&!target
-  if(searching){
-    pins.splice(1,pins.length,...matches.map(r=>marker(r,'result:')))
-  }else if(!target&&scale>=192&&w*h>0){
-    const center=metres([-122.44+view.x/87.9,37.7605-view.y/111])
-    const sites=localSites(center,Math.hypot(w,h)*500/scale)
-    // Prioritise fuel stops in dense districts and leave space around
-    // the player, map controls, and each of the story locations.
-    for(const item of sites.sort((a,b)=>Number(b.kind==='gas')-Number(a.kind==='gas')||distance(a.point,center)-distance(b.point,center))){
-      pins.push(marker(item,'nearby:'))
-    }
-  }
-  const layout = pinLayout(pins, current, selectedPin, scale, project, w, h)
-  const state=useRef({view,scale,drop})
-  state.current={view,scale,drop}
-  const mile = 1.609344 * scale
-  const units = [2, 1, 0.5, 0.25, 0.1, 0.05,0.02].find((n) => n * mile < 78) ?? 0.01
-
-  useLayoutEffect(() => {
-    const node = canvas.current!
-    const measure = () => setSize({ w: node.clientWidth, h: node.clientHeight })
-    const resize = new ResizeObserver(measure)
-    measure()
-    resize.observe(node)
-    return () => resize.disconnect()
-  }, [])
-
-  useLayoutEffect(() => {
-    if (!w || !h) return
+  // Fit the incoming scene before its first paint. A later resize, search
+  // or route gets a new frame. Ordinary renders keep the user’s pan.
+  const frame=useMemo<View>(()=>{
+    if (!w || !h) return origin
     if (!path.length&&!searching) {
       const [x,y]=km(current.xy)
-      setView({x,y,zoom:Math.min(maxZoom,Math.max(3.6,295/base))})
-      return
+      return {x,y,zoom:Math.min(maxZoom,Math.max(3.6,295/base))}
     }
-    const coords = (searching?pins.map(p=>p.xy):path).map(km)
+    const coords = searching ? [km(current.xy),...matches.map(m=>km(unproject(...m.point)))] : path.map(km)
     const xs = coords.map((c) => c[0]),
       ys = coords.map((c) => c[1])
     const l = Math.min(...xs),
@@ -576,29 +575,83 @@ export default function CityMap({ world, selected, onSelect,position,line,drop,m
       1,
       Math.min(maxZoom,(searching?2000:1600)/base),
     )
-    setView({ x: (l + r) / 2, y: (t + b) / 2, zoom })
-  }, [path, w, h,matches])
+    return { x: (l + r) / 2, y: (t + b) / 2, zoom }
+  }, [path, w, h, matches, searching])
+
+  const [camera,setCamera]=useState<{frame:View;view:View}>()
+  const view=camera?.frame===frame?camera.view:frame
+  function setView(next:View|((old:View)=>View)){
+    setCamera(last=>({frame,view:typeof next==='function'?next(last?.frame===frame?last.view:frame):next}))
+  }
+  const scale = base * view.zoom
+  const project: Project = (p) => {
+    const [x, y] = km(p)
+    return [w / 2 + (x - view.x) * scale, h / 2 + (y - view.y) * scale]
+  }
+  const pins:Marker[]=[...spots]
+  if(searching){
+    pins.splice(1,pins.length,...matches.map(r=>marker(r,'result:')))
+  }else if(!target&&scale>=192&&w*h>0){
+    const center=metres([-122.44+view.x/87.9,37.7605-view.y/111])
+    const metersPerPixel=1000/scale
+    const visible=[]
+    for(const item of localSites(center,Math.hypot(w,h)*.5*metersPerPixel)){
+      const dx=item.point[0]-center[0],dz=item.point[1]-center[1]
+      if(Math.abs(dx)*2>w*metersPerPixel||Math.abs(dz)*2>h*metersPerPixel)continue
+      visible.push({item,d2:dx*dx+dz*dz})
+    }
+    // Only visible venues compete for pin space. Sort by fuel first,
+    // then proximity, without recalculating distances during sorting.
+    visible.sort((a,b)=>Number(b.item.kind==='gas')-Number(a.item.kind==='gas')||a.d2-b.d2)
+    for(const {item} of visible)pins.push(marker(item,'nearby:'))
+  }
+  const layout = pinLayout(pins, current, selectedPin, scale, project, w, h)
+  const state=useRef({view,scale,drop})
+  state.current={view,scale,drop}
+  const mile = 1.609344 * scale
+  const units = [2, 1, 0.5, 0.25, 0.1, 0.05,0.02].find((n) => n * mile < 78) ?? 0.01
+
+  useLayoutEffect(() => {
+    const node = canvas.current!
+    const measure = () => {
+      const w=node.clientWidth,h=node.clientHeight
+      setSize(old=>old.w===w&&old.h===h?old:{w,h})
+    }
+    const resize = new ResizeObserver(measure)
+    measure()
+    resize.observe(node)
+    return () => resize.disconnect()
+  }, [])
 
   useLayoutEffect(() => {
     if (w && h) paint(canvas.current!, w, h, view, scale, project, path, layout)
   }, [view, w, h, selected, current, world.lead, player(world).hasRoom,matches])
 
-  function move(factor: number, from: Point = [0, 0], to: Point = from) {
-    setView((old) => {
-      const zoom = limit(old.zoom * factor, 1, maxZoom)
-      return {
-        x: limit(
-          old.x + (from[0] / old.zoom - to[0] / zoom) / base,
-          -7.5,
-          9.4,
-        ),
-        y: limit(old.y + (from[1] / old.zoom - to[1] / zoom) / base, -9.3, 7.15),
-        zoom,
-      }
-    })
+  function shifted(old:View, factor:number, from:Point, to:Point){
+    const zoom=limit(old.zoom*factor,1,maxZoom)
+    return {
+      x:limit(old.x+(from[0]/old.zoom-to[0]/zoom)/base,-7.5,9.4),
+      y:limit(old.y+(from[1]/old.zoom-to[1]/zoom)/base,-9.3,7.15),
+      zoom,
+    }
   }
-  useEffect(() => {
+  function move(factor:number,from:Point=[0,0],to:Point=from){
+    setView(old=>shifted(old,factor,from,to))
+  }
+  useLayoutEffect(() => {
     const node = canvas.current!
+    const surface=node.parentElement!
+    // Touch and trackpad events may arrive faster than the display. Keep
+    // every delta, but only lay out pins and paint once per animation frame.
+    let pending:View|undefined,request=0
+    function schedule(factor:number,from:Point,to:Point=from){
+      pending=shifted(pending??state.current.view,factor,from,to)
+      if(!request)request=requestAnimationFrame(()=>{
+        request=0
+        if(pending)setView(pending)
+        pending=undefined
+      })
+    }
     const touches = new Map<number, Point>()
     const relative = (e: MouseEvent): Point => {
       const rect = node.getBoundingClientRect()
@@ -616,20 +669,29 @@ export default function CityMap({ world, selected, onSelect,position,line,drop,m
     let first:Point|undefined
     const down = (e: PointerEvent) => {
       if (e.button !== 0) return
-      node.setPointerCapture(e.pointerId)
-      touches.set(e.pointerId, relative(e))
-      first=touches.size===1?relative(e):undefined
+      const pin=(e.target as Element).closest('.sfpin')
+      if(e.target!==node&&!pin)return
+      const point=relative(e)
+      touches.set(e.pointerId, point)
+      first=touches.size===1?point:undefined
+      // Preserve a normal button click for a tap. A drag or second finger
+      // transfers capture to the map so the pin won't open on release.
+      if(first&&pin)pin.setPointerCapture(e.pointerId)
+      else for(const id of touches.keys())node.setPointerCapture(id)
     }
     const drag = (e: PointerEvent) => {
       if (!touches.has(e.pointerId)) return
+      const next=relative(e)
+      if(first&&Math.hypot(next[0]-first[0],next[1]-first[1])<=5)return
+      if(first&&!node.hasPointerCapture(e.pointerId))node.setPointerCapture(e.pointerId)
+      first=undefined
       const before = gesture()
-      touches.set(e.pointerId, relative(e))
+      touches.set(e.pointerId,next)
       const after = gesture()
-      if(first&&Math.hypot(after.center[0]-first[0],after.center[1]-first[1])>5)first=undefined
-      move(after.span / before.span, before.center, after.center)
+      schedule(after.span / before.span, before.center, after.center)
     }
     const up = (e: PointerEvent) => {
-      if(e.type==='pointerup'&&first&&touches.has(e.pointerId)){
+      if(e.type==='pointerup'&&e.target===node&&first&&touches.has(e.pointerId)){
         const [a,b]=relative(e)
         if(Math.hypot(a-first[0],b-first[1])<=5){
           const {scale,view,drop}=state.current
@@ -642,26 +704,27 @@ export default function CityMap({ world, selected, onSelect,position,line,drop,m
     const wheel = (e: WheelEvent) => {
       if (e.metaKey) return
       e.preventDefault()
-      move(
+      schedule(
         Math.exp(-limit(e.deltaY * (e.deltaMode ? 16 : 1), -180, 180) / (e.ctrlKey?122:400)),
         relative(e),
       )
     }
-    node.addEventListener('pointerdown', down)
-    node.addEventListener('pointermove', drag)
-    node.addEventListener('pointerup',up)
+    surface.addEventListener('pointerdown', down)
+    surface.addEventListener('pointermove', drag)
+    surface.addEventListener('pointerup',up)
     node.addEventListener('lostpointercapture', up)
-    node.addEventListener('pointercancel', up)
-    node.addEventListener('wheel', wheel, { passive: false })
+    surface.addEventListener('pointercancel', up)
+    surface.addEventListener('wheel', wheel, { passive: false })
     return () => {
-      node.removeEventListener('pointerdown', down)
-      node.removeEventListener('pointermove', drag)
-      node.removeEventListener('pointerup',up)
+      cancelAnimationFrame(request)
+      surface.removeEventListener('pointerdown', down)
+      surface.removeEventListener('pointermove', drag)
+      surface.removeEventListener('pointerup',up)
       node.removeEventListener('lostpointercapture', up)
-      node.removeEventListener('pointercancel', up)
-      node.removeEventListener('wheel', wheel)
+      surface.removeEventListener('pointercancel', up)
+      surface.removeEventListener('wheel', wheel)
     }
-  }, [base])
+  }, [base,frame])
 
   function locate() {
     const [x, y] = km(current.xy)

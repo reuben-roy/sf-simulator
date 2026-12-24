@@ -71,3 +71,5 @@ button.quick-photo small{display:flex;align-items:center;gap:4px;margin-top:4px;
 .map-filters .food:is([aria-pressed=true],:hover){background:#a54822;border-color:#a54822}
 .map-filters .gas:is([aria-pressed=true],:hover){background:#305d7c;border-color:#305d7c}
 .map-filters button:is([aria-pressed=true],:hover) svg{color:inherit}
+
+.fast-links .quick-photo.loading{background:#deded5}
