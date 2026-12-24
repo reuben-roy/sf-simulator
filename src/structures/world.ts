@@ -1,0 +1,305 @@
+import {type Body,type Collision,type Physics,rigidWorld} from './rigid'
+import {type V,type Pose,type Site,type State,type Command,type ScenePatch,type Blow,type Snapshot,type Frame,type Block,type Debris,type Bounds,whole,yawQ,scale,world,materials,center,volume,extent,turn,plus,minus,length,norm,cross,clamp,isFrame,isPost,stride} from './model'
+import {Structure,type Failure} from './support'
+import {pavement,standing,cuboid,collisionSize,ledges} from './shapes'
+import {split} from './split'
+
+type Active=Block&{body:Body;age:number;quiet:number}
+type Region={
+  site:Site
+  state?:State
+  graph?:Structure
+  solid?:Body
+  ledge?:Body
+  last?:Blow
+  motion:Set<Active>
+  rubble:Debris[]
+  pile?:Body
+  strikes:number
+  present:boolean
+}
+const step=1/60
+const zero:V=[0,0,0]
+const boxFor=(p:Debris)=>({p:p.p,q:p.q,size:collisionSize(p.bounds)})
+const shape=(p:Block):Block=>({id:p.id,site:p.site,generation:p.generation,bounds:p.bounds,mass:p.mass})
+const frame=():Frame=>({motion:new Float32Array(),spawned:[],retired:[],cuts:[],changes:[],contacts:[],awake:0,stepping:0,elapsed:0,heap:0})
+
+export class Simulation{
+  private regions=new Map<string,Region>()
+  private hot=new Set<Region>()
+  private live=new Map<number,Active>()
+  private terrain?:Body
+  private next=1
+  private budget=118
+  private accumulator=0
+  private output=frame()
+  private moved:Debris[]=[]
+  private viewer:V=zero
+  private iteration=0
+  constructor(private engine:Physics){}
+  private region(site:Site){
+    const known=this.regions.get(site.id)
+    if(known)return known
+    const entry:Region={site,motion:new Set(),rubble:[],strikes:0,present:true}
+    this.regions.set(site.id,entry)
+    return entry
+  }
+  private collider(r:Region){
+    this.engine.remove(r.solid)
+    const boxes=standing(r.site,r.state).map(b=>cuboid(r.site,b))
+    r.solid=this.engine.compound({site:r.site.id},boxes)
+  }
+  private merge(r:Region){
+    this.engine.remove(r.pile)
+    r.pile=this.engine.compound({site:r.site.id,settled:true},r.rubble.map(boxFor))
+  }
+  private load(r:Region,data:Snapshot){
+    r.state=data.state
+    if(r.state.bearings)r.ledge=this.engine.compound({site:r.site.id,seat:true},ledges(r.site,r.state))
+    if(data.state.top>0&&data.state.damage.length){
+      r.graph=new Structure(r.site,data.state)
+      this.hot.add(r)
+    }
+    for(const p of data.pieces){
+      this.next=Math.max(this.next,p.id+1)
+      if(p.sleeping)r.rubble.push(p)
+      else this.spawn(r,p.bounds,p,p.generation,p.id,p.mass)
+    }
+    this.merge(r)
+  }
+  private scene({solids,tiles,viewer,restore=[],nextId=1}:ScenePatch){
+    this.next=Math.max(this.next,nextId)
+    if(viewer)this.viewer=viewer
+    for(const r of this.regions.values())r.present=false
+    const records=new Map(restore.map(data=>[data.site.id,data]))
+    for(const s of solids){
+      const r=this.region(s)
+      r.present=true
+      if(!r.state&&records.has(s.id))this.load(r,records.get(s.id)!)
+      if(!r.solid&&r.state?.top!==0)this.collider(r)
+    }
+    for(const r of this.regions.values()){
+      if(r.present||r.motion.size||this.hot.has(r))continue
+      this.engine.remove(r.solid);this.engine.remove(r.pile);this.engine.remove(r.ledge)
+      this.regions.delete(r.site.id)
+    }
+    // All active regions, including remote cascades, keep their floor
+    // tiles until the last body has reached a resting pose.
+    this.engine.remove(this.terrain)
+    this.terrain=this.engine.compound({site:'',ground:true},tiles.map(pavement))
+  }
+  private strike(r:Region,hit:Blow){
+    if(r.state?.top===0)return
+    r.last=hit
+    const graph=r.graph??=new Structure(r.site,r.state)
+    graph.strike(hit)
+    this.hot.add(r)
+  }
+  apply(command:Command){
+    if(command.type==='reset'){this.reset();return}
+    if(command.type==='scene'){this.scene(command.scene);return}
+    this.strike(this.region(command.site),command.blow)
+  }
+  private spawn(r:Region,bounds:Bounds,pose:Pose,generation:number,id=this.next++,weight?:number){
+    const {site}=r,mat=materials[site.material]
+    const mass=Math.max(.015,weight??volume(bounds)*mat.density)
+    const body=this.engine.box({site:site.id,piece:id},{p:pose.p,q:pose.q,size:collisionSize(bounds)},
+      {mass,v:pose.v,w:pose.w,friction:mat.friction,bounce:mat.bounce})
+    const part:Active={id,body,bounds,site:site.id,generation,mass,age:0,quiet:0}
+    r.motion.add(part);this.live.set(part.id,part)
+    this.output.spawned.push(shape(part))
+    return part
+  }
+  private detach(r:Region,f:Failure){
+    const {site,last}=r
+    const bounds=whole(site,f.high,f.top)
+    const p=world(site,center(bounds)),q=yawQ(site.yaw)
+    const fragment=extent(bounds)
+    const h=fragment[1],mass=materials[site.material].density*volume(bounds)
+    let v:V=[0,0,0],w:V=[0,0,0]
+    this.engine.remove(r.ledge);r.ledge=undefined
+    if(f.seats.length&&f.high>f.low){
+      const width=clamp(r.graph!.layout.pitch*.16,.18,1.12)
+      r.state!.bearings={top:f.high,bottom:f.low,points:f.seats,width}
+      r.ledge=this.engine.compound({site:site.id,seat:true},ledges(site,r.state!))
+    }
+    if(f.arm>.001){
+      // Integrate the unbalanced gravity moment over the last interval of
+      // buckling. From here on the bearings and contacts govern rotation.
+      const span=Math.abs(f.direction[0])*fragment[0]+Math.abs(f.direction[2])*fragment[2]
+      const inertia=(h*h+span*span)/12+f.arm*f.arm+h*h*.25
+      const speed=Math.min(.42,Math.sqrt(2*9.81*f.arm*.045/inertia))
+      w=scale(cross([0,1,0],f.direction),speed)
+      v=cross(w,minus(p,f.point))
+    }else if(last&&(!isFrame(site)||isPost(site))){
+      const u=norm(last.direction)
+      const boost=site.kind==='fuel'?5:site.kind==='tank'?2.5:isPost(site)?1.9:4.2
+      v=plus(scale(u,boost),[0,boost*.74,0])
+      w=scale(cross([0,1,0],u),Math.min(3.5,boost*3.2/h))
+    }
+    const piece=this.spawn(r,bounds,{p,q,v,w},0)
+    if(last?.mode==='impact'&&isFrame(site)&&!isPost(site)){
+      this.engine.impulse(piece.body,last.at,scale(last.direction,Math.min(mass*3.6,mass*last.power*.8)))
+    }
+    this.output.cuts.push({site:site.id,cut:f.low,point:f.point,direction:f.direction})
+  }
+  private check(r:Region,dt:number){
+    const graph=r.graph!
+    const {changed,unstable,failure,yielded}=graph.advance(dt)
+    if(changed||failure){
+      const prior=r.state
+      r.state=graph.snapshot()
+      if(!failure&&prior?.bearings)r.state.bearings=prior.bearings
+      if(!prior||failure||yielded||prior.damage.length!==r.state.damage.length||
+        r.state.damage.some(([k,v],i)=>v===1&&prior.damage[i]?.[1]!==1))this.collider(r)
+      if(failure)this.detach(r,failure)
+      const patch={id:r.site.id,state:r.state}
+      const other=this.output.changes.find(p=>p.id===patch.id)
+      if(other)other.state=r.state
+      else this.output.changes.push(patch)
+    }
+    if(!unstable){this.hot.delete(r);r.graph=undefined}
+  }
+  private leave(a:Active,r:Region){
+    this.live.delete(a.id);r.motion.delete(a)
+    this.engine.remove(a.body)
+  }
+  private fracture(a:Active,c:Collision){
+    const r=this.regions.get(a.site)!
+    const mat=materials[r.site.material]
+    const fractureSpeed=mat.split*(a.generation===0?.69:1+a.generation*.23)
+    if(c.speed<fractureSpeed||a.age<.069)return
+    const pose=this.engine.pose(a.body)
+    const remote=this.distant(pose.p)
+    const slots=Math.min(this.budget-this.live.size+1,remote?4:16,64-r.rubble.length-r.motion.size+1)
+    const lift=turn([0,1,0],pose.q)
+    const height=extent(a.bounds)[1]
+    if(r.site.kind==='building'&&!a.generation&&height>4.5&&lift[1]>.86&&Math.abs(c.normal[1])>.76&&slots>=3){
+      // Axial impact: the lowest storeys lose their hollow wall bays.
+      // The broken floors carry the same combined mass in less volume.
+      // The next intact section falls onto them under its own weight.
+      const {lo,hi}=a.bounds
+      const depth=Math.min(height,clamp(height*.28,7,23))
+      const cut=height-depth<4?height:depth
+      const solid=cut*clamp(.18+mat.density*.27,.21,.42)
+      const slab:Bounds={lo:[...lo],hi:[hi[0],lo[1]+solid,hi[2]]}
+      const slabPose={...pose,p:plus(pose.p,scale(lift,(solid-height)/2))}
+      const blocks=split(r.site,{...a,bounds:slab},slabPose,c.point,c.speed,Math.min(4,slots-1))
+      this.leave(a,r);this.output.retired.push(a.id)
+      const fraction=cut/height
+      const pieces=blocks.length?blocks:[{bounds:slab,pose:slabPose}]
+      for(const child of pieces)this.spawn(r,child.bounds,child.pose,1,undefined,a.mass*fraction*volume(child.bounds)/volume(slab))
+      if(cut<height){
+        const upper:Bounds={lo:[lo[0],lo[1]+cut,lo[2]],hi:[...hi]}
+        this.spawn(r,upper,{...pose,p:plus(pose.p,scale(lift,cut/2)),v:[pose.v[0],Math.min(0,pose.v[1]),pose.v[2]]},0,undefined,a.mass*(1-fraction))
+      }
+      return
+    }
+    const parts=split(r.site,a,pose,c.point,c.speed,slots)
+    if(!parts.length)return
+    this.leave(a,r);this.output.retired.push(a.id)
+    for(const child of parts)this.spawn(r,child.bounds,child.pose,a.generation+1,undefined,a.mass*volume(child.bounds)/volume(a.bounds))
+  }
+  private contacts(list:Collision[]){
+    if(!list.length)return
+    const strongest=new Map<number,Collision>()
+    const impacts=new Map<Region,{c:Collision;from:Body;direction:V}>()
+    const react=(body:Body,other:Body,c:Collision,sign:number)=>{
+      if(!body.tag.piece)return
+      const piece=this.live.get(body.tag.piece)
+      if(!piece||other.tag.seat)return
+      if((strongest.get(piece.id)?.speed??0)<c.speed)strongest.set(piece.id,c)
+      const id=other.tag.site
+      if(!id||other.tag.settled||other.tag.piece||c.speed<2.9)return
+      const target=this.regions.get(id)
+      if(!target||target.state?.top===0||target.strikes>0)return
+      if((impacts.get(target)?.c.impulse??0)<c.impulse)impacts.set(target,{c,from:body,direction:scale(c.normal,sign)})
+    }
+    for(const c of list){react(c.a,c.b,c,1);react(c.b,c.a,c,-1)}
+    for(const [r,{c,from,direction}] of impacts){
+      const [w,h,d]=r.site.size
+      const crush=direction[1]<-.55
+      const resistance=Math.max(2,materials[r.site.material].density*w*d*Math.min(6,h))
+      const power=clamp(Math.sqrt(c.impulse*c.speed/(resistance*36)),0,crush?2.8:3.4)
+      if(power<.18)continue
+      this.strike(r,{at:c.point,direction,power,mode:crush?'crush':'impact'})
+      r.strikes=12
+      this.output.contacts.push({at:c.point,energy:c.speed,site:from.tag.site,other:r.site.id})
+    }
+    for(const [id,c] of strongest){
+      const a=this.live.get(id)
+      if(!a)continue
+      if(c.speed>3.1&&a.age>.065&&this.output.contacts.length<12)
+        this.output.contacts.push({at:c.point,energy:c.speed,site:a.site})
+      this.fracture(a,c)
+    }
+  }
+  private distant(p:V){return (this.viewer[0]-p[0])**2+(this.viewer[2]-p[2])**2>245**2}
+  private settle(dt:number){
+    const changed=new Set<Region>()
+    for(const a of this.live.values()){
+      const r=this.regions.get(a.site)!
+      a.age+=dt
+      const pose=this.engine.pose(a.body)
+      const speed=length(pose.v)+length(pose.w)*Math.max(...extent(a.bounds))*.5
+      a.quiet=speed<.105?a.quiet+dt:0
+      if(a.body.native.IsActive()&&a.quiet<1.15)continue
+      const data={...shape(a),...pose,w:zero,v:zero,sleeping:true}
+      this.leave(a,r);this.moved.push(data);r.rubble.push(data);changed.add(r)
+    }
+    for(const r of changed){
+      this.merge(r)
+    }
+  }
+  private tick(){
+    for(const r of this.hot)this.check(r,step)
+    if(this.live.size){
+      for(const r of this.regions.values())if(r.strikes)r.strikes--
+      this.contacts(this.engine.step(step))
+      this.settle(step)
+    }
+    this.iteration++
+  }
+  advance(seconds:number,buffer?:ArrayBuffer):Frame{
+    const started=performance.now()
+    const result=this.output
+    this.accumulator+=clamp(seconds,0,.2)
+    while(this.accumulator+1e-9>=step){
+      this.tick();this.accumulator-=step;result.stepping++
+      if(!this.hot.size&&!this.live.size){this.accumulator=0;break}
+    }
+    const count=this.moved.length+this.live.size
+    const bytes=count*stride*4
+    const motion=result.motion=new Float32Array(buffer&&buffer.byteLength>=bytes?buffer:new ArrayBuffer(Math.max(64,bytes)),0,count*stride)
+    let index=0
+    function write(id:number,sleeping:number,b:Pose){
+      motion[index++]=id;motion[index++]=sleeping
+      motion.set(b.p,index);motion.set(b.q,index+3);motion.set(b.v,index+7);motion.set(b.w,index+10)
+      index+=13
+    }
+    for(const p of this.moved)write(p.id,1,p)
+    this.moved.length=0
+    for(const a of this.live.values())write(a.id,0,this.engine.pose(a.body))
+    result.awake=this.live.size+this.hot.size
+    result.heap=this.engine.heap
+    result.elapsed=performance.now()-started
+    if(result.stepping){
+      if(result.elapsed/result.stepping>5)this.budget=Math.max(48,this.budget-5)
+      else if(result.elapsed/result.stepping<1.7)this.budget=Math.min(144,this.budget+1)
+    }
+    this.output=frame()
+    return result
+  }
+  inspect(id:string):Snapshot|undefined{
+    const r=this.regions.get(id)
+    if(!r?.state)return
+    return {site:r.site,state:r.state,pieces:[...r.rubble,...[...r.motion].map(a=>({...shape(a),...this.engine.pose(a.body),sleeping:false}))]}
+  }
+  get stats(){return {fixed:this.engine.count-this.live.size,graphs:this.hot.size,dynamic:this.live.size,sites:this.regions.size,budget:this.budget,tick:this.iteration}}
+  reset(){
+    this.engine.reset();this.hot.clear();this.regions.clear();this.live.clear()
+    this.moved.length=0;this.output=frame();this.accumulator=0;this.terrain=undefined;this.next=1
+  }
+  dispose(){this.engine.dispose()}
+}
+export async function simulation(){return new Simulation(await rigidWorld())}
