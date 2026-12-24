@@ -29,6 +29,7 @@ import {type VehicleState} from '../driving'
 import {type Target,clamp,heading,smooth} from './space'
 import {type Pilot} from './pilot'
 import {suit,rig} from './gear'
+import {canopyOffset} from './aim'
 import {membrane} from './tar'
 import {fixtures} from './props'
 import {Backlot} from './backlot'
@@ -169,11 +170,12 @@ export async function stage(canvas:HTMLCanvasElement){
     const far=car?7.05:gun?3.86:chute?10.28:p.mode==='suit'?5.61:airborne?5.38:3.52
     const reach=far*(narrow?1.13:1)*(zoom?.731:1)+(limit?0:Math.min(.76,p.pace*.016))
     const aimHeight=car?1.94:chute?2.83:p.mode==='suit'?2.01:gun?1.76:1.54
-    const shoulder=car||chute?0:gun?(narrow?.84:1.09):(p.mode==='suit'?.45:.811)*(narrow?.7:1)
+    const shoulder=car?0:chute?.62:gun?(narrow?.84:1.09):(p.mode==='suit'?.45:.811)*(narrow?.7:1)
     const mix=dt===0?1:dt
     boom=smooth(boom,reach,7.4,mix);lift=smooth(lift,aimHeight,9,mix);across=smooth(across,shoulder,10,mix)
     const direction=heading(p.yaw,p.pitch)
     cameraGoal.set(x-Math.cos(p.yaw)*across,y+lift,z+Math.sin(p.yaw)*across)
+    if(chute)cameraGoal.addScaledVector(heading(p.yaw),-canopyOffset(p.pitch))
     if(gun)cameraGoal.set(gun.x-Math.cos(p.yaw)*across,gun.bottom+lift,gun.z+Math.sin(p.yaw)*across)
     const back=direction.clone().negate()
     if(car){

@@ -205,7 +205,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     return origin
   }
   function snapTo(point:T.Vector3){
-    const aim=sight(eyes(),point,p.yaw,game.shoulder,!!gun)
+    const aim=sight(eyes(),point,p.yaw,game.shoulder,!!gun,p.mode==='chute')
     p.yaw=aim.yaw;p.pitch=aim.pitch
     if(car){viewOffset=angle(p.yaw-car.yaw);lookDelay=1.41}
   }
@@ -430,7 +430,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     if(hold||down('fire')||drag.id>=0&&drag.auto)shots.fire(focus,gun,!!car)
     shots.step(dt,real,gun)
     shots.score.update(dt,p.glide,driven)
-    audio.speed(p.pace)
+    audio.speed(p.pace,car,game.air.uniforms.dampness.value)
     game.draw(real,car)
     if(time>=hudAt){nearby();status()}
   }

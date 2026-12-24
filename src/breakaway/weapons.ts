@@ -3,6 +3,7 @@ import {Form,steel,trim,marker} from '../workshop'
 import {type Stage} from './stage'
 import {type Pilot} from './pilot'
 import {type Hit,type Target,clamp,middle,heading} from './space'
+import {slipstream} from './slipstream'
 import {effects} from './effects'
 import {Score,labels} from './score'
 import type {stuntAudio} from './sound'
@@ -47,13 +48,10 @@ export function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof stuntAu
   const waiting:Delayed[]=[]
   let score=new Score()
   let recoil=0,cool=0,heat=0,hot=false,struck=0,shotCount=0
-  const lineGeometry=new T.BufferGeometry()
-  const rope=new T.BufferAttribute(new Float32Array(25*3),3).setUsage(T.DynamicDrawUsage)
-  lineGeometry.setAttribute('position',rope)
-  const hookLine=new T.Line(lineGeometry,new T.LineBasicMaterial({color:0xffc177}))
+  const silk=slipstream(stage)
   const latch=new T.Mesh(new T.OctahedronGeometry(.135),trail)
-  hookLine.frustumCulled=false;hookLine.visible=latch.visible=false
-  scene.add(hookLine,latch)
+  latch.visible=false
+  scene.add(latch)
   const power=(p:T.Vector3)=>clamp(28/(p.distanceTo(stage.camera.position)+8),.08,1)
   const pan=(p:T.Vector3)=>{
     const q=p.clone().sub(stage.camera.position).normalize()
@@ -198,33 +196,23 @@ export function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof stuntAu
       const t=rays[j]
       if((t.life-=dt)<=0){t.mesh.removeFromParent();rays.splice(j,1)}
     }
-    const hook=player.tether
-    hookLine.visible=latch.visible=!!hook
-    if(hook){
-      const from=player.p.clone().add(at(-.19,1.35,.04)),tip=hook.point
-      latch.position.copy(tip)
-      for(let j=0;j<=24;j++){
-        const k=j/24
-        const p=from.clone().lerp(tip,k)
-        p.y-=Math.sin(k*Math.PI)*Math.min(.66,hook.distance*.021)*Math.exp(-hook.age*6)
-        rope.setXYZ(j,p.x,p.y,p.z)
-      }
-      rope.needsUpdate=true
-    }
+    silk.update(dt,player)
+    latch.visible=!!player.tether
+    if(latch.visible)latch.position.copy(silk.end)
     blast.tick(dt,real)
   }
   function reset(clearPoints=true){
     for(const r of rockets)r.model.removeFromParent()
     for(const r of rays)r.mesh.removeFromParent()
     waiting.length=rays.length=rockets.length=0
-    recoil=cool=heat=struck=shotCount=0;hot=false;hookLine.visible=latch.visible=false
+    recoil=cool=heat=struck=shotCount=0;hot=false;silk.clear();latch.visible=false
     if(clearPoints)score=new Score()
     blast.reset()
   }
   function dispose(){
     reset(false);blast.dispose()
-    hookLine.removeFromParent();latch.removeFromParent()
-    hookLine.material.dispose();latch.geometry.dispose();lineGeometry.dispose();trail.dispose();streak.dispose()
+    silk.dispose();latch.removeFromParent()
+    latch.geometry.dispose();trail.dispose();streak.dispose()
     for(const obj of shell.children)(obj as T.Mesh).geometry.dispose()
   }
   return {fire,step,reset,dispose,get recoil(){return recoil},get shake(){return blast.shake},

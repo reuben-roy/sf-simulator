@@ -274,6 +274,7 @@ export async function suit(palette:Finishes){
         if(slip)hand.set(s*.747,1.414+.046*Math.sin(2*time+s),.047)
         else if(canopy)hand.set(s*.326,1.92,.17)
         else if(gun!==undefined)hand.set(s*.205,1.179,.33)
+        else if(sling&&s===1)hand.set(.206,1.535,.661)
         else hand.set(s*.22,1.36,.464)
         reach(bones,idx,true,hand,goal.set(s*.61,slip?1.6:1.24,-.113))
       }
@@ -305,5 +306,11 @@ export async function suit(palette:Finishes){
     for(const obj of [sail,wings,weapon])obj.geometry.dispose()
     model.dispose();root.removeFromParent()
   }
-  return {root,animate,muzzle,dispose}
+  function wrist(out:T.Vector3){
+    return model.root.localToWorld(out.setFromMatrixPosition(bones[9].matrixWorld))
+  }
+  function tip(sign:number){
+    return model.root.localToWorld(new T.Vector3(sign*.748,1.39,.055))
+  }
+  return {root,animate,muzzle,wrist,tip,dispose}
 }

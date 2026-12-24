@@ -38,14 +38,20 @@ export function nextTarget(lot:Backlot,origin:Vector3,yaw:number,pitch:number,se
   }
 }
 
+// Looking down from the chute needs enough room to see past the trailing edge.
+export const canopyOffset=(pitch:number)=>clamp((-pitch-.41)*3.52,0,3.52)
+
 // Solve for the over-the-shoulder camera's lateral displacement. A simple
 // look-at from Vale's feet puts the cursor beside narrow or nearby targets.
-export function sight(origin:Vector3,goal:Vector3,yaw:number,shoulder:number,gun=false){
+export function sight(origin:Vector3,goal:Vector3,yaw:number,shoulder:number,gun=false,chute=false){
   const {x,y,z}=goal.clone().sub(origin)
   const h=Math.max(.1,Math.hypot(x,z))
   const correction=Math.asin(clamp(shoulder/h,-.94,.94))
+  const depth=h*Math.cos(correction)
+  let pitch=Math.atan2(y,depth)
+  if(chute)for(let i=0;i<4;i++)pitch=Math.atan2(y,depth+canopyOffset(pitch))
   return {
     yaw:yaw+angle(Math.atan2(x,z)+correction-yaw),
-    pitch:clamp(Math.atan2(y,h*Math.cos(correction)),gun?-1.091:-1.36,gun?1.14:1.32),
+    pitch:clamp(pitch,gun?-1.091:-1.36,gun?1.14:1.32),
   }
 }
