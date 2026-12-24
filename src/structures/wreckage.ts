@@ -81,7 +81,7 @@ export class Wreckage{
     if(wall&&rec.wall)Object.assign(rec.wall,wall)
     else if(wall){addWall(wall);rec.wall=wall}
     else if(rec.wall){eraseWall(rec.wall);rec.wall=undefined}
-    return {box,vs}
+    return {box,vs,model:rec.model}
   }
   district(){for(const model of this.pieces.values())model.wall=undefined}
   finish(){

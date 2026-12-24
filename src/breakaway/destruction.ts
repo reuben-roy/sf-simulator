@@ -77,12 +77,13 @@ export async function destruction(stage:Stage,listen:Listen){
     stage.renderer.shadowMap.needsUpdate=true
   }
   function place(skin:Skin,p:Debris){
-    const {box,vs}=visuals.place(skin,p,camera.position,addWall,removeWall)
+    const {box,vs,model}=visuals.place(skin,p,camera.position,addWall,removeWall)
     const [x,,z]=p.p
     const points=hull(vs.map(v=>[v[0],v[2]]))
     const ys=vs.map(v=>v[1])
     const t=prism('rubble',debris.get(p.id)?.key??{},x,z,Math.min(...ys),Math.max(...ys),points)
     t.box=box;t.corners=vs;t.piece=p.id;t.site=skin.site
+    if(skin.site.kind==='building')t.mesh=model
     lot.add(t);debris.set(p.id,t)
   }
   function install(){

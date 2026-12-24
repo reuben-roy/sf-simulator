@@ -164,6 +164,8 @@ async function test(name,i){
     if(name==='restrike'||name==='saved'){
       const {trace,final,ending}=result.replay
       assert(final.parts>1&&final.sleep,'section never settled')
+      for(const shot of trace)if(shot.visualDepth!==undefined)
+        assert(Math.abs(shot.range-shot.visualDepth)<.06,'the sight stopped at a collision proxy instead of the visible debris')
       assert(trace.some(e=>e.kind==='rubble'&&e.part&&!ending.includes(e.part)),'repeat hits did not retire a section')
     }
     if(name==='posts'){

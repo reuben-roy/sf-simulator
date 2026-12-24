@@ -23,6 +23,25 @@ before(async()=>{
   try{await buildings()}finally{Reflect.deleteProperty(globalThis,'document')}
 })
 
+test('projectiles hit the visible torn face and pass through its gaps, even between two short steps',()=>{
+  const space=new Space()
+  const rubble=space.add(prism('rubble',{},0,16,0,12,rectangle(0,16,12,12)))
+  rubble.box={p:[0,6,16],q:[0,0,0,1],size:[12,12,12]}
+  const pieces=new T.Group()
+  pieces.position.set(0,6,16)
+  const shell=new T.Mesh(new T.BoxGeometry(5,10,9),new T.MeshBasicMaterial())
+  pieces.add(shell)
+  rubble.mesh=pieces
+  const behind=space.add(prism('building',{},0,28,0,12,rectangle(0,28,14,3)))
+  assert.equal(space.cast(vec(0,5,0),heading(0),16,undefined,false).distance,11.5)
+  assert.equal(space.cast(vec(0,5,9.4),heading(0),1,undefined,false).target,undefined)
+  assert.equal(space.cast(vec(0,5,10.4),heading(0),1.2,undefined,false).target,rubble)
+  assert.equal(space.cast(vec(4,5,0),heading(0),30,undefined,false).target,behind)
+  pieces.rotation.y=Math.PI/2
+  assert.equal(space.cast(vec(4,5,0),heading(0),30,undefined,false).target,rubble)
+  shell.geometry.dispose();shell.material.dispose()
+})
+
 test('the foot, grapple, parachute and wingsuit controls form one uninterrupted traversal',()=>{
   for(const fps of [15,30,60,120]){
     const space=new Space()

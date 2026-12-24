@@ -6,11 +6,11 @@ import type {Cuboid} from './rigid'
 import {collisionSize} from './shapes'
 
 export const oriented=(p:Debris):Cuboid=>({p:p.p,q:p.q,size:collisionSize(p.bounds)})
-export function rayBox({p,q,size}:Cuboid,origin:V,dir:V,max:number){
+export function rayBox({p,q,size}:Cuboid,origin:V,dir:V,max:number,pad=0){
   const o=undo(minus(origin,p),q),d=undo(dir,q)
   let lo=0,hi=max
   for(let k=0;k<3;k++){
-    const half=size[k]/2
+    const half=size[k]/2+pad
     if(Math.abs(d[k])<1e-8){
       if(Math.abs(o[k])>half)return Infinity
       continue

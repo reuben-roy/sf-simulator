@@ -1,4 +1,4 @@
-import {Vector3 as Vec} from 'three'
+import {Vector3 as Vec,Raycaster,type Object3D,type Intersection} from 'three'
 import {contains,ground,type XY} from '../terrain'
 import type {Gable} from '../buildings'
 import type {Parked} from '../lanes'
@@ -20,6 +20,7 @@ export type Target={
   piece?:number
   bearing?:boolean
   box?:Cuboid
+  mesh?:Object3D
   corners?:V[]
   gables?:Gable[]
   parent?:object
@@ -77,13 +78,29 @@ function ridge(t:Target,g:Gable,o:Vec,d:Vec,max:number){
     clip(t.top+u*slope-o.y,w*slope-d.y)&&clip(t.top+(g.w-u)*slope-o.y,-w*slope-d.y)?enter:Infinity
 }
 
+// A rotated box is a cheap broad phase. Rockets, turret rounds and the
+// reticle share the same last test against the torn face, including holes.
+const ray=new Raycaster()
+const contacts:Intersection[]=[]
+function surfaceHit(mesh:Object3D,o:Vec,d:Vec,limit:number){
+  mesh.updateMatrixWorld()
+  ray.set(o,d);ray.far=limit
+  ray.intersectObject(mesh,true,contacts)
+  const distance=contacts[0]?.distance??Infinity
+  contacts.length=0
+  return distance
+}
 // Intersect the sloping sight line with the roof, underside and individual
 // edges of the actual footprint, including concave lots. Directions are unit vectors.
 export function crossing(b:Target,o:Vec,d:Vec,limit:number){
   const dx=b.x-o.x,dz=b.z-o.z,n=d.x*d.x+d.z*d.z
   const t=n>1e-8?clamp((dx*d.x+dz*d.z)/n,0,limit):0
-  if((dx-t*d.x)**2+(dz-t*d.z)**2>b.radius*b.radius+.0001)return Infinity
-  if(b.box)return rayBox(b.box,[o.x,o.y,o.z],[d.x,d.y,d.z],limit)
+  const pad=b.mesh?1.4:0
+  if((dx-t*d.x)**2+(dz-t*d.z)**2>(b.radius+pad)**2+.0001)return Infinity
+  if(b.box){
+    const hit=rayBox(b.box,[o.x,o.y,o.z],[d.x,d.y,d.z],limit,pad)
+    return b.mesh&&hit<limit?surfaceHit(b.mesh,o,d,limit):hit
+  }
   let nearest=Infinity
   if(b.gables&&Math.max(o.y,o.y+d.y*limit)>b.top){
     for(const g of b.gables)nearest=Math.min(nearest,ridge(b,g,o,d,limit))
