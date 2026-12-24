@@ -4,7 +4,10 @@ import type {StreetWall} from './stoops'
 // clips it, the office, sill and reflection stay with the right shard.
 export const curtainBase=-4096
 export const curtainStride=128
-export const wallUV=(style:number)=>curtainBase+curtainStride*style+4
+// Reserve 1024 rows per pattern so matching bays on different blocks
+// can be damaged independently without changing the visible floor grid.
+export const wallUV=(style:number,seed=0)=>curtainBase+curtainStride*style+4-((seed>>>16)&15)*1024
+export const wallStyle=(row:number)=>Math.floor(((row-curtainBase+16384)%1024)/curtainStride)
 
 // 0 clear unitized curtain wall, 1 metal ribbons, 2 bronze fins,
 // 3 stone piers, 4 loft sash, 5 brick, 6 fluted terra cotta.
@@ -23,7 +26,7 @@ export function glazedWall(wall:StreetWall,w:number,top:number,count:number,styl
   const columns=Math.max(1,Math.round(w/moduleWidth[style]))
   const span=w/columns,rise=(top-bottom)/count
   const base=style===4?shade:frame[style]
-  walls.quad(at(w,bottom),at(0,bottom),at(0,top),at(w,top),base,columns,count,wallUV(style),seed%263)
+  walls.quad(at(w,bottom),at(0,bottom),at(0,top),at(w,top),base,columns,count,wallUV(style,seed),seed%16381)
   if(near>145)return
   // Three sides of each profile share the existing trim batch. The broad
   // face catches sun, the return is dark, and the sill is visible from above.

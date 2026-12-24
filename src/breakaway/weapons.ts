@@ -5,6 +5,7 @@ import {type Pilot} from './pilot'
 import {type Hit,type Target,clamp,middle,heading} from './space'
 import {slipstream} from './slipstream'
 import {effects} from './effects'
+import {Loadout, type Weapon} from './loadout'
 import {Score} from './score'
 import {destruction} from './destruction'
 import type {stuntAudio} from './sound'
@@ -48,7 +49,15 @@ export async function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof s
   const rockets:Rocket[]=[]
   const waiting:Delayed[]=[]
   let score=new Score()
-  let recoil=0,cool=0,heat=0,hot=false,struck=0,shotCount=0
+  const loadout=new Loadout()
+  let recoil=0,turretDelay=0,heat=0,hot=false,struck=0,shotCount=0,bloom=0
+  function select(weapon:Weapon){
+    if(loadout.selected===weapon)return
+    loadout.selected=weapon
+    bloom=recoil=0
+    stage.avatar.equip(weapon,loadout.reloadFraction)
+    audio.play('ratchet',.43,1.21)
+  }
   const silk=slipstream(stage)
   const latch=new T.Mesh(new T.OctahedronGeometry(.135),trail)
   latch.visible=false
@@ -77,7 +86,7 @@ export async function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof s
   }
   let thud=0,clouds=0
   const demolish=await destruction(stage,{
-    note,
+    note,glass:blast.windowHit,
     collapse(t,f){
       const p=new T.Vector3().fromArray(f.point)
       const gain=power(p),side=pan(p)
@@ -136,25 +145,60 @@ export async function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof s
     scene.add(line)
     rays.push({mesh:line,life:.043})
   }
+  function bullet(start:T.Vector3,dir:T.Vector3,distance:number,power:number,gun?:Target){
+    const point=lot.cast(start,dir,distance,gun?.key)
+    tracer(start,point.point)
+    if(!point.target&&point.distance>=distance-.001)return
+    blast.ricochet(point.point,gun?1:power>.064?.76:.52)
+    if(point.target){
+      // Small arms can break glazing and wear a single support. A fuel
+      // stop or a loose prop gives way faster than a whole concrete bay.
+      const frame=point.target.kind==='building'||point.target.kind==='viaduct'||point.target.kind==='bridge'
+      hit(point.target,point.point,frame&&!gun?power*.41:power)
+    }
+  }
+  function casing(start:T.Vector3,dir:T.Vector3,offset:number,ground:number,colour:number){
+    const flick=heading(player.yaw-Math.PI/2)
+    blast.fx.shard(start.clone().addScaledVector(dir,-offset),flick.multiplyScalar(2.3).add(at(0,2.9,0)),
+      .076,.028,.026,colour,ground,.76)
+  }
+  function volley(start:T.Vector3,dir:T.Vector3){
+    const automatic=loadout.selected==='machine'
+    const across=heading(player.yaw+Math.PI/2)
+    const up=dir.clone().cross(across).normalize()
+    const count=automatic?1:7
+    const phase=shotCount*2.4
+    for(let j=0;j<count;j++){
+      const a=phase+j*Math.PI/3
+      const radius=automatic?bloom*.009:j===0?0:.067+.008*Math.sin(j*3.73+phase)
+      const aim=dir.clone().addScaledVector(across,Math.sin(a)*radius).addScaledVector(up,Math.cos(a)*radius).normalize()
+      bullet(start,aim,automatic?212:48,automatic?.094:.081)
+    }
+    blast.fx.flash(start,automatic?37:93,automatic?.048:.082)
+    blast.fx.puff(start,dir.clone().multiplyScalar(1.43),automatic?.36:.76,automatic?.08:.158,5)
+    casing(start,dir,automatic?.63:.427,player.p.y,automatic?0xc6a05d:0xbc4429)
+    recoil=automatic?.35:.83
+    bloom=Math.min(1,bloom+.34)
+    if(automatic)audio.play('turret',.362,1.25+Math.random()*.095)
+    else{
+      audio.play('turret',.7,.69)
+      audio.play('ratchet',.43,.92,.224)
+    }
+    if(loadout.reload>0)audio.play('ratchet',.47,.82,.147)
+  }
   function fire(aim:Hit,gun?:Target,driving=false){
-    if(cool>0||gun&&hot)return
+    if(gun?turretDelay>0||hot:!loadout.pull())return
     const f=heading(player.yaw,player.pitch)
     let start:T.Vector3
     if(gun){
       start=at(gun.x,gun.bottom+1.3,gun.z).addScaledVector(f,1.43)
       const v=aim.point.clone().sub(start).normalize()
-      const hitPoint=lot.cast(start,v,277,gun.key)
-      tracer(start,hitPoint.point)
+      bullet(start,v,277,.147,gun)
       blast.fx.puff(start,v.clone(),.67,.073,5)
       blast.fx.flash(start,46,.063)
-      if(hitPoint.target||hitPoint.distance<276.99){
-        blast.ricochet(hitPoint.point)
-        if(hitPoint.target)hit(hitPoint.target,hitPoint.point,.147)
-      }
-      const flick=heading(player.yaw-Math.PI/2)
-      blast.fx.shard(start.clone().addScaledVector(f,-1.3),flick.multiplyScalar(2.3).add(at(0,2.9,0)),.076,.028,.026,0xb28949,gun.bottom,.76)
+      casing(start,f,1.3,gun.bottom,0xb28949)
       audio.play('turret',.45,.95+Math.random()*.09)
-      cool=.078;recoil=.48;heat=Math.min(1,heat+.044)
+      turretDelay=.078;recoil=.48;heat=Math.min(1,heat+.044)
       if(heat>=1){hot=true;note('Barrels cooling')}
       score.move('turret')
     }else{
@@ -170,6 +214,11 @@ export async function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof s
       const delta=aim.point.clone().sub(start)
       if(delta.dot(f)<.1)delta.copy(f)
       const v=delta.normalize()
+      if(loadout.selected!=='rocket'){
+        volley(start,v)
+        shotCount++
+        return
+      }
       const model=shell.clone()
       model.position.copy(start);model.lookAt(start.clone().add(v))
       scene.add(model)
@@ -177,14 +226,18 @@ export async function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof s
       blast.fx.flash(start,94,.16)
       blast.fx.puff(start,at(0,.1,0),1.32,.16,5)
       for(let i=0;i<6;i++)blast.fx.puff(start,f.clone().multiplyScalar(-i),.91,.49+i*.074,4,.56)
-      cool=.825;recoil=1
+      recoil=1
       audio.play('launch',.91,1.04)
       audio.play('ratchet',.53,.82,.57)
     }
     shotCount++
   }
   function step(dt:number,real:number,gun?:Target){
-    cool=Math.max(0,cool-dt);recoil*=Math.exp(-dt*9)
+    if(loadout.step(dt)&&!gun)audio.play('ratchet',.53,1.17)
+    stage.avatar.equip(loadout.selected,loadout.reloadFraction)
+    turretDelay=Math.max(0,turretDelay-dt)
+    bloom=Math.max(0,bloom-dt*1.9)
+    recoil*=Math.exp(-dt*9)
     struck=Math.max(0,struck-dt)
     heat=Math.max(0,heat-dt*(hot?.582:.162))
     if(heat<.041)hot=false
@@ -225,7 +278,9 @@ export async function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof s
     for(const r of rockets)r.model.removeFromParent()
     for(const r of rays)r.mesh.removeFromParent()
     waiting.length=rays.length=rockets.length=0
-    recoil=cool=heat=struck=shotCount=0;hot=false;silk.clear();latch.visible=false
+    loadout.reset()
+    stage.avatar.equip(loadout.selected,0)
+    recoil=bloom=turretDelay=heat=struck=shotCount=0;hot=false;silk.clear();latch.visible=false
     if(clearPoints){score=new Score();demolish.reset()}
     blast.reset()
   }
@@ -235,8 +290,8 @@ export async function weapons(stage:Stage,player:Pilot,audio:ReturnType<typeof s
     latch.geometry.dispose();trail.dispose();streak.dispose()
     for(const obj of shell.children)(obj as T.Mesh).geometry.dispose()
   }
-  return {fire,step,reset,dispose,demolish,hit,get recoil(){return recoil},get shake(){return blast.shake},
+  return {fire,step,reset,dispose,demolish,hit,loadout,select,get recoil(){return recoil},get shake(){return blast.shake},
     get rate(){return blast.rate},get score(){return score},get shots(){return shotCount},
-    get hot(){return hot},get heat(){return heat},get cool(){return cool},get struck(){return struck},
+    get hot(){return hot},get heat(){return heat},get struck(){return struck},
     get particles(){return blast.fx.count}}
 }

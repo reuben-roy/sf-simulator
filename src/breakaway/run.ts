@@ -4,6 +4,7 @@ import {firstDrop} from '../structures/access'
 import {nextTarget,sight,yardView} from './aim'
 import {stops} from './backlot'
 import {Pilot,type Motion} from './pilot'
+import {nextWeapon,arsenal,type Weapon} from './loadout'
 import {weapons} from './weapons'
 import {type Target,type Hit,angle,clamp,heading,smooth} from './space'
 import {stuntAudio} from './sound'
@@ -19,12 +20,13 @@ import {compass} from './charts'
 import {roadEffects} from '../road-effects'
 
 export type Panel='guide'|'travel'|'menu'|''
-export type Command='hook'|'space'|'suit'|'interact'|'drive'|'fire'|'mute'|'weather'|'hide'|'lock'|'photo'|'recover'|'look'|'scan'
+export type Command=Weapon|'cycle'|'hook'|'space'|'suit'|'interact'|'drive'|'fire'|'mute'|'weather'|'hide'|'lock'|'photo'|'recover'|'look'|'scan'
 export type Control=Command|'up'|'down'|'left'|'right'|'sprint'|'brake'|'zoom'
 export type View={
   mode:Motion|'turret'|'car';overview:boolean;wide:boolean;aim:string;distance:number;action:string;actionKey:string
   points:number;best:number;multi:number;remaining:number;accomplished:string[];goal:string;stunt:string
   message:string;feedback:string;speed:number;height:number;ammo:number;cooling:boolean
+  weapon:Weapon;rounds:number;reloading:boolean
   hit:boolean;hidden:boolean;audible:boolean;locked:boolean;weather:string;area:string;stop:number;ride:string
   heading:number;air:number;trip:number;x:number;z:number
 }
@@ -32,9 +34,10 @@ const keyMap:Record<string,Control>={
   KeyW:'up',KeyS:'down',KeyA:'left',KeyD:'right',ShiftLeft:'sprint',ShiftRight:'sprint',
   KeyQ:'hook',Space:'space',KeyC:'suit',KeyF:'drive',KeyE:'interact',KeyR:'fire',
   KeyK:'mute',KeyH:'hide',KeyT:'weather',KeyL:'lock',KeyP:'photo',KeyX:'recover',
+  Digit1:'rocket',Digit2:'machine',Digit3:'scatter',Numpad1:'rocket',Numpad2:'machine',Numpad3:'scatter',KeyB:'cycle',
   ControlLeft:'zoom',KeyZ:'zoom',KeyV:'look',KeyG:'scan',
 }
-export const locations=['roof','skyline','bay','drive','yards','yard','crossing','23rd']
+export const locations=['roof','skyline','bay','drive','yards','yard','crossing','23rd','second']
 export type Controls=Awaited<ReturnType<typeof play>>
 export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,signal:AbortSignal,update:(view:View)=>void,panel:(p:Panel)=>void){
   const loading=stage(canvas)
@@ -179,6 +182,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     nearby();roadAt=hudAt=-1;previous=0
     if(stop!==3){message='';messageTime=0}
     if(reset)note('Fresh run · South Park',1.7)
+    if(locations[stop]==='second')note(hint('1 Rockets · 2 Machine gun · 3 Scattergun · Hold R to fire','Tap a weapon, then hold Fire'),5.2)
     if(stop===7)note(hint('R to fire · Aim at exposed supports or broken sections','Tap a support or a broken section to fire'),4.3)
     if(locations[stop]==='yard')note(hint('G to aim low · Hold R to fire · V for a wide view','Tap Next target, then hold Fire'),6.5)
     if(frozen)pause('')
@@ -243,6 +247,13 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     hudAt=-1
     if(c!=='mute')audio.wake()
     if(c==='fire'||c==='scan'||c==='hook'||c==='space'||c==='suit'||c==='drive'||c==='interact')wide=0
+    if(c==='cycle'||c==='rocket'||c==='machine'||c==='scatter'){
+      if(gun){note(hint('E to leave the turret','Leave the turret to switch weapons'),1.55);return}
+      const equipped=c==='cycle'?nextWeapon(shots.loadout.selected):c
+      shots.select(equipped)
+      note(arsenal[equipped].name,1.04)
+      return
+    }
     if(c==='fire'){
       if(h!==focus)snapTo(h.point)
       shots.fire(h,gun,!!car)
@@ -398,7 +409,8 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
       ...score.objective(which,locations[stop]),
       message:messageTime>0?message:'',feedback:score.ttl>0?score.last:'',
       height:Math.max(0,Math.round(p.p.y-floor)),speed:Math.round(p.pace*2.237),
-      ammo:gun?shots.heat:1-Math.min(1,shots.cool/.825),cooling:shots.hot,hit:shots.struck>0,
+      weapon:shots.loadout.selected,rounds:shots.loadout.rounds,reloading:!gun&&shots.loadout.reload>0,
+      ammo:gun?shots.heat:shots.loadout.gauge,cooling:!!gun&&shots.hot,hit:shots.struck>0,
       hidden,audible:audio.enabled,locked:locked(),weather:conditions[game.weather],area,stop,ride:rideName,
       heading:p.yaw,air:score.air,trip:score.distance,x:p.p.x,z:p.p.z,
     }
@@ -407,6 +419,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     Object.assign(canvas.dataset,{
       ready:'true',pilot:'Vale',mode:which,x:p.p.x.toFixed(2),y:p.p.y.toFixed(2),z:p.p.z.toFixed(2),
       yaw:p.yaw.toFixed(4),pitch:p.pitch.toFixed(4),fov:camera.fov.toFixed(1),speed:p.pace.toFixed(2),shot:shots.shots,
+      glass:lot.block.reflections.panes.count,panesBroken:lot.block.reflections.panes.broken,weapon:gun?'turret':state.weapon,rounds:gun?'':state.rounds,reloading:state.reloading,
       ...shots.demolish.stats,aim:show?show.kind:'',shattered:shots.demolish.stats.breaks,score:score.points,chain:score.streak,
       stunts:brief.filter(([id])=>score.ticked.has(id)).map(([id])=>id).join(','),
       fx:shots.particles,grapples:p.hooks,chutes:p.chutes,flights:p.flights,
@@ -495,6 +508,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     if(time>=hudAt){nearby();status()}
   }
   const start=locations.indexOf(firstDrop(new URLSearchParams(location.search))??'roof')
+  if(locations[start]==='second')shots.select('machine')
   travel(Math.max(0,start))
   tick(performance.now())
   signal.addEventListener('abort',()=>{

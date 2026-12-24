@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {physicsClient} from '../structures/client'
 import {type Frame,type Snapshot,type Debris,type Command,type V,type Contact,type Fracture,type Blow} from '../structures/model'
-import {capture,type Skin} from '../structures/facade'
+import {capture,paneAt,type Skin} from '../structures/facade'
 import {isFixture,keyForPart,siteFor,identify} from '../structures/catalog'
 import {Ledger} from '../structures/ledger'
 import {Neighbourhood} from '../structures/neighbourhood'
@@ -16,6 +16,7 @@ type Listen={
   collapse:(t:Target,f:Fracture)=>void
   contact:(hit:Contact)=>void
   shear:(t:Target)=>void
+  glass:(at:T.Vector3,broken:boolean)=>void
   note:(text:string)=>void
 }
 export async function destruction(stage:Stage,listen:Listen){
@@ -49,10 +50,20 @@ export async function destruction(stage:Stage,listen:Listen){
       const site=siteFor(t)
       if(mode==='direct')shelf.focusOn(site.id)
       district.track(site)
+      if(site.kind==='building'&&mode==='direct'&&power<.25&&!t.bearing){
+        const pane=paneAt(skinFor({site},t),blow.at)
+        if(pane){
+          const mark=shelf.markPane(site,pane)
+          if(mark){
+            lot.block.reflections.panes.write(mark)
+            listen.glass(point,!!mark[4])
+          }
+        }
+      }
       queue.push({type:'hit',site,blow})
     }
   }
-  function skinFor(s:Snapshot,t?:Target){
+  function skinFor(s:Pick<Snapshot,'site'>,t?:Target){
     const id=s.site.id
     let skin=cache.get(id)
     let obj=t?stage.objects.get(t.key):undefined
@@ -104,6 +115,7 @@ export async function destruction(stage:Stage,listen:Listen){
       if(skin){visuals.shell(skin,rec.state);sites.add(id)}
     }
     for(const data of shelf.near(...lot.center,540)){
+      if(data.panes)for(const pane of data.panes)lot.block.reflections.panes.write(pane)
       const {site,pieces}=data
       const t=district.targets.get(site.id)
       if(t){

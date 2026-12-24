@@ -1,3 +1,4 @@
+import {impactShader} from './glazing-damage'
 import {streetShader} from './street-reflections'
 import {curtainBase,curtainStride} from './curtain-wall'
 
@@ -16,6 +17,7 @@ ${streetShader}
 float lineAA(float p,float halfSize,float blur){
   return 1.-smoothstep(halfSize-blur,halfSize+blur,abs(p));
 }
+${impactShader}
 float bevelBox(vec2 p,vec2 halfSize,vec2 aa){
   return lineAA(p.x,halfSize.x,aa.x)*lineAA(p.y,halfSize.y,aa.y);
 }
@@ -80,7 +82,7 @@ vec3 officeRoom(vec3 ray,vec2 room,vec2 id,vec2 aa,float width,float pick,bool m
 }
 
 vec3 officeFinish(vec3 irradiated,vec3 incoming,vec3 n,vec2 uv,float distWall,vec2 aa,float wear,vec3 brick) {
-  float design=floor((uv.y-(${curtainBase.toFixed(1)}))/${curtainStride.toFixed(1)});
+  float design=floor(mod(uv.y-(${curtainBase.toFixed(1)}),1024.)/${curtainStride.toFixed(1)});
   bool metal=design<2.5;
   bool loft=design==4.||design==5.;
   vec2 cell=floor(uv);
@@ -115,6 +117,7 @@ vec3 officeFinish(vec3 irradiated,vec3 incoming,vec3 n,vec2 uv,float distWall,ve
   glass*=.967+.158*wear;
   float reveal=smoothstep(0.,metal?.044:.108,min(min(opening.x,1.-opening.x),1.-opening.y));
   glass*=.47+.53*reveal;
+  if(panel>.01)glass=paneImpact(glass,interior,cell,q,halfWindow-abs(c),aa);
   // Fine subdivisions are coverage-filtered. Larger profiles project forward
   // in real geometry and cast shadows across this plane.
   vec3 trim=irradiated;

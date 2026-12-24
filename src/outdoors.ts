@@ -84,7 +84,8 @@ export function facades(m:T.MeshLambertMaterial,air:Outdoors) {
   }
   load(1)
   m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{insideShops,paintedSigns,readyShop,wallMap:reflections.wallMap,wallOrigin:reflections.wallOrigin})
+    Object.assign(s.uniforms,{insideShops,paintedSigns,readyShop,wallMap:reflections.wallMap,wallOrigin:reflections.wallOrigin,
+      crackedGlass:reflections.crackedGlass,paneCount:reflections.paneCount})
     districtShader(s,air)
     s.uniforms.plasterMap={value:air.plaster}
     s.uniforms.brickMap={value:air.brick}

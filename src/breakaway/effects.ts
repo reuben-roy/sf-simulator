@@ -85,6 +85,9 @@ export function effects(stage:Stage){
     for(let i=0;i<14;i++)fx.puff(p,radial((12+rand()*4)*k,.35),1.64*k,.663,1,.45)
     shake=Math.max(shake,clamp(23*k/(p.distanceTo(stage.camera.position)+4),.14,1.3))
   }
+  function windowHit(p:T.Vector3,broken:boolean){
+    glass.emit(p,lot.floor(p.x,p.z),broken?.59:.246,broken?33:7)
+  }
   function ricochet(p:T.Vector3,k=1){
     fx.flash(p,16*k,.086)
     fx.puff(p,vec(0,.46,0),.56*k,.138,5,.94)
@@ -242,7 +245,7 @@ export function effects(stage:Stage){
     jets.length=fire.length=ongoing.length=0
     glass.clear();fx.reset();shake=slow=0
   }
-  return {fx,shear,impact,breakApart,burst,ricochet,tick,reset,
+  return {fx,windowHit,shear,impact,breakApart,burst,ricochet,tick,reset,
     get shake(){return shake},get rate(){return slow>0?.51:1},
     dispose(){reset();glass.dispose();fx.dispose()},
   }

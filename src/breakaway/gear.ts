@@ -3,6 +3,8 @@ import {Form,trim,steel,chrome,rubber,leather,tau,marker,type Finish,type Finish
 import {type V} from '../geometry'
 import {makeFigure} from '../figures'
 import {reach} from '../posture'
+import {machineGun,scattergun} from './handheld'
+import {type Weapon} from './loadout'
 import {type Pilot} from './pilot'
 import {smooth,angle,clamp} from './space'
 
@@ -227,8 +229,28 @@ export async function suit(palette:Finishes){
     knee.box([leg.x,leg.y-.066,leg.z+.115],[.071,.012,.006],blaze)
     attach(knee,a+4,'Knee shell')
   }
-  const weapon=launcher().mesh(palette.paint,'Rocket tube')
-  model.root.add(weapon)
+  const equipment={
+    rocket:launcher().mesh(palette.paint,'Rocket tube'),
+    machine:machineGun().mesh(palette.paint,'Machine gun'),
+    scatter:scattergun().mesh(palette.paint,'Scattergun'),
+  }
+  const tips={rocket:.765,machine:.84,scatter:.685}
+  let equipped:Weapon='rocket',reload=0
+  let weapon=equipment.rocket
+  for(const mesh of Object.values(equipment)){
+    mesh.visible=mesh===weapon
+    model.root.add(mesh)
+  }
+  function equip(next:Weapon,remaining:number){
+    if(equipped!==next){
+      equipment[next].position.copy(weapon.position)
+      equipment[next].quaternion.copy(weapon.quaternion)
+      weapon.visible=false
+      equipped=next
+      weapon=equipment[next]
+    }
+    reload=remaining
+  }
   const sail=foil().mesh(palette.paint,'Parafoil')
   body.add(sail)
   const wings=membranes().mesh(palette.paint,'Wings')
@@ -258,14 +280,19 @@ export async function suit(palette:Finishes){
     const raised=gun===undefined&&!canopy&&!slip&&!sling
     if(raised){
       const pitch=clamp(p.pitch,-.94,.95)
-      weapon.position.set(-.243,1.488+.011*Math.sin(time*3),.02-.105*kick)
-      weapon.rotation.set(-pitch-kick*.085,clamp(angle(p.yaw-p.facing),-.6,.6),-.065,'YXZ')
+      const compact=equipped!=='rocket'
+      const dip=Math.sin(reload*Math.PI)
+      weapon.position.set(compact?-.272:-.243,(compact?1.485:1.488)+.011*Math.sin(time*3)-dip*.109,
+        (compact?.109:.02)-.105*kick)
+      weapon.rotation.set(-pitch-kick*.085+dip*.396,clamp(angle(p.yaw-p.facing),-.6,.6)+.21*dip-(compact?.051:0),-.065+.81*dip,'YXZ')
       weapon.updateMatrix()
-      left.set(0,-.092,.449).applyMatrix4(weapon.matrix)
+      left.set(0,-.092-.13*dip,.449-.206*dip).applyMatrix4(weapon.matrix)
       right.set(0,-.095,.099).applyMatrix4(weapon.matrix)
       left.x+=.059
-      reach(bones,7,true,left,goal.set(.52,1.17,.428))
-      reach(bones,15,true,right,goal.set(-.52,.71,-.06))
+      // The elbow pole is a direction in rig space. Keep both elbows
+      // under the barrel and clear of the stock as the muzzle elevates.
+      reach(bones,7,true,left,goal.set(.33,-.83,.18))
+      reach(bones,15,true,right,goal.set(-.51,-.91,-.18))
     }else{
       weapon.position.set(-.19,1.217,-.306)
       weapon.rotation.set(-1.49,.02,-.265,'ZXY')
@@ -299,11 +326,11 @@ export async function suit(palette:Finishes){
     }
   }
   function muzzle(){
-    return weapon.localToWorld(vec([0,0,.75]))
+    return weapon.localToWorld(vec([0,0,tips[equipped]]))
   }
   function dispose(){
     for(const {mesh} of pieces)mesh.geometry.dispose()
-    for(const obj of [sail,wings,weapon])obj.geometry.dispose()
+    for(const obj of [sail,wings,...Object.values(equipment)])obj.geometry.dispose()
     model.dispose();root.removeFromParent()
   }
   function wrist(out:T.Vector3){
@@ -312,5 +339,5 @@ export async function suit(palette:Finishes){
   function tip(sign:number){
     return model.root.localToWorld(new T.Vector3(sign*.748,1.39,.055))
   }
-  return {root,animate,muzzle,wrist,tip,dispose}
+  return {root,animate,muzzle,wrist,tip,equip,dispose,get handheld(){return equipped!=='rocket'}}
 }

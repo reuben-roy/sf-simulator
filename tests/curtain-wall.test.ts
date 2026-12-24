@@ -1,10 +1,14 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import {wallUV} from '../src/curtain-wall'
+import {type Site,emptyState} from '../src/structures/model'
+import {capture,paneAt} from '../src/structures/facade'
+import {Ledger} from '../src/structures/ledger'
 import {Batch} from '../src/geometry'
 import {ground} from '../src/terrain'
 import {modelBuilding} from '../src/buildings'
-import {curtainStride,elevation,wallUV} from '../src/curtain-wall'
+import {elevation,wallStyle} from '../src/curtain-wall'
 import {StreetReflections,reflectionUniforms} from '../src/street-reflections'
 
 const tower=[112,1911,-1816,-12,-18,12,-18,12,18,-12,18]
@@ -26,8 +30,7 @@ test('2nd Street offices and lofts retain the same windows when the trim changes
     assert.deepEqual(close.rows,far.rows)
     assert.ok(close.trim>far.trim)
     const seed=(Math.imul(b[1],50334163)^Math.imul(b[2],87363187))>>>0
-    const start=wallUV(elevation(seed,b===tower,false,b[0]))
-    assert.ok(close.rows.every(v=>v>=start&&v<start+curtainStride))
+    assert.ok(close.rows.every(v=>wallStyle(v)===elevation(seed,b===tower,false,b[0])))
   }
 })
 
@@ -64,4 +67,33 @@ test('nearby reflections follow real edges, lose a collapsed storey and retire w
   u.select(second);u.select(first)
   assert.equal(u.wallMap.value,replacement.texture)
   second.dispose()
+})
+
+test('only the hit pane breaks, with the original local coordinates retained after a save',()=>{
+  const site:Site={kind:'building',id:'tower',material:'steel',base:[12,2,9],size:[15,20,14],yaw:-.43}
+  const walls=new Batch(),v=wallUV(0,11800312)
+  walls.quad([9,6,16],[15,6,16],[15,14,16],[9,14,16],0xeeeeee,4,2,v,405)
+  const {geometry,material}=walls.mesh(new T.MeshBasicMaterial({map:new T.Texture()}))
+  const skin=capture(site,[{geometry,material,first:0,count:6}])
+  assert.equal(paneAt(skin,[9,7,16]),undefined)
+  assert.equal(paneAt(skin,[13.5,12,16]),undefined)
+  assert.equal(paneAt(skin,[13.8,12,10]),undefined)
+  const strike=paneAt(skin,[12.75,12,16])!
+  assert.deepEqual(strike.slice(0,2),[407,v+1])
+  assert.ok(Math.abs(strike[2]-.5)<.001&&Math.abs(strike[3]-.5)<.001)
+  const first=new Ledger()
+  assert.equal(first.markPane(site,strike)?.[4],0)
+  const saved=JSON.parse(JSON.stringify(first.records.get(site.id)))
+  assert.deepEqual(saved.state,emptyState(site))
+  const next=new Ledger()
+  next.restore(saved)
+  const repeat=paneAt(skin,[12.82,12,16])!
+  assert.equal(next.markPane(site,repeat)?.[4],1)
+  assert.equal(next.markPane(site,repeat),undefined)
+  assert.equal(next.records.get(site.id)?.panes?.length,1)
+  assert.equal(next.markPane(site,paneAt(skin,[14.25,12,16])!)?.[4],0)
+  const field=new StreetReflections(12,9)
+  for(const pane of next.records.get(site.id)!.panes!)field.panes.write(pane)
+  assert.equal(field.panes.count,2)
+  assert.equal(field.panes.broken,1)
 })

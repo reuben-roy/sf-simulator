@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {PaneDamage} from './glazing-damage'
 import type {Building} from './buildings'
 import {ground} from './terrain'
 
@@ -8,6 +9,7 @@ import {ground} from './terrain'
 const side=128, cell=3, depth=side*side
 const district=new WeakMap<T.BufferGeometry,StreetReflections>()
 export class StreetReflections {
+  readonly panes=new PaneDamage()
   origin:T.Vector2
   private distance=new Float32Array(depth).fill(66)
   private data=new Float32Array(8*depth)
@@ -56,6 +58,7 @@ export class StreetReflections {
     geometry.addEventListener('dispose',()=>{
       district.delete(geometry)
       this.texture.dispose()
+      this.panes.texture.dispose()
     })
   }
   lower(b:object,roof:number){
@@ -74,9 +77,13 @@ export class StreetReflections {
 export function reflectionUniforms(){
   const wallMap={value:null as T.DataTexture|null}
   const wallOrigin={value:new T.Vector2(1e6,1e6)}
-  return {wallMap,wallOrigin,select(geometry:T.BufferGeometry){
+  const crackedGlass={value:null as T.DataTexture|null},paneCount={value:0}
+  return {wallMap,wallOrigin,crackedGlass,paneCount,select(geometry:T.BufferGeometry){
     const field=district.get(geometry)
-    if(!field||field.texture===wallMap.value)return
+    if(!field)return
+    paneCount.value=field.panes.count
+    if(field.texture===wallMap.value)return
+    crackedGlass.value=field.panes.texture
     wallMap.value=field.texture
     wallOrigin.value=field.origin
   }}

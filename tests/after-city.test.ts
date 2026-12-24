@@ -24,6 +24,9 @@ import {overlaps} from '../src/clearance'
 test('only the stunt opening gets a drop point and extra roads in the offline edition',()=>{
   const drop=(query:string,edition='12-aftershock')=>firstDrop(new URLSearchParams(query),edition)
   assert.equal(drop(''),'yard')
+  assert.equal(drop('','13-crossfire'),'second')
+  assert.equal(drop('start=yard','13-crossfire'),'yard')
+  assert.equal(drop('scene=breakaway&start=second',''),'second')
   assert.equal(drop('','11-breakaway'),'roof')
   assert.equal(drop('',''),undefined)
   assert.equal(drop('scene=breakaway'),'roof')
@@ -32,6 +35,7 @@ test('only the stunt opening gets a drop point and extra roads in the offline ed
   for(const query of ['scene=life','as=Denise','continue','choose','view=map','to=279+Seneca+Ave','city=aftermath','scene=sunbreak']){
     assert.equal(drop(query),undefined,query)
     assert.equal(drop(query,'11-breakaway'),undefined,query)
+    assert.equal(drop(query,'13-crossfire'),undefined,query)
   }
 })
 

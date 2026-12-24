@@ -185,9 +185,11 @@ export async function stage(canvas:HTMLCanvasElement){
     const narrow=camera.aspect<1,airborne=p.airborne&&!gun,chute=p.mode==='chute'
     const limit=reduce.matches
     const far=car?7.05:gun?3.86:chute?10.28:p.mode==='suit'?5.61:airborne?5.38:3.52
-    const reach=far*(narrow?1.13:1)*(zoom?.731:1)+(limit?0:Math.min(.76,p.pace*.016))
-    const aimHeight=car?1.94:chute?2.83:p.mode==='suit'?2.01:gun?1.76:1.54
-    const shoulder=car?0:chute?.62:gun?(narrow?.84:1.09):(p.mode==='suit'?.45:.811)*(narrow?.7:1)
+    const hands=avatar.handheld&&!gun&&!car&&!airborne&&!wide
+    const close=hands&&zoom
+    const reach=close?(narrow?1.65:1.29):far*(narrow?1.13:1)*(zoom?.731:1)+(limit?0:Math.min(.76,p.pace*.016))
+    const aimHeight=car?1.94:chute?2.83:p.mode==='suit'?2.01:gun?1.76:close?1.751:hands?1.653:1.54
+    const shoulder=car?0:chute?.62:gun?(narrow?.84:1.09):close?(narrow?.59:.788):(p.mode==='suit'?.45:hands?1.035:.811)*(narrow?.7:1)
     const mix=dt===0?1:dt
     boom=smooth(boom,reach,7.4,mix);lift=smooth(lift,aimHeight,9,mix);across=smooth(across,shoulder,10,mix)
     const direction=heading(p.yaw,p.pitch)

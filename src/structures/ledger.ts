@@ -1,4 +1,4 @@
-import {type Snapshot,type Debris,type Frame,type Site,stride} from './model'
+import {type Snapshot,type Debris,type Frame,type Site,type PaneStrike,emptyState,stride} from './model'
 
 export const inAftermath=()=>typeof location!=='undefined'&&new URLSearchParams(location.search).get('city')==='aftermath'
 const databaseName=()=> 'meanwhile.structures.1/'+(document.documentElement?.dataset?.edition||'main')
@@ -10,6 +10,8 @@ function valid(record:Snapshot){
   const s=record?.site,state=record?.state
   return typeof s?.id==='string'&&s.size?.length===3&&s.base?.length===3&&s.base.every(Number.isFinite)&&
     s.size.every(x=>Number.isFinite(x)&&x>0&&x<3000)&&Number.isFinite(state?.top)&&state.top>=0&&state.top<=s.size[1]&&
+    (!record.panes||Array.isArray(record.panes)&&record.panes.length<=96&&record.panes.every(hit=>
+      Array.isArray(hit)&&hit.length===5&&hit.every(Number.isFinite)))&&
     Array.isArray(state.damage)&&Array.isArray(record.pieces)&&record.pieces.every(p=>p.site===s.id&&
       p.p?.length===3&&p.q?.length===4&&p.v?.length===3&&p.w?.length===3&&
       p.bounds?.lo?.length===3&&p.bounds?.hi?.length===3&&Number.isSafeInteger(p.id)&&
@@ -82,6 +84,24 @@ export class Ledger{
       if(block)for(const record of block)nearby.add(record)
     }
     return nearby
+  }
+  markPane(site:Site,pane:PaneStrike){
+    let record=this.records.get(site.id)
+    if(!record){
+      record={site,state:emptyState(site),pieces:[]}
+      this.restore(record)
+    }
+    const hits=record.panes??=[]
+    const prior=hits.find(p=>p[0]===pane[0]&&p[1]===pane[1])
+    if(prior){
+      if(prior[4])return
+      prior[4]=1
+    }else{
+      if(hits.length>=96)return
+      hits.push(pane)
+    }
+    this.changed.add(site.id)
+    return prior??pane
   }
   getPiece(id:number){return this.pieces.get(id)}
   accept(frame:Frame,sites:Map<string,Site>){

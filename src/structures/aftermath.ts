@@ -58,6 +58,7 @@ export function aftermath(scene:T.Scene,city:Incidents,air:Outdoors){
     }
     const eye=new T.Vector3(center[0],0,center[1])
     for(const data of city.shelf.near(...center,516)){
+      if(data.panes)for(const pane of data.panes)area.reflections.panes.write(pane)
       if(!damaged(data))continue
       const {site}=data
       const skin=local.get(site.id)??{site,surfaces:[]}

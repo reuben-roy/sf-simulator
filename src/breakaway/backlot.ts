@@ -47,6 +47,7 @@ export const stops=[
   {label:'Breakwater Yard',sub:'Towers and elevated spans',x:3850,z:2820,yaw:-2.678,pitch:.171,air:0},
   {label:'Western crossing',sub:'Above the Bay Bridge',x:3290,z:-2614,yaw:2.438,pitch:-.44,air:117},
   {label:'23rd Street',sub:'Street-level demolition',x:292.996,z:1778.066,yaw:-.436,pitch:-.0003,air:0},
+  {label:'2nd Street',sub:'Glass towers and lofts in SoMa',x:1911.8,z:-1861.8,yaw:-1.245,pitch:.37,air:0},
 ]
 
 const circle=(x:number,z:number,r:number):XY[]=>Array.from({length:16},(_,i)=>[x+r*Math.sin(i*Math.PI/8),z+r*Math.cos(i*Math.PI/8)])

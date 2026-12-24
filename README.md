@@ -38,10 +38,22 @@ A single-player 3D life simulation in San Francisco. The 42 playable people shar
 
 Choose **Menu → Breakaway · Play as Vale**. Only Vale carries the stunt gear. The first roof faces a water tower. Fire with **R**, grapple toward the burst with **Q**, open the parachute with **Space** during the pull, then press **C** to glide through the spray. Dive with **W** to gain speed and look up to trade speed for height. Reopen the chute as often as you like.
 
-- Drag to aim. Click to fire a rocket or right-click to grapple. **G** cycles through targets. On touch screens, use the left stick to move, drag to aim and tap the action buttons.
+- Drag to aim. Click to fire or right-click to grapple. **G** cycles through targets. On touch screens, use the left stick to move, drag to aim and tap the action buttons.
 - **E** mounts the nearby turret. Hold **R** to fire and let the barrels cool between bursts. Hit a fuel stop and watch what happens to the vehicles beside it.
-- Approach a car and press **F** to drive. Press **F** again at speed to eject. **M** opens eight launch points and lets you pick a drop on land. **X** sends you back up right where you are.
+- Approach a car and press **F** to drive. Press **F** again at speed to eject. **M** opens nine launch points and lets you pick a drop on land. **X** sends you back up right where you are.
 - Try all six stunts in one run. Keep the chain going by landing another hit within six seconds. **I** opens the controls. **Escape → Return to 42 lives** ends the run. Your best score stays in this browser.
+
+### Crossfire
+
+**[Start on 2nd Street with the machine gun](https://sf-simulator.explosion.fun/?scene=breakaway&start=second).** Tap **R** once to crack the window in the reticle. Wait a beat, then hit the same spot to break the pane. Hold **Z** for a closer look. Walk along the block to see reflections move across the glass and look up for the lights and shades inside.
+
+| Key | Weapon | Use |
+| --- | --- | --- |
+| **1** | Rocket launcher | Open a large hole or hit a floor that has already fallen. |
+| **2** | Machine gun | Hold **R** to concentrate fire on one support. Each magazine holds 45 rounds. |
+| **3** | Scattergun | Hit several points in one shot at up to 48 m. Each drum holds six shells. |
+
+Press **B** to cycle weapons, or tap one of the three silhouettes above **Fire**. Hold **Fire** to keep shooting through automatic reloads. Each weapon keeps its own ammunition when you switch. The mounted turret still needs **E** and counts separately toward the six stunts.
 
 ### Aftershock
 
@@ -102,6 +114,7 @@ npx --yes --package cf@1.4.0 -- cf deploy dist/cloudflare --dry-run
 npx --yes --package cf@1.4.0 -- cf deploy dist/cloudflare
 npm run test:map-performance -- --live
 npm run test:breakaway -- --live
+npm run test:crossfire -- --live
 ```
 
 ## Build, test and package
@@ -123,13 +136,14 @@ Open the address printed by the start command. The server picks up new builds wh
 - `npm run test:sunbreak` drives, brakes, switches cameras and checks a saved street position in wide and narrow layouts. To check the offline version, run `npm run test:sunbreak -- dist/index.html`.
 - `npm run test:windows` compares the original facade with the furnished view, moves along it, reloads and checks offline and touch play.
 - `npm run test:map-performance` measures six map opens, pan, wheel and touch zoom and directions to 279 Seneca Ave. It uses 4× CPU slowdown for the phone layout in Chromium. Add `-- dist/index.html` to test the offline game.
+- `npm run test:crossfire` checks keyboard and touch weapon selection, sustained fire and reloads, glass damage after a round trip and a page reload, and switching in flight and from a car. It also accepts `--live` or a standalone HTML path.
 - `npm run test:breakaway` exercises flight, driving, destruction, all six stunts, touch controls and returning to an unchanged resident save. It also accepts the offline file path.
 - `npm run test:aftermath` tests an interrupted collapse, visiting the scene as a resident, switching lives, reloading and resetting. Add `-- --mobile` for a narrow touch layout.
 - `npm run test:destruction -- --repeat=2` exercises 17 scenarios. Use `--film` in a separate pass to record them. `npm run test:engines` runs the Jolt and Rapier comparison.
 - `npm run test:driving` checks street handling, curbs and collisions.
 - `npm run test:map`, `npm run test:business` and `npm run test:incidents` cover address search, restaurant and fuel stops, and collision costs.
 - `npm run test:directory` checks routes to every listed business. `npm run test:drive` checks the citywide drive set and traffic.
-- `npm run release` runs the checks, cast playthrough, map performance test and stunt run and Aftermath test, then uses Python 3 to package and verify the source, web build, Mac launcher and offline game.
+- `npm run release` runs the checks, cast playthrough, map performance test and the Breakaway, Aftermath and Crossfire journeys, then uses Python 3 to package and verify the source, web build, Mac launcher and offline game.
 
 The browser tests use installed Chrome by default. Set `PW_CHANNEL=chromium` after installing Playwright Chromium with `npx playwright install chromium`. The HTTP test also accepts `PW_CHANNEL=webkit` after `npx playwright install webkit`. Touch emulation uses a desktop browser. Performance on physical phones varies.
 

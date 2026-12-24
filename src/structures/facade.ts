@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {Batch,type Section} from '../geometry'
+import {wallStyle} from '../curtain-wall'
 import {seeded} from '../terrain'
-import {type Site,type V,type Bounds,type State,whole,center,extent,clamp,isPost} from './model'
+import {type Site,type V,type Bounds,type State,type PaneStrike,local,whole,center,extent,clamp,isPost} from './model'
 import {damageCells} from './lattice'
 import {ledges} from './shapes'
 import {ruins} from './scrap'
@@ -49,6 +50,30 @@ export function capture(site:Site,panels:Section[],prop?:T.Object3D):Skin{
     model.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-site.yaw))
   }
   return {site,surfaces,prop:model}
+}
+
+// Recover the original bay at a surface hit. The first triangle of each
+// curtain-wall quad runs across the base, then straight up the jamb.
+export function paneAt(skin:Skin,hit:V):PaneStrike|undefined{
+  const [x,y,z]=local(skin.site,hit)
+  for(const {triangles:t} of skin.surfaces){
+    for(let i=0;i<t.length;i+=stride*3){
+      if(t[i+10]>-3000||t[i+10]!==t[i+stride+10])continue
+      const ax=t[i],az=t[i+2],bottom=t[i+1],height=t[i+2*stride+1]-bottom
+      if(y<=bottom||y>=bottom+height)continue
+      const dx=t[i+stride]-ax,dz=t[i+stride+2]-az
+      const len2=dx*dx+dz*dz
+      const side=((x-ax)*dx+(z-az)*dz)/len2
+      if(side<=0||side>=1||((x-ax)*dz-(z-az)*dx)**2>.16*len2)continue
+      const s=t[i+9]+side*(t[i+stride+9]-t[i+9])
+      const r=t[i+10]+(y-bottom)/height*(t[i+2*stride+10]-t[i+10])
+      const column=Math.floor(s),row=Math.floor(r),u=s-column,v=r-row
+      const design=wallStyle(row),metal=design<3
+      const width=metal?.481:design===4||design===5?.419:.359
+      if(Math.abs(u-.5)>width||Math.abs(v-(metal?.536:.52))>(metal?design===1?.355:.411:.37))continue
+      return [column,row,u,v,0]
+    }
+  }
 }
 
 function clip(poly:Polygon,axis:number,edge:number,sign:number):Polygon{

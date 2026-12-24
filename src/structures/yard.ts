@@ -141,7 +141,7 @@ export function industrial(b:Building,solid:Batch,walls:Batch){
       continue
     }
     const design=tower?0:loft?4:2
-    walls.quad(at(stop,5),at(-stop,5),at(-stop,h),at(stop,h),0xc8d5dc,n,floors,wallUV(design),(a*4+x)%43)
+    walls.quad(at(stop,5),at(-stop,5),at(-stop,h),at(stop,h),0xc8d5dc,n,floors,wallUV(design,x*521+a),x+a*191)
     for(let j=0;j<=n;j++){
       const u=-stop+span*j/n
       const strong=j%4===0||j===n

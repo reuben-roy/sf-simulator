@@ -5,9 +5,9 @@ import type {Road,XY} from '../terrain'
 export function firstDrop(query:URLSearchParams,edition=typeof document==='undefined'?'':document.documentElement?.dataset?.edition){
   const scene=query.get('scene')
   if(scene==='breakaway')return query.get('start')||'roof'
-  if(scene!==null||!['11-breakaway','12-aftershock'].includes(edition??''))return
+  if(scene!==null||!['11-breakaway','12-aftershock','13-crossfire'].includes(edition??''))return
   if(['as','continue','choose','to','view','city'].some(key=>query.has(key)))return
-  return query.get('start')||(edition==='12-aftershock'?'yard':'roof')
+  return query.get('start')||(edition==='13-crossfire'?'second':edition==='12-aftershock'?'yard':'roof')
 }
 
 // Fictional service streets join the existing Cargo Way junction. Append

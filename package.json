@@ -1,6 +1,6 @@
 {
   "name": "meanwhile-sf",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -14,7 +14,7 @@
     "check": "npm run build && npm test && npm run test:ui && npm run test:3d && npm run test:browser && npm run test:gameplay",
     "test:gameplay": "node tests/gameplay.mjs",
     "test:3d": "node tests/walk.mjs",
-    "release": "npm run check && npm run test:cast && npm run test:map-performance && npm run test:breakaway && npm run test:aftermath && python3 tools/package_game.py",
+    "release": "npm run check && npm run test:cast && npm run test:map-performance && npm run test:breakaway && npm run test:aftermath && npm run test:crossfire && python3 tools/package_game.py",
     "build:site": "npm run typecheck && node tools/build.mjs --site",
     "start": "node tools/serve.mjs",
     "test:browser": "node tests/browser.mjs",
@@ -25,6 +25,7 @@
     "test:aftermath": "node tests/aftermath.mjs",
     "test:destruction": "node tests/destruction.mjs",
     "test:engines": "node tests/physics-engines.mjs",
+    "test:crossfire": "node tests/crossfire.mjs",
     "test:breakaway": "node tests/breakaway.mjs",
     "test:sunbreak": "node tests/sunbreak.mjs",
     "test:windows": "node tests/windows.mjs",
