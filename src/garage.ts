@@ -31,7 +31,7 @@ export function garage(id:number,works:ReturnType<typeof motorWorks>,palette:Fin
   const head=new T.Object3D()
   const counter=new T.Quaternion(),axle=new T.Vector3(0,0,1)
   root.add(head)
-  let chase=0,variant=-1,cameraReach=0
+  let chase=0,variant=-1,cameraReach=0,rush=0
   function pose(v:VehicleState,occupied:boolean,eyes:boolean,time:number,wet:boolean,street:string,goal:string,now:number,turn:string,radio:boolean,area:District){
     const next=v.rental?.seed??-1
     if(next!==variant&&v.mode==='car'){
@@ -82,7 +82,7 @@ export function garage(id:number,works:ReturnType<typeof motorWorks>,palette:Fin
     if(cabin.root.visible)cabin.animate(v,time,wet,street,goal,clock(now),turn,radio,now)
     root.updateMatrixWorld()
   }
-  function view(v:VehicleState,camera:T.PerspectiveCamera,eyes:boolean,pan:number,tilt:number,dt:number,entered:boolean,houses:Collider[],zoom=0){
+  function view(v:VehicleState,camera:T.PerspectiveCamera,eyes:boolean,pan:number,tilt:number,dt:number,entered:boolean,houses:Collider[],zoom=0,reduced=false){
     const bicycle=v.mode==='bike'
     const [x,z]=v.p
     const speed=Math.abs(v.speed)
@@ -102,7 +102,7 @@ export function garage(id:number,works:ReturnType<typeof motorWorks>,palette:Fin
       if(bicycle)head.quaternion.premultiply(counter.setFromAxisAngle(axle,-v.roll*.86))
       head.getWorldPosition(camera.position)
       head.getWorldQuaternion(camera.quaternion)
-      cameraReach=0;chase=v.yaw
+      cameraReach=rush=0;chase=v.yaw
     }else{
       const slip=v.gearbox?Math.atan2(v.gearbox.side,Math.max(3,v.speed)):0
       if(entered||!cameraReach)chase=v.yaw
@@ -111,7 +111,15 @@ export function garage(id:number,works:ReturnType<typeof motorWorks>,palette:Fin
       const angle=pan+chase
       const size=bodies[kind]
       const high=bicycle?0:Math.max(0,size.height-1.56)
-      const back=(bicycle?4.1:6.35+(size.length-4.5)*.52+high*.72)+speed*.035+zoom
+      // Keep the rear axle in frame as the lens opens up. The high view
+      // returns for parking, reversing and looking around a blind corner.
+      const moving=T.MathUtils.smoothstep(v.speed,3.7,19.5)
+      const forward=1-T.MathUtils.smoothstep(Math.abs(pan),.26,1.56)
+      if(reduced||bicycle||entered)rush=0
+      else rush+=(moving*forward-rush)*(1-Math.exp(-dt*3.9))
+      const fov=63+6.7*rush
+      if(Math.abs(camera.fov-fov)>.015){camera.fov=fov;camera.updateProjectionMatrix()}
+      const back=(bicycle?4.1+speed*.035:6.35+(size.length-4.5)*.52+high*.72-rush*.49)+zoom
       let reach=back
       for(let d=.62;d<back+.4;d+=.28){
         const q=offset(v.p,angle,-d,0)
@@ -124,7 +132,7 @@ export function garage(id:number,works:ReturnType<typeof motorWorks>,palette:Fin
       else cameraReach+=(reach-cameraReach)*(1-Math.exp(-dt*6.1))
       const p=offset(v.p,angle,-cameraReach,0)
       const clear=1-cameraReach/back
-      const height=Math.max(root.position.y,ground(...p))+(bicycle?2.41:2.79+high*1.23)+Math.sin(tilt)*3.55+(1.48-Math.sin(tilt)*3.55)*clear
+      const height=Math.max(root.position.y,ground(...p))+(bicycle?2.41:2.79+high*1.23-.76*rush*(1-clear))+Math.sin(tilt)*3.55+(1.48-Math.sin(tilt)*3.55)*clear
 
       camera.position.set(p[0],Math.max(ground(...p)+.59,height),p[1])
       const k=v.guided?undefined:v.gearbox
@@ -137,7 +145,7 @@ export function garage(id:number,works:ReturnType<typeof motorWorks>,palette:Fin
       const target=ground(a,b)+.084
       const ahead=k?Math.min(1,speed*.084):0
       const y=root.position.y+Math.min(.61,Math.max(-.62,target-root.position.y))*.68*ahead
-      camera.lookAt(a,y+(bicycle?1.03:.89+high*.34),b)
+      camera.lookAt(a,y+(bicycle?1.03:.89+high*.34+.17*rush),b)
       if(k)camera.rotateZ(k.spring.roll*.202+Math.sin(time*38)*k.shake*.028)
     }
   }

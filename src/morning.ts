@@ -35,3 +35,12 @@ export function windowRun():Run{
     parked:{mode:'bike',p:[-2469.76,-1567.03],yaw:-2.896}
   }}
 }
+
+// The long waterfront straight gives the driver room to feel speed build.
+// Replay the drive over from Imani's home, as on any other timeline.
+export function sunbreakRun(eyes=false):Run{
+  const place='street~165289~-370221'
+  return {first:2,steps:['road:car:9760:'+place],street:{
+    lead:2,step:1,mode:'car',place,metre:0,route:'',x:1652.89,z:-3702.21,yaw:.586,eyes
+  }}
+}

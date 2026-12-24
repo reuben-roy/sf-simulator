@@ -90,7 +90,7 @@ import {
   decode,
   type Slot,
 } from './saves'
-import { morningRun,harknessRun,windowRun } from './morning'
+import { morningRun,harknessRun,windowRun,sunbreakRun } from './morning'
 import { meeting } from './encounters'
 import { pending } from './crossings'
 import { invitationsFor } from './circles'
@@ -573,8 +573,8 @@ function Game() {
     const from=query.get('continue')
     const selection=(from||query.get('as'))?.trim().toLowerCase()
     if(query.has('choose'))return
-    const scene=query.get('scene')||(edition==='05-counter'?'harkness':edition==='09-windows'?'windows':'')
-    const example=selection?undefined:scene==='harkness'?harknessRun():scene==='windows'?windowRun():undefined
+    const scene=query.get('scene')||(edition==='05-counter'?'harkness':edition==='09-windows'?'windows':edition==='10-sunbreak'?'sunbreak':'')
+    const example=selection?undefined:scene==='harkness'?harknessRun():scene==='windows'?windowRun():scene==='sunbreak'?sunbreakRun(query.get('view')==='cockpit'):undefined
     const morning=!example&&!selection&&(!edition||document.documentElement.dataset.seat==='29')
     const lead=selection?people.find(p=>p.name.toLowerCase()===selection||String(p.id)===selection)?.id:example?.first??(morning?29:Number(document.documentElement.dataset.seat))
     if(!lead)return
@@ -593,6 +593,7 @@ function Game() {
       begin({first:lead,steps:[]},undefined,true)
       dispatch({stamp:1,mode:'car',chase:query.get('view')!=='cockpit'})
     }
+    if(example&&scene==='sunbreak')setWeather(5)
     if(muted)return
     const stop=new AbortController()
     const wake=(e:Event)=>{
@@ -717,6 +718,7 @@ function Game() {
         )}
         {world&&<button class="quiet" onClick={()=>showInstructions(true)}><Keyboard size={18}/> Instructions &amp; camera <kbd>I</kbd></button>}
         {world&&!flat&&<button class="quiet" onClick={()=>begin(morningRun())}><CarFront size={18}/> New morning on California Street</button>}
+        {world&&!flat&&<button class="quiet" onClick={()=>{begin(sunbreakRun());setWeather(5)}}><CarFront size={18}/> Drive the Embarcadero after rain</button>}
         <h4>Saved timelines</h4>
         <p class="fine">
           Your choices save in this browser. Download a copy before switching

@@ -217,6 +217,7 @@ export async function explore(
     )
   let quality = software ? 0.82 : Math.min(window.devicePixelRatio || 1, 1.32)
   const lens=new Lens(renderer,air,!!software)
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
   const palette=finishes(air,()=>inputs().world.flags.dee)
   const stores=shops(palette)
   const motors=motorWorks(palette)
@@ -415,7 +416,7 @@ export async function explore(
   let cable:ReturnType<typeof cableCar>|undefined,coach:Box|undefined
   const under=groundShadow(transport.root,3.32,6.95)
   transport.root.visible=false
-  const traces=roadEffects()
+  const traces=roadEffects(air,!!software)
   scene.add(transport.root,traces.root)
   let ride:VehicleState|undefined,parked:VehicleState|undefined
   let pan=0,headTilt=0,entering=0,returnLook=0,parking=false
@@ -1788,7 +1789,7 @@ export async function explore(
       const turn=-(right+pedal.turn)
       const handbrake=ride.mode==='car'&&(pedal.handbrake||keys.has('ShiftLeft')||keys.has('ShiftRight'))
       const brake=parking||pedal.brake||keys.has('Space')
-      const wet=air.uniforms.raining.value>.5
+      const wet=conditionsIndex===5||air.uniforms.raining.value>.5
       if(following&&(brake||handbrake||turn||gas||!trip||live.guide!==destination))engage(false)
       if(following&&trip){
         const done=followLane(ride,trip,collisionScene,dt,wet)
@@ -1938,7 +1939,7 @@ export async function explore(
       under.position.y=spring&&!active.guided?.017+spring.roadHeight-spring.level:.017
     }
     if(active&&transport.root.visible)transport.pose(active,!!ride,look,time,air.uniforms.raining.value>.5,closestStreet,live.guide?place(live.guide).name:'',w.now,nowTurning,live.radio,district)
-    if(!paused)traces.update(ride,dt,air.uniforms.dampness.value)
+    if(!paused)traces.update(ride,dt,air.uniforms.dampness.value,autos.list,x,z)
     if(!paused)live.sound?.update({
       gearbox:ride?.guided?undefined:ride?.gearbox,
       mode:ride?.mode??'foot',speed:ride?.speed??0,phase,moving:moving&&!ride,talking,
@@ -1989,7 +1990,7 @@ export async function explore(
     checkpoint()
     avatar.root.visible=shade.visible=!look&&!ride
     if(ride) {
-      transport.view(ride,camera,look,pan,headTilt,dt,entering>0,district.houses,zoomCar)
+      transport.view(ride,camera,look,pan,headTilt,dt,entering>0,district.houses,zoomCar,reducedMotion.matches)
       if(entering>0){
         entering=Math.max(0,entering-dt)
         const k=1-T.MathUtils.smoothstep(entering,0,.59)
@@ -2090,6 +2091,9 @@ export async function explore(
     }
     air.uniforms.chaseSubject.value.set(x,transport.root.position.y+1.06,z,ride&&!look?1.58:0)
     if(ride?.mode==='car'&&firstPerson)transport.cabin.reflect(renderer,scene,sky,time,camera,transport.car)
+    if(!software&&!look&&!paused&&!entering&&!takeFrame&&!reducedMotion.matches&&ride?.mode==='car'&&drag.id===-1){
+      lens.shutter.expose(camera,transport.root,ride.body??activeBody(id,ride.rental),dt,Math.abs(ride.speed))
+    }else lens.shutter.reset()
     lens.draw(scene,camera,district.lights,ride?transport.root:undefined,ride?.mode==='car'&&look,ride?.mode==='bike')
     if(takeFrame)saveFrame()
     if(live.scope?.shot){
@@ -2187,6 +2191,7 @@ export async function explore(
     const outer=ferry?scene.getObjectByName('Ferry Building · street view'):undefined
     if(outer)outer.visible=false
     if(ferry)boats.tick(renderer,cam,time,!software,dt)
+    lens.shutter.reset()
     lens.draw(scene,cam,district.lights)
     if(bench)bench.visible=true
     if(outer)outer.visible=true

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {weatherPass} from './rain'
+import {Shutter,shutterGLSL} from './drive-shutter'
 import type {V} from './geometry'
 import type { Outdoors } from './outdoors'
 
@@ -11,6 +12,7 @@ export class Lens {
   private occlude:T.ShaderMaterial
   private shadeSize=new T.Vector2()
   private factor:number
+  readonly shutter=new Shutter()
   private stage=new T.Scene()
   private eye=new T.OrthographicCamera(-1,1,1,-1,0,1)
   private dimensions=new T.Vector2()
@@ -33,13 +35,13 @@ export class Lens {
     this.material=new T.ShaderMaterial({
       depthTest:false,depthWrite:false,
       uniforms:{
-        ...air.uniforms,
+        ...air.uniforms,...this.shutter.uniforms,
         shadeMap:{value:this.shade.texture},shadeSize:{value:this.shadeSize},
         projection:{value:new T.Matrix4()},fromEye:{value:new T.Matrix3()},toCab:{value:new T.Matrix3()},
         lamps:{value:this.lamps},headlamp:{value:0},lightOrigin:{value:this.origin},lightDirection:{value:this.direction},
         sceneMap:{value:this.surface.texture},distanceMap:{value:this.surface.depthTexture},
         resolution:{value:this.dimensions},inverseProjection:{value:new T.Matrix4()},
-        solar:{value:this.sun},focus:{value:0},hdr:{value:Number(hdr)},inside:{value:0},velocity:{value:0},
+        solar:{value:this.sun},focus:{value:0},hdr:{value:Number(hdr)},inside:{value:0},
       },
       defines:{SAMPLES:lightweight?6:12,...(windows?{WINDOWS:1}:{})},
       vertexShader:`
@@ -53,7 +55,7 @@ export class Lens {
         uniform mat4 inverseProjection;
         uniform vec2 resolution;
         uniform vec3 solar,sunWarmth;
-        uniform float focus,dampness,oceanTime,raining,darkness,hdr,inside,velocity;
+        uniform float focus,dampness,oceanTime,raining,darkness,hdr,inside;
         float noise(vec2 p){
           vec3 p3=fract(vec3(p.xyx)*.1031);
           p3+=dot(p3,p3.yzx+33.33);
@@ -65,6 +67,7 @@ export class Lens {
           return q.xyz/q.w;
         }
         ${weatherPass}
+        ${shutterGLSL}
         // Keep the soft contact shadow on its own depth plane. A weighted
         // gather removes high-frequency sample noise without outlining objects.
         float ambient(vec2 p, float z) {
@@ -90,6 +93,7 @@ export class Lens {
           vec3 normal=normalize(cross(dFdx(eye),dFdy(eye)));
           vec3 base=texture2D(sceneMap,at).rgb;
           float grain=noise(gl_FragCoord.xy);
+          base=exposeStreet(base,eye,grain);
           float focusBias=max(0.,abs(1.-focus/max(.01,-eye.z))-.34);
           if(focus>0.&&focusBias>.01){
             float radius=min(9.,focusBias*5.4)*resolution.y/960.;

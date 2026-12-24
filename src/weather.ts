@@ -2,13 +2,14 @@ import * as T from 'three'
 import type {Outdoors} from './outdoors'
 import { tod } from './world'
 
-export const conditions=['Local daylight','Marine layer','Pacific rain','Golden hour preview','Rainy night preview'] as const
-export type Conditions=0|1|2|3|4
+export const conditions=['Local daylight','Marine layer','Pacific rain','Golden hour preview','Rainy night preview','Sunbreak · After the rain'] as const
+export type Conditions=0|1|2|3|4|5
 
-// The last two are lighting previews. They never advance a shift or reset a
+// Lighting previews never advance a shift or reset a
 // promised meeting. The weather controls are also available when time is paused.
 export function lighting(now:number,weather:Conditions,air:Outdoors,sky:T.FogExp2,sun:T.DirectionalLight,light:T.HemisphereLight,baseFog:number){
-  const t=weather===3?1090:weather===4?1280:tod(now)
+  const clearing=weather===5
+  const t=weather===3?1090:weather===4?1280:clearing?508:tod(now)
   const night=t>=1140||t<375
   const golden=t>1010&&!night
   const low=t<555||t>990
@@ -16,7 +17,7 @@ export function lighting(now:number,weather:Conditions,air:Outdoors,sky:T.FogExp
   const rain=weather===2||weather===4
   const mist=weather===1
   const overcast=mist||rain
-  const sunrise=morning&&!night&&!overcast?1-T.MathUtils.smoothstep(t,421,510):0
+  const sunrise=morning&&!night&&!overcast&&!clearing?1-T.MathUtils.smoothstep(t,421,510):0
   const dusk=golden?.33:sunrise*.49
   const u=air.uniforms
   sky.density=mist?.0127:rain?.0046:baseFog
@@ -34,7 +35,20 @@ export function lighting(now:number,weather:Conditions,air:Outdoors,sky:T.FogExp
   light.color.setHex(night?0x6887ac:rain?0xb2c6e0:golden?0xd2cdde:0xd8e8ff)
   light.groundColor.setHex(night?0xb18b72:golden?0xe4b693:0xc9c1bc)
   light.intensity=night?.66:overcast?1.73:golden?1.23:1.78
-  if(sunrise){
+  if(clearing){
+    // Low morning sun off the Bay, with streets still holding standing water.
+    sky.density=Math.min(baseFog,.00079)
+    sky.color.setHex(0xf0daca)
+    u.sunVector.value.set(.943,.276,.368).normalize()
+    u.sunWarmth.value.setHex(0xffc789)
+    u.darkness.value=0
+    u.dampness.value=1
+    sun.color.setHex(0xffd09a)
+    sun.intensity=5.45
+    light.color.setHex(0xc5d6f2)
+    light.groundColor.setHex(0xe5b896)
+    light.intensity=1.78
+  }else if(sunrise){
     const altitude=T.MathUtils.clamp((t-378)*.00247,.031,.25)
     sky.density=baseFog<.0003?baseFog+sunrise*.000021:Math.min(.00235,baseFog+.00068*sunrise)
     sky.color.lerp(new T.Color(0xffc593),sunrise)

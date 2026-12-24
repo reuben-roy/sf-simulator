@@ -1,4 +1,5 @@
 import { districtShader, type Outdoors } from './outdoors'
+import {poolsGLSL,waterMap} from './road-water'
 import * as T from 'three'
 import { type V, texture, surface, Batch } from './geometry'
 import { ground, seeded, type Road, along } from './terrain'
@@ -332,6 +333,8 @@ export function preparePaving(paint:T.Material,air:Outdoors) {
   const road=mk(texture(asphalt,1024,1024))
   const detail=mk(texture(castings,1024,512))
   const soil=mk(air.meadow)
+  const lowSpots=waterMap()
+  road.addEventListener('dispose',()=>lowSpots.dispose())
   for(const [kind,m] of [['road',road],['walk',walk],['soil',soil]] as const) {
     m.customProgramCacheKey=()=>kind
     m.onBeforeCompile=s=>{
@@ -343,7 +346,9 @@ export function preparePaving(paint:T.Material,air:Outdoors) {
       s.uniforms.aggregate={value:air.normal}
       s.uniforms.organic={value:air.earth}
       if(kind==='soil') s.uniforms.sandMap={value:air.beach}
-      s.fragmentShader=`uniform sampler2D cracks,tarmac,aggregate,stone,plaster,organic,sandMap;
+      else s.uniforms.lowSpots={value:lowSpots}
+      s.fragmentShader=`${kind==='soil'?'':poolsGLSL}
+      uniform sampler2D cracks,tarmac,aggregate,stone,plaster,organic,sandMap;
       `+s.fragmentShader.replace('#include <map_fragment>',`
         #include <map_fragment>
         vec2 asphaltUV=districtPosition.xz*.204;
@@ -416,18 +421,21 @@ export function preparePaving(paint:T.Material,air:Outdoors) {
         vec3 eye=normalize(districtPosition-cameraPosition);
         vec3 r=reflect(eye,n);
         float fresnel=pow(max(0.,1.-abs(dot(eye,n))),4.);
-        float pool=texture2D(tarmac,asphaltUV*.25).g;
-        float level=texture2D(organic,asphaltUV*.58).r;
-        float wet=dampness*(.64+.36*smoothstep(.12,.32,wearNoise));
-        float puddle=wet*(1.-smoothstep(.22,.278,pool+level*.316+wearNoise*.104));
+        float pool=poolAt(districtPosition.xz);
+        float wet=dampness*(.71+.29*smoothstep(.12,.32,wearNoise));
+        float puddle=dampness*pool*${kind==='walk'?'.35':'1.'};
         vec3 glossy=cityReflection(mix(r,reflect(eye,vec3(0.,1.,0.)),puddle*.89),mix(4.,1.,puddle));
-        float highlight=pow(max(dot(r,sunVector),0.),64.);
-        outgoingLight*=1.-wet*.61;
-        outgoingLight+=glossy*(.006+.048*fresnel+wet*(.023+fresnel*.148)+puddle*.048);
-        outgoingLight+=sunWarmth*highlight*mix(.037,.24,wet)*(.3+fresnel);
+        // Keep the rippled macadam visible between smooth, deeper pools.
+        vec3 surface=normalize(mix(n,inverseTransformDirection(normal,viewMatrix),puddle*.982));
+        float spec=max(dot(reflect(eye,surface),sunVector),0.);
+        float highlight=pow(spec,64.+puddle*63.);
+        float lit=smoothstep(.07,.35,dot(outgoingLight,vec3(.96,2.52,.47)));
+        outgoingLight*=1.-wet*.41-puddle*.27;
+        outgoingLight+=glossy*(.006+.048*fresnel+wet*(.021+fresnel*.173)+puddle*.091);
+        outgoingLight+=sunWarmth*(highlight*mix(.037,.41,wet)+puddle*2.31*pow(spec,557.))*(.33+fresnel)*(.16+.84*lit);
         `}
         #include <opaque_fragment>
-        ${kind==='soil'?'':`gl_FragColor.a=1.-dampness*(.178*wet+.777*puddle);`}`)
+        ${kind==='soil'?'':`gl_FragColor.a=1.-(.113*wet+.88*puddle);`}`)
     }
   }
   detail.side=T.FrontSide

@@ -8,7 +8,7 @@ import type {FinishMap} from './furniture'
 import type {Conditions} from './weather'
 
 export function daylight(k:RoomKit,w:World,weather:Conditions){
-  const t=weather===3?1095:weather===4?1230:tod(w.now)
+  const t=weather===3?1095:weather===4?1230:weather===5?508:tod(w.now)
   const night=t>1140||t<364
   const wet=weather===2||weather===4
   const cloud=wet||weather===1
