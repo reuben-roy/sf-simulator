@@ -199,12 +199,16 @@ async function play(touch){
       await snap('driving')
       await key('f');await mode('fall')
       await key('Space');await mode('chute')
-      await travel(/South Park/,'roof')
-      await page.mouse.move(width*.5,height*.5);await page.mouse.down()
-      await page.mouse.move(width*.5-155,height*.5-112,{steps:12});await page.mouse.up()
+      // The earlier fuel explosion can already have leveled South Park.
+      await travel(/23rd Street/,'23rd')
       await see('aim','building')
+      const beforeShot=await state()
       await page.keyboard.down('r')
-      try{await stunt('building')}finally{await page.keyboard.up('r')}
+      try{
+        await see('shot',Number(beforeShot.shot)+1)
+        await see('breaks',Number(beforeShot.breaks)+1)
+        await stunt('building')
+      }finally{await page.keyboard.up('r')}
       await snap('collapse')
       await page.locator('.bw-goal').filter({hasText:'All stunts complete'}).waitFor()
     }
