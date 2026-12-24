@@ -31,10 +31,19 @@ try{
     const waitFor=key=>page.locator('.street'+key).waitFor()
     try{
       if(live&&!reduce){
-        await page.goto(base)
-        await ready()
-        assert.equal((await get()).model,'hybrid')
-        assert.match(await page.locator('body').innerText(),/Yusuf/)
+        // A fresh visitor and a shared drive link each open their own tab.
+        // Leave the first scene running until WebKit decodes its model textures.
+        const opening=await gamePage(browser,{viewport:{width:1200,height:800}})
+        try{
+          opening.on('pageerror',e=>errors.push(e.message))
+          opening.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,300))})
+          await opening.goto(base)
+          await opening.locator('.street[data-model=hybrid] > canvas[data-ready=true]').waitFor()
+          assert.match(await opening.locator('body').innerText(),/Yusuf/)
+          await opening.waitForLoadState('networkidle')
+          await opening.screenshot({path:out+'/default.png'})
+          assert.deepEqual(errors,[])
+        }finally{await opening.close()}
       }
       await page.goto(scene)
       await ready()
