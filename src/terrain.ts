@@ -30,13 +30,7 @@ export function ground(x: number, z: number) {
   if(x> -538.83&&x< -134.49&&z> -4301&&z< -4015)return coveHeight(x,z,height)
   return height
 }
-export function seeded(seed: number) {
-  let state = seed | 0
-  return () => {
-    state = (Math.imul(1664525, state) + 1013904223) >>> 0
-    return state / 4294967296
-  }
-}
+export {seeded} from './seeded'
 function crosses([ax, az]: XY, [bx, bz]: XY, x: number, z: number) {
   return az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax
 }

@@ -5,7 +5,7 @@ export type Tag={site:string;piece?:number;seat?:boolean;ground?:boolean;settled
 export type Body={native:initJolt.Body;tag:Tag;mass:number}
 export type Cuboid={p:V;q:Q;size:V}
 type Dynamics={mass:number;v:V;w:V;friction:number;bounce:number}
-export type Collision={a:Body;b:Body;point:V;normal:V;speed:number;impulse:number}
+export type Collision={a:Body;b:Body;point:V;normal:V;speed:number;impulse:number;closingA:number;closingB:number}
 const read=(a:initJolt.Vec3|initJolt.RVec3):V=>[a.GetX(),a.GetY(),a.GetZ()]
 const rotation=(q:initJolt.Quat):Q=>[q.GetX(),q.GetY(),q.GetZ(),q.GetW()]
 const speedAt=(body:Body,p:V):V=>{
@@ -114,16 +114,17 @@ export async function rigidWorld(){
     const normal=read(manifold.mWorldSpaceNormal)
     // A tipping beam can already be touching the floor at the pivot.
     // Measure the approaching end too, regardless of manifold ordering.
-    let point:V=[0,0,0],speed=0
+    let point:V=[0,0,0],speed=0,closingA=0,closingB=0
     const n=manifold.mRelativeContactPointsOn1.size()
     for(let i=0;i<n;i++){
       const p=read(manifold.GetWorldSpaceContactPointOn1(i))
-      const s=dot(minus(speedAt(a,p),speedAt(b,p)),normal)
-      if(s>speed){speed=s;point=p}
+      const va=dot(speedAt(a,p),normal),vb=-dot(speedAt(b,p),normal)
+      const s=va+vb
+      if(s>speed){speed=s;point=p;closingA=va;closingB=vb}
     }
     if(speed<1.35)return
     const mass=a.mass&&b.mass?a.mass*b.mass/(a.mass+b.mass):a.mass||b.mass
-    collisions.push({a,b,point,normal,speed,impulse:speed*mass})
+    collisions.push({a,b,point,normal,speed,impulse:speed*mass,closingA,closingB})
   }
   system.SetContactListener(listener)
   function step(dt:number){

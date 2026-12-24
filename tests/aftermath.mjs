@@ -1,6 +1,6 @@
 // From a fresh resident save, topple a tower with real controls and
 // leave while it is moving. Check the reloaded city across roles.
-import {mkdir} from 'node:fs/promises'
+import {mkdir,writeFile} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 import {chromium,webkit} from 'playwright'
@@ -45,15 +45,20 @@ async function checkRecords(){
       query.onsuccess=()=>{
         const all=query.result.filter(r=>r.site.id!=='@nearby')
         const pieces=all.flatMap(r=>r.pieces)
+        const focus=query.result.find(r=>r.site.id==='@nearby')?.focus
+        const slabs=all.find(r=>r.site.id===focus)?.pieces??[]
+        const volume=p=>p.bounds.hi.reduce((v,x,i)=>v*(x-p.bounds.lo[i]),1)
         resolve({sites:all.length,awake:pieces.filter(p=>!p.sleeping).length,pieces:pieces.length,
-          ruin:all.filter(r=>!r.state.top).length,focus:query.result.find(r=>r.site.id==='@nearby')?.focus,
+          ruin:all.filter(r=>!r.state.top).length,focus,
+          volume:Math.round(slabs.reduce((s,p)=>s+volume(p),0)),mass:Math.round(slabs.reduce((s,p)=>s+p.mass,0)),
+          highest:Math.round(Math.max(...slabs.map(p=>p.p[1]))),slabs,
           positions:pieces.map(p=>[p.id,...p.p,...p.q]).sort((a,b)=>a[0]-b[0])})
         db.close()
       }
     }
   }))
 }
-const counts=({positions,...rest})=>rest
+const counts=({positions,slabs,...rest})=>rest
 try{
   await go('scene=life&as=Denise')
   await street.waitFor()
@@ -84,6 +89,7 @@ try{
   await page.waitForTimeout(550)
   const end=await checkRecords()
   console.log('Arrived',counts(end),'after',Date.now()-start,'ms','visible',await street.getAttribute('data-rubble'))
+  await writeFile(out+'/tower.json',JSON.stringify({mid,end}))
   await snap('resident')
   console.log('Dispatch',await page.locator('[data-rescue]').getAttribute('data-rescue'))
   await page.waitForFunction(()=>document.querySelector('[data-rescue]')?.dataset.rescue==='on scene')
@@ -96,6 +102,10 @@ try{
   }),'Aftermath link overlaps the street name')
   console.log('On scene, pedestrian detours',await page.locator('[data-detours]').getAttribute('data-detours'))
   assert(end.ruin>=2&&end.awake===0&&end.pieces>1)
+  assert.equal(mid.focus,end.focus)
+  assert.equal(mid.mass,end.mass,'lost tower mass across mid-fall save')
+  assert(end.volume<mid.volume*.8,'empty rooms survived the entire impact')
+  assert(end.highest<mid.highest,'tower suspended in mid-air')
   assert(Number(await street.getAttribute('data-rubble'))>0,'missing bodies')
   assert.deepEqual(await saved(),regular)
   await key('m')

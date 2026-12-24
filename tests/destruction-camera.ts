@@ -49,6 +49,7 @@ async function start(){
   const startTime=performance.now()
   const times:number[]=[],costs:number[]=[],solver:number[]=[]
   let last=0,epoch=0,flight=0,maxBodies=0,maxCalls=0,settle=0,ticks=0
+  const tail=new Map<number,{time:number;pose:number[]}[]>()
   let streamed=false,returned=false,wasActive=false
   let phase='warm'
   const actions:{time:number;act:()=>void}[]=[]
@@ -139,6 +140,13 @@ async function start(){
       maxCalls=Math.max(maxCalls,renderer.info.render.calls)
       if(t>.12&&ms>0){times.push(ms);costs.push(performance.now()-begin);solver.push(stats.stepMs)}
       if(t>3&&!actions.length&&stats.active)flight=t
+      if(t>24&&ticks%20===0)for(const s of records.values())for(const p of s.pieces){
+        if(p.sleeping){tail.delete(p.id);continue}
+        const path=tail.get(p.id)??[]
+        path.push({time:t,pose:[...p.p,...p.q,...p.v,...p.w]})
+        if(path.length>12)path.shift()
+        tail.set(p.id,path)
+      }
       ticks++
     }
     requestAnimationFrame(frame)
@@ -158,6 +166,7 @@ async function start(){
     stop(){
       rig.flush();finished=true
       return {name,times,costs,solver,stats,settle,flight,maxBodies,maxCalls,records:inspect(),
+        moving:[...records.values()].flatMap(s=>s.pieces.filter(p=>!p.sleeping).map(p=>({...p,history:tail.get(p.id)}))),
         streamed,returned,replay:replay?.result(),readyMs:epoch-startTime}
     },
   }})

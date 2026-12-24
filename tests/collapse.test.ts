@@ -1,8 +1,10 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {type Site,type Snapshot,turn,volume,materials,whole,world,type Frame,length,minus} from '../src/structures/model'
+import {type Site,type Snapshot,type Pose,turn,volume,materials,whole,world,type Frame,length,minus} from '../src/structures/model'
 import {simulation,type Simulation} from '../src/structures/world'
 import {Structure} from '../src/structures/support'
+import {atRest} from '../src/structures/pile'
+import {fold,foldContact} from '../src/structures/fold'
 import {split} from '../src/structures/split'
 import {standing} from '../src/structures/shapes'
 
@@ -71,7 +73,7 @@ test('a symmetric failure drops vertically, progressively crushes hollow floors 
       if(i===32)assert.ok(Math.abs(w.inspect('tower')!.pieces[0].p[0]-tower.base[0])<.01)
     })
     assert.ok(breaks>2)
-    assert.ok(w.inspect('tower')!.pieces.every(p=>p.p[1]<53&&length(p.v)===0))
+    assert.ok(w.inspect('tower')!.pieces.every(p=>p.p[1]<29&&length(p.v)===0))
   }finally{w.dispose()}
 })
 test('a falling structure transfers an actual contact into the next graph',async()=>{
@@ -127,4 +129,86 @@ test('split conserves occupied volume and linear momentum with inherited angular
     const v=parts.reduce((a,p)=>a+p.pose.v[i]*volume(p.bounds),0)/volume(bounds)
     assert.ok(Math.abs(v-(i+1))<.001)
   }
+})
+
+test('a broadside tower impact sheds hollow volume while retaining the frame mass',async()=>{
+  const w=await simulation()
+  try{
+    for(const sign of [1,-1]){
+      load(w,sign)
+      let before=0,mass=0
+      const result=run(w,(_f,i)=>{
+        if(i===300){
+          const body=w.inspect('tower')!.pieces[0]
+          before=volume(body.bounds);mass=body.mass
+        }
+      })
+      const pieces=w.inspect('tower')!.pieces
+      const after=pieces.reduce((s,p)=>s+volume(p.bounds),0)
+      assert.ok(after/before<.62,'tower settled as full hollow rooms')
+      assert.ok(after/before>.1,'the building vanished')
+      assert.ok(Math.abs(pieces.reduce((s,p)=>s+p.mass,0)-mass)<.001)
+      assert.ok(pieces.some(p=>p.compacted))
+      assert.ok(result.maxBodies<=144)
+      assert.ok(pieces.every(p=>p.sleeping&&Number.isFinite(p.p[1])))
+      w.reset()
+    }
+  }finally{w.dispose()}
+})
+
+test('a side impact folds against the actual contact plane even with only one body slot',()=>{
+  const a=Math.SQRT1_2
+  const pose:Pose={p:[0,12,0],q:[0,0,a,a],w:[0,0,1],v:[7,-3,1]}
+  const full=whole(tower)
+  for(const slots of [1,9,40]){
+    const parts=fold(tower,full,pose,[42,0,3],[0,-1,0],35,slots)
+    assert.equal(parts.length,slots)
+    assert.ok(Math.abs(parts.reduce((sum,p)=>sum+p.share,0)-1)<1e-6)
+    for(const part of parts){
+      assert.equal(part.bounds.lo[0],full.lo[0])
+      assert.ok(part.bounds.hi[0]<full.hi[0])
+      assert.ok(Math.abs(part.pose.p[1]-(part.bounds.hi[0]-part.bounds.lo[0])*.5)<1e-6)
+    }
+    for(const i of [0,1,2]){
+      const v=parts.reduce((sum,p)=>sum+p.pose.v[i]*p.share,0)
+      assert.ok(Math.abs(v-pose.v[i])<1e-6)
+    }
+  }
+  assert.deepEqual(fold(tower,full,pose,[42,0,3],[0,-1,0],1,12),[])
+  assert.deepEqual(fold(tower,full,pose,[42,0,3],[1,0,0],35,12),[])
+})
+
+
+test('catching a neighbour part-way down crushes the contact band and preserves the rest of the moving facade',()=>{
+  const a=Math.SQRT1_2
+  const pose:Pose={p:[0,52,0],q:[0,0,a,a],w:[0,0,.42],v:[7,-8,1]}
+  const full=whole(tower)
+  for(const slots of [3,8,32]){
+    const parts=foldContact(tower,full,pose,[8,40,3],[0,-1,0],21,slots,1,true)
+    assert.ok(parts.length<=slots)
+    const ends=parts.filter(p=>!p.compacted)
+    assert.equal(ends.length,2)
+    assert.ok(ends.every(p=>p.bounds.hi[1]<40||p.bounds.lo[1]>40))
+    assert.ok(ends.reduce((sum,p)=>sum+p.share,0)>.45)
+    assert.ok(parts.some(p=>p.compacted))
+    assert.ok(Math.abs(parts.reduce((sum,p)=>sum+p.share,0)-1)<1e-6)
+    for(const i of [0,1,2]){
+      const v=parts.reduce((sum,p)=>sum+p.pose.v[i]*p.share,0)
+      assert.ok(Math.abs(v-pose.v[i])<1e-6)
+    }
+  }
+})
+
+
+test('a wedged pile can sleep through contact jitter without locking a slowly tipping frame',()=>{
+  const jitter={quiet:0},moving={quiet:0},turning={quiet:0}
+  let resting=false
+  for(let i=0;i<120;i++){
+    const yaw=i*.00004
+    const pose:Pose={p:[.004*Math.sin(i),4,0],q:[0,0,0,i%2?-1:1],v:[.16,0,0],w:[0,0,0]}
+    resting=atRest(jitter,pose,5,.16,1/60)
+    assert.ok(!atRest(moving,{...pose,p:[i*.001,4,0]},6,.06,1/60))
+    assert.ok(!atRest(turning,{...pose,p:[0,4,0],q:[0,0,Math.sin(yaw),Math.cos(yaw)]},22,.106,1/60))
+  }
+  assert.ok(resting)
 })

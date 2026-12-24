@@ -3,12 +3,13 @@ import {type V,type Pose,type Site,type State,type Command,type ScenePatch,type 
 import {Structure,type Failure} from './support'
 import {pavement,standing,cuboid,collisionSize,ledges} from './shapes'
 import {split,crush,type Part} from './split'
+import {foldContact} from './fold'
 import {breach,inherit} from './breach'
 import {capacities,hitPosts,pressure,wearPosts} from './bearings'
-import {atContact,supportedBy} from './pile'
+import {atContact,supportedBy,atRest,type Rest} from './pile'
 import {damageCells} from './lattice'
 
-type Active=Block&{body:Body;age:number;quiet:number}
+type Active=Block&Rest&{body:Body;age:number}
 type Region={
   site:Site
   state?:State
@@ -121,7 +122,7 @@ export class Simulation{
       const lost=ledges(r.site,{...r.state,bearings:{...s,points:gone}})
       this.setPosts(r)
       this.unseat(lost)
-      for(const part of r.motion){this.engine.wake(part.body);part.quiet=0}
+      for(const part of r.motion){this.engine.wake(part.body);part.quiet=0;part.anchor=undefined}
       for(const b of lost.slice(0,4)){
         this.output.contacts.push({at:b.p,site:r.site.id,energy:5.3,mass:12})
       }
@@ -306,14 +307,22 @@ export class Simulation{
   private fracture(a:Active,c:Collision){
     const r=this.regions.get(a.site)!
     const mat=materials[r.site.material]
+    // A fast splinter cannot deliver the same work to a tower as the
+    // ground does. Reduce available energy by the contact mass ratio.
+    const falling=c.a===a.body?-c.normal[1]:c.normal[1]
+    // Compression can pass through a pile of many lighter fragments.
+    // Count the downward speed of the frame, never an incoming chip's.
+    const landing=falling>.71?Math.min(c.speed,c.a===a.body?c.closingA:c.closingB):0
+    const speed=Math.max(landing,Math.sqrt(c.speed*c.impulse/a.mass))
     const fractureSpeed=mat.split*(a.generation===0?.69:1+a.generation*.23)
-    if(c.speed<fractureSpeed||a.age<.069)return
+    if(a.age<.069||speed<mat.split*.66)return
     const pose=this.engine.pose(a.body)
     const remote=this.distant(pose.p)
-    const slots=Math.min(this.budget-this.live.size+1,remote?4:16,64-r.rubble.length-r.motion.size+1)
+    const space=Math.min(this.budget-this.live.size+1,64-r.rubble.length-r.motion.size+1)
+    const slots=Math.min(space,remote?4:16)
     const lift=turn([0,1,0],pose.q)
     const height=extent(a.bounds)[1]
-    if(r.site.kind==='building'&&!a.generation&&height>4.5&&lift[1]>.86&&Math.abs(c.normal[1])>.76&&slots>=3){
+    if(speed>=fractureSpeed&&r.site.kind==='building'&&!a.generation&&height>4.5&&lift[1]>.86&&Math.abs(c.normal[1])>.76&&slots>=3){
       // Axial impact: the lowest storeys lose their hollow wall bays.
       // The broken floors carry the same combined mass in less volume.
       // The next intact section falls onto them under its own weight.
@@ -323,7 +332,7 @@ export class Simulation{
       const solid=cut*clamp(.18+mat.density*.27,.21,.42)
       const slab:Bounds={lo:[...lo],hi:[hi[0],lo[1]+solid,hi[2]]}
       const slabPose={...pose,p:plus(pose.p,scale(lift,(solid-height)/2))}
-      const pieces=crush(r.site,slab,slabPose,c.point,c.speed,Math.max(2,slots-Number(cut<height)))
+      const pieces=crush(r.site,slab,slabPose,c.point,speed,Math.max(2,slots-Number(cut<height)))
       this.leave(a,r);this.output.retired.push(a.id)
       const fraction=cut/height
       for(const child of pieces)this.spawn(r,child.bounds,child.pose,1,undefined,a.mass*fraction*child.share,{compacted:true})
@@ -333,7 +342,19 @@ export class Simulation{
       }
       return
     }
-    const parts=split(r.site,a,pose,c.point,c.speed,slots)
+    const packed=a.mass/(volume(a.bounds)*mat.density)
+    if(r.site.kind==='building'&&packed<2.29&&volume(a.bounds)>19&&(!a.compacted||speed>mat.split)){
+      const normal=c.a===a.body?c.normal:scale(c.normal,-1)
+      const other=c.a===a.body?c.b:c.a
+      const bays=foldContact(r.site,a.bounds,pose,c.point,normal,speed,Math.min(space,remote?6:40),packed,!other.tag.ground)
+      if(bays.length){
+        this.leave(a,r);this.output.retired.push(a.id)
+        for(const b of bays)this.spawn(r,b.bounds,b.pose,a.generation+1,undefined,a.mass*b.share,b.compacted?{compacted:true}:a)
+        return
+      }
+    }
+    if(speed<fractureSpeed)return
+    const parts=split(r.site,a,pose,c.point,speed,slots)
     if(!parts.length)return
     this.replace(r,a,parts)
   }
@@ -348,7 +369,8 @@ export class Simulation{
       const piece=this.live.get(body.tag.piece)
       if(!piece)return
       const {site:id,settled,seat=false}=other.tag
-      if(!seat&&(strongest.get(piece.id)?.speed??0)<c.speed)strongest.set(piece.id,c)
+      const prior=strongest.get(piece.id)
+      if(!seat&&(!prior||prior.speed*prior.impulse<c.speed*c.impulse))strongest.set(piece.id,c)
       if(!id||other.tag.piece||c.speed<2.9)return
       const target=this.regions.get(id)
       if(!target||target.strikes>0)return
@@ -402,8 +424,7 @@ export class Simulation{
       a.age+=dt
       const pose=this.engine.pose(a.body)
       const speed=length(pose.v)+length(pose.w)*Math.max(...extent(a.bounds))*.5
-      a.quiet=speed<.105?a.quiet+dt:0
-      if(a.body.native.IsActive()&&a.quiet<1.15)continue
+      if(a.body.native.IsActive()&&!atRest(a,pose,length(extent(a.bounds))*.5,speed,dt))continue
       const data={...shape(a),...pose,w:zero,v:zero,sleeping:true}
       this.leave(a,r);this.moved.push(data);r.rubble.push(data);changed.add(r)
     }
