@@ -112,6 +112,11 @@
 .bw-weapon>span{font-size:27px;font-weight:800;line-height:1}
 .bw-weapon>div>div{background:#f2f4f373;height:3px;margin-top:6px;overflow:hidden}
 .bw-weapon i{height:100%;display:block;background:var(--orange)}
+.bw .bw-scan{
+  display:flex;align-items:center;gap:8px;font-size:13px;font-weight:670;padding:9px 12px;
+  background:var(--screen);border:var(--line);border-radius:10px
+}
+.bw-scan svg{color:var(--orange)}
 .bw .bw-use{
   display:flex;align-items:center;gap:9px;font-size:14px;font-weight:680;background:var(--screen);
   padding:10px 16px 10px 10px;border-radius:10px;border:1px solid #ffad5080;
@@ -131,7 +136,7 @@
 .bw-first span{background:#101f26a8}
 .bw-stick{display:none}
 @media(hover:hover){
-  .bw-commands button:hover,.bw-options button:hover,.bw-return:hover,.bw .bw-goal:hover,.bw .bw-use:hover{background:#263e48;color:#fff}
+  .bw-commands button:hover,.bw-options button:hover,.bw-return:hover,.bw .bw-goal:hover,.bw .bw-scan:hover,.bw .bw-use:hover{background:#263e48;color:#fff}
   .bw .bw-fire:hover{background:#ffd190;color:#182528}
   .bw .bw-radar:hover{border-color:var(--orange)}
 }
@@ -236,6 +241,8 @@
   .bw-weapon>svg{width:20px}
   .bw-weapon>span{font-size:18px}
   .bw-weapon strong{font-size:11px}
+  .bw .bw-scan{font-size:12px;padding:8px 10px;gap:6px}
+  .bw .bw-scan kbd,.bw .bw-use kbd{display:none}
   .bw .bw-use{font-size:12px;padding:9px;background:#132630f5}
   .bw .bw-note{top:26%;max-width:64%}
   .bw-note span{font-size:12px}

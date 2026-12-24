@@ -667,7 +667,10 @@ function Game() {
       if (conversing) converse(false)
       else if (result) setResult(null)
       else if (!wide) roam()
-      else setMenu(true)
+      else {
+        e.preventDefault()
+        setMenu(true)
+      }
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)

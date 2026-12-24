@@ -11,6 +11,7 @@ import {Pilot,neutral} from '../src/breakaway/pilot'
 import {people} from '../src/people'
 import {fracture} from '../src/breakaway/fracture'
 import {Score} from '../src/breakaway/score'
+import {nextTarget,sight} from '../src/breakaway/aim'
 
 const vec=(x:number,y:number,z:number)=>new T.Vector3(x,y,z)
 
@@ -87,6 +88,18 @@ test('Vale has a real launch roof, a grapple landing, a turret, cars and breakab
   assert.ok(props.some(t=>t.kind==='turret'&&Math.hypot(t.x-pad[0],t.z-pad[1])<3.6))
   assert.ok(lot.block.parked.length>2)
   const tank=hit.target,house=lot.targets.get(tank.parent!)!
+  const ridge=lot.height(2243.92,-1206.72,Infinity)
+  assert.ok(Math.abs(ridge-19.361)<.01,'match the gable behind the tank')
+  assert.ok(Math.abs(lot.cast(vec(2243.92,89,-1206.72),vec(0,-1,0),100).point.y-ridge)<.001)
+  const seen=new Set([tank.key])
+  const eye=vec(s.x,y+1.54,s.z)
+  const pick=nextTarget(lot,eye,s.yaw,s.pitch,seen)
+  assert.equal(pick?.t.kind,'fuel')
+  for(const shoulder of [.56,.811]){
+    const aim=sight(eye,pick.goal,s.yaw,shoulder)
+    const p=eye.clone().add(vec(-Math.cos(aim.yaw)*shoulder,0,Math.sin(aim.yaw)*shoulder))
+    assert.equal(lot.cast(p,heading(aim.yaw,aim.pitch),280).target?.kind,'fuel')
+  }
   const gas=props.find(t=>t.kind==='fuel'&&lot.resolve(t)===t)!
   assert.ok(house&&gas)
   const cuts=lot.parts.get(house.key)!

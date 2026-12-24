@@ -22,6 +22,7 @@
     "test:routes": "ROAM_ALL=1 tsx --test tests/roam.test.ts",
     "test:driving": "node tests/street-driving.mjs",
     "test:incidents": "node tests/road-incidents.mjs",
+    "test:breakaway": "node tests/breakaway.mjs",
     "test:sunbreak": "node tests/sunbreak.mjs",
     "test:windows": "node tests/windows.mjs",
     "test:business": "node tests/business.mjs",

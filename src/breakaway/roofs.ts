@@ -76,3 +76,59 @@ export function roofline(b:Batch,t:Target,d:number){
     for(let j=0;j<4;j++)b.rod([x+2.38,y+2.6+j*.238,z-2.97],[x+2.95,y+2.6+j*.238,z-2.79],.018,concrete)
   }
 }
+
+// Keep mechanical rooms inside the measured footprint and off stunt roofs.
+// Only the near fan housings get separate blades, conduit and rain screens.
+export function rooftopPlant(b:Batch,t:Target,distance:number,place:(points:[number,number][],height:number,x:number,z:number)=>void){
+  const {x,z,top:y,points}=t
+  if(distance>312||t.radius<7||points.length>24||t.gables)return
+  const rand=seeded((x*918733)^(z*203911))
+  if(rand()<.28)return
+  let dx=1,dz=0,best=0
+  for(let i=0;i<points.length;i++){
+    const a=points[i],v=points[(i+1)%points.length],u=v[0]-a[0],w=v[1]-a[1],l=u*u+w*w
+    if(l>best){best=l;dx=u/Math.sqrt(l);dz=w/Math.sqrt(l)}
+  }
+  const large=t.radius>17&&t.top-t.bottom>16
+  const w=large?Math.min(12,t.radius*.51):3.1,d=large?Math.min(7,t.radius*.26):1.9
+  const h=large?2.15:1.03
+  const mx=x+(rand()-.5)*w,mz=z+(rand()-.5)*d
+  const spot=(u:number,v:number):[number,number]=>[mx+u*dx-v*dz,mz+v*dx+u*dz]
+  const footprint=[spot(-w*.5,-d*.5),spot(w*.5,-d*.5),spot(w*.5,d*.5),spot(-w*.5,d*.5)]
+  if(!footprint.every(p=>contains(points,...p))||!contains(points,mx,mz))return
+  place(footprint,h+.089,mx,mz)
+  const box=(u:number,v:number,a:number,breadth:number,depth:number,l:number,paint:number)=>{
+    const [px,pz]=spot(u,v)
+    b.box(px,y+a,pz,breadth,l,depth,paint,dx,dz,false)
+  }
+  // Soft occlusion under the curb stays visible outside the shadow map.
+  box(0,0,.023,w+.38,d+.38,.019,0x575656)
+  box(0,0,.046,w,d,h-.046,rand()<.51?0x939594:0xb9b7ac)
+  box(0,0,h-.14,w+.13,d+.14,.155,0x52575b)
+  box(0,0,h,w-.12,d-.12,.058,0xaeb1ac)
+  const small=distance<103
+  if(large||small){
+    const count=large?3:2,r=large?Math.min(.99,w*.13):.52
+    for(let n=0;n<count;n++){
+      const u=w*((n+.5)/count-.5)
+      if(!small){box(u,0,h+.061,r*1.75,r*1.75,.027,0x3e4344);continue}
+      const [cx,cz]=spot(u,0)
+      b.rod([cx,y+h+.052,cz],[cx,y+h+.083,cz],r,0x333a3e,14)
+      box(u,0,h+.084,r*1.82,.054,.018,0x7c7a77)
+      box(u,0,h+.084,.054,r*1.82,.018,0x7c7a77)
+      box(u,0,h+.096,.21,.21,.072,0x999c97)
+      for(const sign of [-1,1]){
+        box(u,d*.5*sign,.24,w/count-.36,.06,h-.57,coal)
+        for(let j=.31;j<h-.33;j+=.116)box(u,d*.5*sign,j,w/count-.38,.091,.041,0x7d8585)
+      }
+    }
+  }
+  if(large&&distance<156){
+    const side=rand()>.5?1:-1
+    for(let j=0;j<3;j++){
+      const u=(j-1)*.29
+      box(u,side*(d*.5+1.06),.09,.24,2.16,.28,0x656b6c)
+      box(u,side*(d*.5+.1),.07,.24,.29,.89,0x7c8080)
+    }
+  }
+}

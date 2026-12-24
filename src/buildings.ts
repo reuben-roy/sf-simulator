@@ -92,7 +92,8 @@ export function footprint(b: Building) {
     points.push([b[1] + b[i], b[2] + b[i + 1]])
   return points
 }
-export type Collider = { x: number; z: number; r: number; points: XY[] }
+export type Gable = { ax:number; az:number; dx:number; dz:number; w:number; rise:number; depth:number }
+export type Collider = { x: number; z: number; r: number; points: XY[]; gables?:Gable[] }
 export function collides(houses: Collider[], x: number, z: number) {
   return houses.some(
     (b) =>
@@ -214,6 +215,7 @@ export function modelBuilding(
   near: number,
   colliders: Collider[],
   paths?:Pathways,
+  membrane?:Batch,
 ) {
   const [,x,z]=b
   const address=sideEntry(x,z)
@@ -246,11 +248,13 @@ export function modelBuilding(
   const floors = hill===6?3:hill===3?4:Math.max(1, Math.round((top - g) / (modern ? 3.7 : 3.24)))
   const outside = near >= 175
   const points = outside ? shell(b) : footprint(b)
+  let collider:Collider|undefined
   if (near < 170) {
     let radius = 0
     for (const [u, v] of points)
       radius = Math.max(radius, (u - x) ** 2 + (v - z) ** 2)
-    colliders.push({ x, z, points, r: Math.sqrt(radius) + 0.8 })
+    collider={ x, z, points, r: Math.sqrt(radius) + 0.8 }
+    colliders.push(collider)
   }
   if(x===-4271&&z===16)return
   const roads = near < 106 ? facadeRoads(x, z) : null
@@ -757,6 +761,9 @@ export function modelBuilding(
           cornice(s - 0.09, s + 0.09, top - 0.46, 0.27, 0.235, cream)
         if ((seed & 3) === 2 && w > 4.4 && w < 12) {
           const rise = Math.min(1.3, w * 0.145)
+          if(collider&&paths?.signs.parts){
+            ;(collider.gables??=[]).push({ax,az,dx,dz,w,rise,depth:2.7})
+          }
           solid.tri(at(0, top), at(w, top), at(w * 0.5, top + rise), shade)
           solid.quad(
             at(0, top),
@@ -784,7 +791,21 @@ export function modelBuilding(
       }
     }
   }
-  if (points.length === 4) {
+  if (membrane) {
+    let reach=0,dx=1,dz=0
+    for(let i=0;i<points.length;i++){
+      const a=points[i],b=points[(i+1)%points.length],u=b[0]-a[0],v=b[1]-a[1],d=u*u+v*v
+      if(d>reach){reach=d;dx=u/Math.sqrt(d);dz=v/Math.sqrt(d)}
+    }
+    const tint=[0xb5b7b4,0x848589,0xa7a4a1,0x7a8389,0xd1cbc0,0x8d8683,0x606064,0xaca499][seed>>7&7]
+    const put=(i:number)=>{
+      const [u,v]=points[i]
+      membrane.put([u,top,v],tint,(u*dx+v*dz)/25.6,(v*dx-u*dz)/25.6)
+    }
+    if(points.length===4){put(0);put(1);put(2);put(2);put(3);put(0)}
+    else for(const face of T.ShapeUtils.triangulateShape(points.map(p=>new T.Vector2(...p)),[]))
+      for(const i of face)put(i)
+  } else if (points.length === 4) {
     const vertex = (i: number): V => [points[i][0], top, points[i][1]]
     solid.quad(vertex(0), vertex(1), vertex(2), vertex(3), roof)
   } else {
@@ -797,7 +818,7 @@ export function modelBuilding(
         roof,
       )
   }
-  if (near < 97 && h > 6 && seed % 3 !== 0) {
+  if (!membrane && near < 97 && h > 6 && seed % 3 !== 0) {
     solid.box(x, top, z, 1.23, 0.78, 1.68, 0xabb1af)
     solid.box(x, top + 0.78, z, 1.32, 0.11, 1.79, 0x838789)
   }

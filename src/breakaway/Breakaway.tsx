@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'preact/hooks'
 import type {JSX} from 'preact'
 import {ArrowLeft,ArrowRight,Award,Camera,Check,ChevronRight,CircleHelp,CloudSun,
   Crosshair,Feather,Focus,Gamepad2,Map as MapIcon,Menu,MousePointer2,Navigation,
-  Pause,Play,Rocket,RotateCcw,Shield,Target,Volume2,VolumeX,Wind,X,Zap} from 'lucide-preact'
+  Pause,Play,Rocket,RotateCcw,ScanLine,Shield,Target,Volume2,VolumeX,Wind,X,Zap} from 'lucide-preact'
 import {brief} from './score'
 import {stops} from './backlot'
 import {cityMap,fromMap} from './charts'
@@ -33,7 +33,7 @@ export function BreakawayLink({save}:{save:()=>void}){
 const keys=[
   ['W A S D','Move or steer'],['Drag','Aim the camera'],['R','Fire · or click a target'],['Q','Grapple or cut the line'],
   ['Space','Jump · deploy or cut chute'],['C','Open or fold wingsuit'],['E','Use or leave a turret'],['F','Drive, exit or eject'],
-  ['Shift','Sprint or handbrake'],['Z','Hold to zoom'],['L','Lock mouse to aim'],['↑ ↓ ← →','Fine aim'],
+  ['G','Aim at the next target'],['V','Level view or free aim in car'],['Shift','Sprint or handbrake'],['Z','Hold to zoom'],['L','Lock mouse to aim'],['↑ ↓ ← →','Fine aim'],
   ['X','Airdrop here'],['M','Choose a drop point'],['H','Hide the HUD'],['P','Save a photo'],['T','Change weather'],['K','Sound on or off'],
 ]
 
@@ -70,7 +70,7 @@ function Guide({v}:{v:View}){
     <div class="bw-legend"><span>Water tower</span><span>Fuel stop</span><span>Turret</span></div>
     <h3>Controls</h3>
     <div class="bw-keys">{keys.map(([key,action])=><div key={key}><kbd>{key}</kbd>{action}</div>)}</div>
-    <p>Right-click a target to grapple. On a touch screen, move with the left stick. Drag to aim, then tap fire, or tap a target directly.</p>
+    <p>Use Next target to cycle through visible targets. Right-click a target to grapple. On a touch screen, move with the left stick. Drag to aim, then tap fire, or tap a target directly.</p>
   </>
 }
 function MenuPanel({name,v,c}:{name:Panel;v:View;c:NonNullable<Controls>}){
@@ -130,7 +130,7 @@ const activity={foot:'On foot',car:'Driving',turret:'Mounted',hook:'Grappling',c
 function HUD({v,c}:{v:View;c:NonNullable<Controls>}){
   const gun=v.mode==='turret',car=v.mode==='car',foot=v.mode==='foot'
   const badge=(key:string,label:string,act:Command,icon:JSX.Element)=><button class="bw-key" onClick={()=>c.act(act)}>{icon}<span>{label}</span><kbd>{key}</kbd></button>
-  const pitch=v.mode==='chute'?'Cut chute':foot?'Jump':'Chute'
+  const pitch=v.mode==='chute'?'Cut chute':foot||gun?'Jump':'Chute'
   const goal=v.stunt==='flight'?v.mode==='hook'?'Open the chute':v.mode==='chute'?'Switch to wingsuit':'Chain grapple, chute and wingsuit':v.goal
   const label=gun?'Heavy turret':'Rocket launcher'
   const dir=['N','NE','E','SE','S','SW','W','NW'][(Math.round((Math.PI-v.heading)*4/Math.PI)%8+8)%8]
@@ -160,6 +160,7 @@ function HUD({v,c}:{v:View;c:NonNullable<Controls>}){
     </div>
     <button class="bw-location" onClick={()=>c.pause('travel')}><span><Navigation size={15} fill="currentColor"/>{dir} &nbsp; {v.area}</span><small>{car?v.ride:activity[v.mode]}{!foot&&!gun?'  ·  '+v.speed+' mph':''}{!car&&v.height>0?'  ·  '+v.height+' m':''}</small></button>
     <div class="bw-arm">
+      <button class="bw-scan" title="Next target (G)" onClick={()=>c.act('scan')}><ScanLine size={16}/> Next target <kbd>G</kbd></button>
       {v.action&&<button class="bw-use" onClick={()=>c.act(v.actionKey==='E'?'interact':'drive')}><kbd>{v.actionKey}</kbd>{v.action}</button>}
       <div class="bw-weapon">
         {gun?<Zap/>:<Rocket/>}

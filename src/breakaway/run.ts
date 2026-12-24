@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {stage} from './stage'
+import {nextTarget,sight} from './aim'
 import {stops} from './backlot'
 import {Pilot,type Motion} from './pilot'
 import {weapons} from './weapons'
@@ -17,7 +18,7 @@ import {compass} from './charts'
 import {roadEffects} from '../road-effects'
 
 export type Panel='guide'|'travel'|'menu'|''
-export type Command='hook'|'space'|'suit'|'interact'|'drive'|'fire'|'mute'|'weather'|'hide'|'lock'|'photo'|'recover'|'look'
+export type Command='hook'|'space'|'suit'|'interact'|'drive'|'fire'|'mute'|'weather'|'hide'|'lock'|'photo'|'recover'|'look'|'scan'
 export type Control=Command|'up'|'down'|'left'|'right'|'sprint'|'brake'|'zoom'
 export type View={
   mode:Motion|'turret'|'car';aim:string;distance:number;hp:number;action:string;actionKey:string
@@ -30,14 +31,16 @@ const keyMap:Record<string,Control>={
   KeyW:'up',KeyS:'down',KeyA:'left',KeyD:'right',ShiftLeft:'sprint',ShiftRight:'sprint',
   KeyQ:'hook',Space:'space',KeyC:'suit',KeyF:'drive',KeyE:'interact',KeyR:'fire',
   KeyK:'mute',KeyH:'hide',KeyT:'weather',KeyL:'lock',KeyP:'photo',KeyX:'recover',
-  ControlLeft:'zoom',KeyZ:'zoom',KeyV:'look',
+  ControlLeft:'zoom',KeyZ:'zoom',KeyV:'look',KeyG:'scan',
 }
 export const locations=['roof','skyline','bay','drive','yards']
 export type Controls=Awaited<ReturnType<typeof play>>
 export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,signal:AbortSignal,update:(view:View)=>void,panel:(p:Panel)=>void){
-  const game=await stage(canvas)
-  if(signal.aborted){game.dispose();return}
-  const {lot,camera}=game,p=new Pilot(lot),audio=stuntAudio()
+  const loading=stage(canvas)
+  const audio=stuntAudio()
+  const game=await loading.catch(err=>{audio.dispose();throw err})
+  if(signal.aborted){audio.dispose();game.dispose();return}
+  const {lot,camera}=game,p=new Pilot(lot)
   const traces=roadEffects(game.air)
   game.scene.add(traces.root)
   let message='',messageTime=0
@@ -49,6 +52,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
   let focus:Hit,nearCar:Target|undefined,nearGun:Target|undefined
   const active=new Set<string>(),held=new Set<Control>()
   let ax=0,ay=0
+  const seen=new Set<object>()
   const drag={x:0,y:0,id:-1,dist:0,start:0,auto:false}
   const locked=()=>document.pointerLockElement===canvas
   const down=(c:Control)=>held.has(c)
@@ -112,6 +116,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
   function unseat(){
     if(!gun)return
     p.mode='foot';p.v.set(0,0,0)
+    p.p.addScaledVector(heading(p.yaw),-.43)
     lot.slide(p.p,p.v,.32,1.72)
     gun=undefined;hold=false
   }
@@ -134,7 +139,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     if(reset){lot.reset();shots.reset();p.glide=p.hooks=p.flights=p.chutes=0}
     stop=clamp(index,0,stops.length-1)
     const s=stops[stop]
-    release()
+    release();seen.clear()
     game.stream(s.x,s.z,true)
     const h=lot.height(s.x,s.z,Infinity)
     p.reset(new T.Vector3(s.x,h+s.air,s.z),s.yaw,s.pitch,!!s.air)
@@ -159,7 +164,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     if(!onLand(x,z))return false
     if(car)dismount()
     if(gun)unseat()
-    release();game.stream(x,z,true)
+    release();seen.clear();game.stream(x,z,true)
     const y=lot.height(x,z,Infinity)+138
     p.reset(new T.Vector3(x,y,z),Math.atan2(1900-x,-2200-z),-.61,true)
     p.v.y=-2
@@ -194,12 +199,14 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     const dir=new T.Vector3(u,v,.5).unproject(camera).sub(camera.position).normalize()
     return lot.cast(camera.position,dir,280,gun?.key)
   }
-  function snapTo(h:Hit){
-    const d=h.point.clone().sub(p.p)
-    d.y-=car?1.94:1.54
-    const yaw=Math.atan2(d.x,d.z)
-    p.yaw+=angle(yaw-p.yaw)
-    p.pitch=clamp(Math.atan2(d.y,Math.hypot(d.x,d.z)),-1.36,1.32)
+  function eyes(){
+    const origin=gun?new T.Vector3(gun.x,gun.bottom,gun.z):p.p.clone()
+    origin.y+=game.elevation+(car?.56:0)
+    return origin
+  }
+  function snapTo(point:T.Vector3){
+    const aim=sight(eyes(),point,p.yaw,game.shoulder,!!gun)
+    p.yaw=aim.yaw;p.pitch=aim.pitch
     if(car){viewOffset=angle(p.yaw-car.yaw);lookDelay=1.41}
   }
   function act(c:Command,h=focus){
@@ -207,8 +214,17 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     hudAt=-1
     if(c!=='mute')audio.wake()
     if(c==='fire'){
-      if(h!==focus)snapTo(h)
+      if(h!==focus)snapTo(h.point)
       shots.fire(h,gun,!!car)
+      return
+    }
+    if(c==='scan'){
+      if(focus.target)seen.add(lot.resolve(focus.target).key)
+      const found=nextTarget(lot,eyes(),p.yaw,p.pitch,seen,gun)
+      if(found){
+        snapTo(found.goal)
+        focus=game.pose(p,0,time,0,gun,car)
+      }else note('No clear target · Move closer or change your view',1.67)
       return
     }
     if(c==='look'){
@@ -220,7 +236,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     if(c==='hook'){
       if(gun)unseat()
       if(car)dismount(true)
-      if(h!==focus)snapTo(h)
+      if(h!==focus)snapTo(h.point)
       const result=p.grapple(h)
       if(result==='miss')note('Aim at a closer wall or roof · 160 m reach',1.66)
       if(result==='hook'){audio.play('hook');shots.score.move('hook')}
@@ -426,7 +442,10 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     cancelAnimationFrame(frame);shots.dispose();audio.dispose();game.dispose()
   },{once:true})
   return {
-    act,pause,travel,drop,
+    act:(command:Command)=>{
+      act(command)
+      if(!frozen)canvas.focus({preventScroll:true})
+    },pause,travel,drop,
     hold(key:Control,on:boolean){
       if(!on){held.delete(key);return}
       audio.wake()

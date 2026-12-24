@@ -4,6 +4,7 @@ import {marineSky,mineral} from '../light'
 import {frontages} from '../geometry'
 import {finishes} from '../workshop'
 import {motorWorks,wheelPose} from '../vehicles'
+import {photo} from '../pack'
 import {loadMotorpool,roadMotion} from '../motorpool'
 import {poseRoad} from '../traffic'
 import {bodies,parkedModel,streetColor} from '../lineup'
@@ -28,6 +29,7 @@ import {type VehicleState} from '../driving'
 import {type Target,clamp,heading,smooth} from './space'
 import {type Pilot} from './pilot'
 import {suit,rig} from './gear'
+import {membrane} from './tar'
 import {fixtures} from './props'
 import {Backlot} from './backlot'
 
@@ -36,6 +38,9 @@ export async function stage(canvas:HTMLCanvasElement){
   if(!gl)throw Error('Breakaway needs WebGL 2. Turn on hardware acceleration to play.')
   const [air]=await Promise.all([outdoors(),buildings(),treeSurvey(),loadMotorpool(),prepareCast(rig),loadAddresses().catch(()=>{})])
   const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true})
+  // A high drop can run for several seconds before any car enters view.
+  // Send the shared vehicle atlas to the GPU before taking control.
+  await photo('motorpool').then(map=>renderer.initTexture(map)).catch(()=>{})
   const ext=gl.getExtension('WEBGL_debug_renderer_info')
   const software=!!ext&&/swiftshader|llvmpipe|software/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
   const reduce=matchMedia('(prefers-reduced-motion: reduce)')
@@ -48,7 +53,7 @@ export async function stage(canvas:HTMLCanvasElement){
   const mat={
     paint:mineral(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),air),
     windows:facades(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,map:frontages()}),air),
-    signs:letteringMaterial,
+    signs:letteringMaterial,roofs:membrane(air),
   }
   preparePaving(mat.paint,air);prepareForest(mat.paint,air);prepareGrass(mat.paint,air)
   const palette=finishes(air),motors=motorWorks(palette),props=fixtures(palette)
@@ -161,10 +166,10 @@ export async function stage(canvas:HTMLCanvasElement){
     }
     const narrow=camera.aspect<1,airborne=p.airborne&&!gun,chute=p.mode==='chute'
     const limit=reduce.matches
-    const far=car?7.05:gun?3.38:chute?10.28:p.mode==='suit'?5.61:airborne?5.38:3.52
+    const far=car?7.05:gun?3.86:chute?10.28:p.mode==='suit'?5.61:airborne?5.38:3.52
     const reach=far*(narrow?1.13:1)*(zoom?.731:1)+(limit?0:Math.min(.76,p.pace*.016))
-    const aimHeight=car?1.94:chute?2.83:p.mode==='suit'?2.01:gun?1.51:1.54
-    const shoulder=car||chute?0:(p.mode==='suit'?.2:gun?.52:.811)*(narrow?.61:1)
+    const aimHeight=car?1.94:chute?2.83:p.mode==='suit'?2.01:gun?1.76:1.54
+    const shoulder=car||chute?0:gun?(narrow?.84:1.09):(p.mode==='suit'?.45:.811)*(narrow?.7:1)
     const mix=dt===0?1:dt
     boom=smooth(boom,reach,7.4,mix);lift=smooth(lift,aimHeight,9,mix);across=smooth(across,shoulder,10,mix)
     const direction=heading(p.yaw,p.pitch)
@@ -222,9 +227,11 @@ export async function stage(canvas:HTMLCanvasElement){
         if(o.material instanceof T.Material)o.material.dispose()
       }
     })
+    mat.roofs.map?.dispose();mat.roofs.dispose()
     mat.windows.map?.dispose();mat.paint.dispose();mat.windows.dispose();renderer.dispose()
   }
   return {lot,scene,camera,renderer,avatar,palette,air,reduce,objects,add,discard,vehicle,stream,pose,draw,lightScene,
+    get shoulder(){return across},get elevation(){return lift},
     get weather(){return weather},dispose}
 }
 export type Stage=Awaited<ReturnType<typeof stage>>

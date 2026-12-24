@@ -74,7 +74,7 @@ export class Pilot{
   }
   grapple(aim:Hit){
     if(this.tether){this.cut();return 'cut'}
-    const origin=this.p.clone();origin.y+=1.23
+    const origin=this.p.clone();origin.y+=1.57
     let picked=aim
     // A small cone catches rooftop lips when aiming against the sky. It
     // must have a clear line to the same building, even from behind cover.
@@ -97,7 +97,9 @@ export class Pilot{
     if(t&&t.top-point.y<14&&point.y<=t.top)point.y=t.top+.04
     const line=point.clone().sub(origin),d=line.length()
     const direct=this.space.cast(origin,line.normalize(),d)
-    if(direct.target&&direct.target!==t&&direct.distance<d-.7){
+    // When releasing a mount the cable can clear its short pedestal.
+    if(direct.target&&direct.target!==t&&direct.distance<d-.7&&
+        !(direct.target.kind==='turret'&&direct.target.top<origin.y+.1&&point.y>origin.y)){
       if(direct.distance<1.6)return 'miss'
       picked=direct;point.copy(direct.point)
     }

@@ -1,5 +1,6 @@
 import {Vector3 as Vec} from 'three'
 import {contains,ground,type XY} from '../terrain'
+import type {Gable} from '../buildings'
 import type {Parked} from '../lanes'
 
 export type Kind='building'|'fuel'|'tank'|'car'|'turret'|'freight'|'generator'
@@ -13,6 +14,7 @@ export type Target={
   points:XY[]
   radius:number
   strength:number
+  gables?:Gable[]
   parent?:object
   deck?:number
   yaw:number
@@ -38,17 +40,49 @@ export function prism(kind:Kind,key:object,x:number,z:number,bottom:number,top:n
 export const covers=(b:Target,x:number,z:number)=>(b.x-x)**2+(b.z-z)**2<=b.radius*b.radius&&contains(b.points,x,z)
 export const middle=(t:Target)=>new Vec(t.x,(t.top+t.bottom)*.5,t.z)
 
+// Feet and sight lines use the very same gables as the rendered facade.
+export function surface(t:Target,x:number,z:number){
+  let top=t.top
+  if(t.gables)for(const g of t.gables){
+    const dx=x-g.ax,dz=z-g.az
+    const back=dz*g.dx-dx*g.dz
+    if(back<0||back>g.depth)continue
+    const u=dx*g.dx+dz*g.dz
+    top=Math.max(top,t.top+g.rise*(1-Math.abs(2*u/g.w-1)))
+  }
+  return top
+}
+function ridge(t:Target,g:Gable,o:Vec,d:Vec,max:number){
+  // Clip against the triangular prism at the front of the house.
+  const x=o.x-g.ax,z=o.z-g.az
+  const u=x*g.dx+z*g.dz,w=d.x*g.dx+d.z*g.dz
+  const v=z*g.dx-x*g.dz,h=d.z*g.dx-d.x*g.dz
+  const slope=g.rise*2/g.w
+  let enter=0,leave=max
+  function clip(at:number,delta:number){
+    if(Math.abs(delta)<1e-9)return at>=0
+    if(delta>0)enter=Math.max(enter,-at/delta)
+    else leave=Math.min(leave,-at/delta)
+    return enter<=leave
+  }
+  return clip(v,h)&&clip(g.depth-v,-h)&&clip(o.y-t.top,d.y)&&
+    clip(t.top+u*slope-o.y,w*slope-d.y)&&clip(t.top+(g.w-u)*slope-o.y,-w*slope-d.y)?enter:Infinity
+}
+
 // Intersect the sloping sight line with the roof, underside and individual
 // edges of the actual footprint, including concave lots. Directions are unit vectors.
 export function crossing(b:Target,o:Vec,d:Vec,limit:number){
   const dx=b.x-o.x,dz=b.z-o.z,n=d.x*d.x+d.z*d.z
   const t=n>1e-8?clamp((dx*d.x+dz*d.z)/n,0,limit):0
   if((dx-t*d.x)**2+(dz-t*d.z)**2>b.radius*b.radius+.0001)return Infinity
-  if((o.y>b.top&&o.y+d.y*limit>b.top)||(o.y<b.bottom&&o.y+d.y*limit<b.bottom))return Infinity
   let nearest=Infinity
+  if(b.gables&&Math.max(o.y,o.y+d.y*limit)>b.top){
+    for(const g of b.gables)nearest=Math.min(nearest,ridge(b,g,o,d,limit))
+  }
+  if((o.y>b.top&&o.y+d.y*limit>b.top)||(o.y<b.bottom&&o.y+d.y*limit<b.bottom))return nearest
   if(Math.abs(d.y)>1e-7){
     const u=((d.y<0?b.top:b.bottom)-o.y)/d.y
-    if(u>=0&&u<=limit&&contains(b.points,o.x+d.x*u,o.z+d.z*u))nearest=u
+    if(u>=0&&u<=limit&&u<nearest&&contains(b.points,o.x+d.x*u,o.z+d.z*u))nearest=u
   }
   if(o.y>=b.bottom&&o.y<=b.top&&contains(b.points,o.x,o.z))return 0
   for(let j=b.points.length-1,i=0;i<b.points.length;j=i++){
@@ -83,8 +117,8 @@ export class Space{
   height(x:number,z:number,ceiling:number,ignore?:object){
     let y=this.floor(x,z)
     for(const t of this.targets.values()){
-      if(t.top<=y||t.top>ceiling||t.key===ignore)continue
-      if(covers(t,x,z))y=t.top
+      if(t.key===ignore||t.top>ceiling||t.top<=y&&!t.gables)continue
+      if(covers(t,x,z))y=Math.max(y,surface(t,x,z))
     }
     return y
   }

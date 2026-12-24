@@ -21,7 +21,7 @@ export function fracture(t:Target,panels:Section[],hit:T.Vector3,originY:number)
   const slices:{chunks:Chunk[];buffer:T.BufferAttribute;original:Float32Array}[]=[]
   let vertices=0
   for(const {geometry,first,count,material} of panels){
-    if(geometry.getIndex()||count<9)continue
+    if(geometry.getIndex()||count<3)continue
     const pos=geometry.getAttribute('position'),color=geometry.getAttribute('color'),uv=geometry.getAttribute('uv'),normal=geometry.getAttribute('normal')
     const read=(i:number):Vertex=>[pos.getX(i),pos.getY(i),pos.getZ(i),
       color.getX(i),color.getY(i),color.getZ(i),normal.getX(i),normal.getY(i),normal.getZ(i),uv?.getX(i)??0,uv?.getY(i)??0]

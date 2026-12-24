@@ -390,7 +390,7 @@ function localRoad(
     }
   }
 }
-export type Batches = { paint: T.Material; windows: T.Material; signs?:()=>T.Material }
+export type Batches = { paint: T.Material; windows: T.Material; signs?:()=>T.Material; roofs?:T.Material }
 const vegetation = new Uint8Array(1201 * 1201)
 function greenSpace(x: number, z: number) {
   const index = x / 16 + 600 + (z / 16 + 600) * 1201
@@ -496,17 +496,19 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) 
     if (i % 6 === 0) yield
     localRoad(around[i], x, z, paving, solid, furniture,posts)
   }
+  const roofs=mat.roofs?new Batch():undefined
   const buildings = nearbyBuildings(x, z, 466)
   yield
   for (let i = 0; i < buildings.length; i++) {
     if (i % 20 === 0) yield
     const b = buildings[i]
-    const firstWall=walls.count,firstTrim=solid.count
+    const firstWall=walls.count,firstTrim=solid.count,firstRoof=roofs?.count??0
     if(parts)paths.signs.owner=b
-    modelBuilding(b, walls, solid, Math.hypot(b[1] - x, b[2] - z), houses,paths)
+    modelBuilding(b, walls, solid, Math.hypot(b[1] - x, b[2] - z), houses,paths,roofs)
     if(parts){
       walls.mark(b,parts,firstWall)
       solid.mark(b,parts,firstTrim)
+      roofs?.mark(b,parts,firstRoof)
     }
   }
   yield
@@ -531,6 +533,7 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) 
   area.add(solid.mesh(mat.paint))
   yield
   area.add(walls.mesh(mat.windows))
+  if(roofs&&mat.roofs)area.add(roofs.mesh(mat.roofs))
   yield
   const far = new Batch(), farWindows=new Batch()
   for (const b of skyline) {

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {type Building,type Collider,footprint} from '../buildings'
-import {roofline} from './roofs'
+import {roofline,rooftopPlant} from './roofs'
 import {Batch,type Parts,type Section} from '../geometry'
 import {growDistrict} from '../streetscape'
 import {sideEntry} from '../residences'
@@ -110,10 +110,15 @@ export class Backlot extends Space{
       if(building){
         const h=roof(b),pts=house?.points??footprint(b)
         const plot=prism('building',key,x,z,ground(x,z)-6,h,pts,b[0]>95?4:b[0]>24?2:1)
+        plot.gables=house?.gables
         this.add(plot)
         this.dress(plot,b)
         const first=caps.count
-        roofline(caps,plot,Math.hypot(x-job.x,z-job.z))
+        const d=Math.hypot(x-job.x,z-job.z)
+        roofline(caps,plot,d)
+        if(!this.supports.has(key))rooftopPlant(caps,plot,d,(shape,height,mx,mz)=>{
+          this.proxy(prism('building',{},mx,mz,h,h+height,shape),plot)
+        })
         caps.mark(key,job.parts,first)
       }else{
         const h=Math.max(...b.islands.map(u=>forecourtY(...b.at(u,0),b)))+4.26
