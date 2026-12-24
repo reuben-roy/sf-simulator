@@ -32,7 +32,7 @@ vec3 skylineLight(vec3 r,float lod) {
   float spot=clamp(dot(r,sunVector),0.,1.);
   col+=sunWarmth*(.26*pow(spot,19.)+.54*pow(spot,166.)+7.*pow(spot,4100.))*(1.-.94*cloudCover);
   if(r.y<.21)col=mix(cityReflection(r,lod+1.),col,smoothstep(-.065,.21,r.y));
-  return col;
+  return mix(col,vec3(.096,.105,.104)*(1.-darkness*.92),smoothstep(.18,.66,-r.y));
 }
 
 // Trace through the glass to the first interior plane. Rooms span several
@@ -101,7 +101,18 @@ vec3 officeFinish(vec3 irradiated,vec3 incoming,vec3 n,vec2 uv,float distWall,ve
   vec3 vertical=cross(n,across);
   vec3 ray=vec3(dot(incoming,across),dot(incoming,vertical),max(face,.012));
   vec2 room=vec2((mod(cell.x,span)+opening.x)/span,opening.y);
-  vec3 interior=officeRoom(ray,room,id,aa,metal?4.64:loft?3.4:2.54,pick,metal);
+  // Once a room is only a few pixels across, carry its average light
+  // and blind colour. Fade out interior ray tests before the distant mesh.
+  float farWall=smoothstep(105.,184.,distWall);
+  vec3 interior=vec3(0.);
+  if(farWall<1.)interior=officeRoom(ray,room,id,aa,metal?4.64:loft?3.4:2.54,pick,metal);
+  if(farWall>0.){
+    float light=step(mix(.85,.48,darkness),pick);
+    float roomTone=bayHash(id+10.3);
+    vec3 lamp=mix(vec3(1.03,.66,.367),vec3(.78,.876,.993),smoothstep(.46,.62,roomTone));
+    vec3 ambient=mix(vec3(.026,.033,.042),vec3(.096,.09,.079),roomTone)*(1.-.93*darkness);
+    interior=mix(interior,ambient+lamp*light*(.065+darkness*.277),farWall);
+  }
   float fade=1.-smoothstep(.09,.49,max(aa.x,aa.y));
   vec2 wave=(q-.5)*(.0015+.006*variation)+vec2(variation-.5,bayHash(cell.yx)-.5)*.005;
   vec3 normalGlass=normalize(n+(wave.x*across+wave.y*vertical)*fade);
@@ -117,7 +128,7 @@ vec3 officeFinish(vec3 irradiated,vec3 incoming,vec3 n,vec2 uv,float distWall,ve
   glass*=.967+.158*wear;
   float reveal=smoothstep(0.,metal?.044:.108,min(min(opening.x,1.-opening.x),1.-opening.y));
   glass*=.47+.53*reveal;
-  if(panel>.01)glass=paneImpact(glass,interior,cell,q,halfWindow-abs(c),aa);
+  if(farWall<1.&&panel>.01)glass=paneImpact(glass,interior,cell,q,halfWindow-abs(c),aa);
   // Fine subdivisions are coverage-filtered. Larger profiles project forward
   // in real geometry and cast shadows across this plane.
   vec3 trim=irradiated;
@@ -141,6 +152,14 @@ vec3 officeFinish(vec3 irradiated,vec3 incoming,vec3 n,vec2 uv,float distWall,ve
   }
   float gasket=bevelBox(c,halfWindow+vec2(.009,.009),aa)-panel;
   trim*=1.-.76*gasket;
-  return mix(trim,glass,panel);
+  vec3 facade=mix(trim,glass,panel);
+  // A dark reveal below the slab and narrow vertical seams survive the
+  // distance at which the physical fins drop out of the geometry batch.
+  if(farWall>0.){
+    float shadow=(1.-smoothstep(.0,.117,1.-q.y))*.42;
+    float pier=lineAA(abs(c.x)-.5,metal?.031:.065,aa.x)*.48;
+    facade*=1.-max(shadow,pier)*farWall*fade;
+  }
+  return facade;
 }
 `

@@ -1,4 +1,5 @@
-import {elevation,glazedWall} from './curtain-wall'
+import {elevation,glazedWall,glazing} from './curtain-wall'
+import {towerRoof} from './tower-roof'
 import {homePanes} from './home-panes'
 import {diningDoors} from './food-fronts'
 import {replacesRoof} from './fuel'
@@ -249,8 +250,11 @@ export function modelBuilding(
   const roof = roofColor[(seed >> 7) & 3]
   const top = g + Math.max(3.6, h)
   const floors = hill===6?3:hill===3?4:Math.max(1, Math.round((top - g) / (modern ? 3.7 : 3.24)))
+  const glazed=!hill&&floors>=2&&(tall||warehouse&&h>=9)
+  const rise=(top-g)/floors
   const outside = near >= 175
-  const points = outside ? shell(b) : footprint(b)
+  const simplified=outside&&(!glazed||b.length>43)
+  const points = simplified ? shell(b) : footprint(b)
   let collider:Collider|undefined
   if (near < 170) {
     let radius = 0
@@ -278,20 +282,9 @@ export function modelBuilding(
       az + s * dz - depth * dx,
     ]
     const bottom = Math.min(ground(ax, az), ground(bx, bz), g) - 1.8
-    if(near>235 && w>=1.38){
-      // Encode facade divisions as a separate UV range so a whole remote
-      // office tower, including its lit windows, costs only a few quads.
-      const width=Math.max(1,Math.round(w/(modern?2.4:2.91)))
-      const tint=modern?[0xc7d1d4,0x8daab4,0xb5bcba,0x94afbe][seed%4]:shade
-      const style=modern?[1,2,1,3,4][(seed>>>4)%5]:0
-      const y0=-2048+style*256
-      walls.quad(at(w,bottom),at(0,bottom),at(0,top),at(w,top),tint,width,Math.max(floors,1),y0,seed%61)
-      if(h>64 && i%2===0 && near>466 && seed%3!==0){
-        const mast=seed%7===2&&i===0
-        const v=at(w*.5,top, -1)
-        solid.box(...v,Math.max(1.7,w*.29),2.77,3.12,0x798280,dx,dz)
-        if(mast)solid.box(...v,.47,14,.47,0x7c817e,dx,dz)
-      }
+    if(near>235 && !glazed && w>=1.38){
+      const width=Math.max(1,Math.round(w/2.91))
+      walls.quad(at(w,bottom),at(0,bottom),at(0,top),at(w,top),shade,width,floors,-2048,seed%61)
       continue
     }
     if (w < 1.38) {
@@ -341,11 +334,15 @@ export function modelBuilding(
     const close = near < 59
     const base = ground(centerX, centerZ)
     const natural = Math.min(base + 0.15, top - 2.4)
-    const glazed=!hill&&floors>=2&&(tall||warehouse&&h>=9)
     // Match floor levels around the corners, including sloped streets.
-    const rise=(top-g)/floors
     const levels=glazed?Math.max(1,Math.min(floors-1,Math.floor((top-natural-2.51)/rise))):floors-1
     const lintel=glazed?top-levels*rise:natural+(top-natural)/floors
+    const wallSeed=(seed^Math.imul(i+1,140279))>>>0
+    if(near>235){
+      glazing({walls,at,seed:wallSeed,shade,lintel},w,top,levels,profile)
+      solid.quad(at(0,bottom),at(w,bottom),at(w,lintel),at(0,lintel),modern?0x52646d:shade)
+      continue
+    }
     const fHeight=lintel-natural
     const {street,corner,gap:frontGap}=roadFront(centerX,centerZ,dx,dz,w,roads)
     let gap=frontGap
@@ -480,7 +477,7 @@ export function modelBuilding(
     const streetWall:StreetWall={
       at,panel,rail,solid,walls,shade,edge,cream,close,victorian,lintel,gap,bottom,paths,
       houseNumber:street&&facade&&close?parcelNumber(x,z,points,street.road.name):undefined,
-      fine:near<39,seed:(seed^Math.imul(i+1,140279))>>>0,
+      fine:near<39,seed:wallSeed,
     }
     if(hill&&hillFace(streetWall,hill,i,w,natural,top,near))continue
     function groundWindow(a:number,b:number,choice:number){
@@ -829,6 +826,9 @@ export function modelBuilding(
         roof,
       )
   }
+  // In the stunt district Backlot mounts the close plant with physical
+  // surfaces, leaving space for the tank, turret and launch deck.
+  if (h>=27 && (!membrane||near>372) && towerRoof(solid,b,simplified?footprint(b):points,top,near))return
   if (!membrane && near < 97 && h > 6 && seed % 3 !== 0) {
     solid.box(x, top, z, 1.23, 0.78, 1.68, 0xabb1af)
     solid.box(x, top + 0.78, z, 1.32, 0.11, 1.79, 0x838789)

@@ -28,6 +28,7 @@ test('2nd Street offices and lofts retain the same windows when the trim changes
     const close=panels(b,42),far=panels(b,156)
     assert.equal(close.rows.length,4*6)
     assert.deepEqual(close.rows,far.rows)
+    for(const distance of [237,459,Infinity])assert.deepEqual(panels(b,distance).rows,close.rows)
     assert.ok(close.trim>far.trim)
     const seed=(Math.imul(b[1],50334163)^Math.imul(b[2],87363187))>>>0
     assert.ok(close.rows.every(v=>wallStyle(v)===elevation(seed,b===tower,false,b[0])))
@@ -36,6 +37,8 @@ test('2nd Street offices and lofts retain the same windows when the trim changes
 
 test('nearby reflections follow real edges, lose a collapsed storey and retire with their district',()=>{
   const field=new StreetReflections(1900,-1850)
+  field.grade()
+  field.road({a:[1881,-1850],b:[1932,-1850],dx:1,dz:0,len:51,width:5.2,name:'2nd St',major:false,seed:26})
   field.add(tower);field.add(loft)
   const first=new T.BufferGeometry()
   field.install(first)
@@ -43,7 +46,11 @@ test('nearby reflections follow real edges, lose a collapsed storey and retire w
   u.select(first)
   assert.equal(u.wallMap.value,field.texture)
   const data=field.texture.image.data as Float32Array
-  const mid=data.length/2
+  const mid=data.length/3
+  const grade=2*mid+4*(64*128+64)
+  assert.ok(Math.abs(data[grade]-ground(field.origin.x+193.5,field.origin.y+193.5))<.001)
+  assert.ok(data[grade+1]<-2)
+  assert.ok(data[grade+4*128*4+1]>0)
   const top=ground(tower[1],tower[2])+tower[0]
   const own:number[]=[],other:number[]=[]
   for(let i=0;i<mid;i+=4){
@@ -53,9 +60,12 @@ test('nearby reflections follow real edges, lose a collapsed storey and retire w
     own.push(i)
   }
   assert.ok(own.length&&other.length)
+  const cap=2*mid+4*(Math.floor((tower[2]-field.origin.y)/3)*128+Math.floor((tower[1]-field.origin.x)/3))
+  assert.ok(Math.abs(data[cap+2]-top)<.001)
   const heights=other.map(i=>data[mid+i])
   field.lower(tower,30)
   assert.ok(own.every(i=>data[mid+i]===30))
+  assert.equal(data[cap+2],30)
   assert.deepEqual(other.map(i=>data[mid+i]),heights)
   let released=false
   field.texture.addEventListener('dispose',()=>released=true)

@@ -99,19 +99,13 @@ export function facades(m:T.MeshLambertMaterial,air:Outdoors) {
       float remote=step(vMapUv.y,-1.)*float(!office);
       float roomLight=0.;
       if(remote>.5){
-        float design=floor((vMapUv.y+2048.)/256.);
         vec2 block=floor(vMapUv);
         vec2 ledge=abs(fract(vMapUv)-.5);
-        vec2 soft=min(vec2(.3),fwidth(vMapUv)*.38);
-        float shade=fract(sin(dot(block,vec2(.4877,1.2)))*177.3);
-        float reflection=fract(sin(dot(block*vec2(1.,.03),vec2(.9,.493)))*14.71);
-        vec2 opening=design<.5?vec2(.327,.34):design<1.5?vec2(.464,.405):design<2.5?vec2(.368,.48):design<3.5?vec2(.47,.28):vec2(.453,.453);
-        float pane=(1.-smoothstep(opening.x-soft.x,opening.x+soft.x+.005,ledge.x))*(1.-smoothstep(opening.y-soft.y,opening.y+soft.y+.005,ledge.y));
+        float shade=bayHash(block);
+        float pane=bevelBox(ledge,vec2(.327,.34),bayAA);
         float floorBand=1.-.20*smoothstep(.37,.46,ledge.y);
         vec3 cement=vec3(floorBand)*(.76+shade*.06);
-        vec3 curtain=vec3(.071,.105,.146)*(.46+.53*shade+.27*reflection);
-        float sunward=max(.0,dot(normalize(districtPosition-cameraPosition),sunVector));
-        curtain+=sunWarmth*.24*pow(sunward,13.)*reflection;
+        vec3 curtain=vec3(.071,.105,.146)*(.46+.69*shade);
         diffuseColor.rgb=mix(cement,curtain,pane);
         roomLight=step(.821,shade)*pane;
       }

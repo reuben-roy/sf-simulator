@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {type Building,type Collider,footprint} from '../buildings'
-import {roofline,rooftopPlant} from './roofs'
+import {roofline,rooftopPlant,retainedRoof} from './roofs'
+import {towerRoof} from '../tower-roof'
 import {Batch,type Parts,type Section} from '../geometry'
 import {growDistrict} from '../streetscape'
 import {sideEntry} from '../residences'
@@ -66,6 +67,7 @@ export class Backlot extends Space{
   private labels=new Map<string,object>()
   private colliders=new Map<object,Collider[]>()
   private proxies=new Map<object,Target>()
+  private equipment=new Map<object,Target[]>()
   private moved=new Map<object,Parked>()
   private supports=new Map<object,Target[]>()
   private slots=new WeakMap<Parked,object>()
@@ -110,7 +112,7 @@ export class Backlot extends Space{
   private install(job:Stream,block:Block){
     if(this.block)free(this.block.area)
     this.center=[job.x,job.z];this.block=block;this.parts=job.parts
-    this.targets.clear();this.colliders.clear();this.proxies.clear();this.supports.clear();this.wires.clear()
+    this.targets.clear();this.colliders.clear();this.proxies.clear();this.equipment.clear();this.supports.clear();this.wires.clear()
     if(this.didInstall)this.broken.clear()
     const indexes=new Map(block.houses.map(t=>[t.x+'/'+t.z,t]))
     const excluded=new Set<Collider>()
@@ -161,9 +163,16 @@ export class Backlot extends Space{
         const first=caps.count
         const d=Math.hypot(x-job.x,z-job.z)
         roofline(caps,plot,d)
-        if(!this.supports.has(key))rooftopPlant(caps,plot,d,(shape,height,mx,mz)=>{
-          this.proxy(prism('building',{},mx,mz,h,h+height,shape),plot)
-        })
+        if(!this.supports.has(key)){
+          const place=(shape:XY[],height:number,mx:number,mz:number)=>{
+            const unit=prism('building',{},mx,mz,h,h+height,shape)
+            const group=this.equipment.get(key)??[]
+            group.push(unit)
+            this.equipment.set(key,group)
+            this.proxy(unit,plot)
+          }
+          if(!towerRoof(caps,b,pts,h,d,place))rooftopPlant(caps,plot,d,place)
+        }
         caps.mark(key,job.parts,first)
       }else{
         const h=Math.max(...b.islands.map(u=>forecourtY(...b.at(u,0),b)))+4.26
@@ -297,6 +306,8 @@ export class Backlot extends Space{
       const wall=streetCollider(part.corners??corners(cuboid(site,b)))
       if(wall)obstacles.push(wall)
     }
+    const plant=this.equipment.get(t.key)
+    if(plant)for(const unit of retainedRoof(plant,site,shell))this.proxy(unit,t)
     this.colliders.set(t.key,obstacles)
     this.block.houses.push(...obstacles)
   }

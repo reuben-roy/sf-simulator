@@ -1,6 +1,7 @@
 import {Batch,type V} from '../geometry'
-import {contains,seeded} from '../terrain'
-import type {Target} from './space'
+import {contains,seeded,type XY} from '../terrain'
+import {local,world,whole,type Bounds,type Site} from '../structures/model'
+import {prism,type Target} from './space'
 
 const gunmetal=0x495360,coal=0x2a353b,concrete=0xa5a7a3
 
@@ -131,4 +132,38 @@ export function rooftopPlant(b:Batch,t:Target,distance:number,place:(points:[num
       box(u,side*(d*.5+.1),.07,.24,.29,.89,0x7c8080)
     }
   }
+}
+
+// Cutting a ground-floor bay must not remove the roof's landing surfaces.
+// Subtract openings through the top storey in the same frame as the skin.
+export function retainedRoof(units:Target[],site:Site,standing:Bounds[]){
+  const span=whole(site)
+  const caps:Target[]=[]
+  for(const b of standing){
+    if(b.hi[1]<span.hi[1]-.001)continue
+    for(const unit of units){
+      let poly=unit.points.map(([x,z])=>local(site,[x,unit.bottom,z]))
+      for(const axis of [0,2])for(const sign of [-1,1]){
+        const edge=sign===1?'lo':'hi'
+        const plane=b[edge][axis]
+        if(!poly.length||Math.abs(plane-span[edge][axis])<.001)continue
+        const next:V[]=[]
+        let from=poly.at(-1)!
+        for(const to of poly){
+          const a=(from[axis]-plane)*sign,c=(to[axis]-plane)*sign
+          if((a>0&&c<0)||(a<0&&c>0)){
+            const t=a/(a-c)
+            next.push([from[0]+t*(to[0]-from[0]),0,from[2]+t*(to[2]-from[2])])
+          }
+          if(c>=0)next.push(to)
+          from=to
+        }
+        poly=next
+      }
+      if(poly.length<3)continue
+      const points=poly.map((p):XY=>{const [x,,z]=world(site,p);return [x,z]})
+      caps.push(prism('building',{},unit.x,unit.z,unit.bottom,unit.top,points))
+    }
+  }
+  return caps
 }

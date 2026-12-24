@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {PaneDamage} from './glazing-damage'
 import type {Building} from './buildings'
-import {ground} from './terrain'
+import {ground,type Road} from './terrain'
 
 // Each cell names the closest real facade, not a voxel of the building.
 // The shader uses the original endpoints to intersect a reflection ray. A
@@ -12,17 +12,68 @@ export class StreetReflections {
   readonly panes=new PaneDamage()
   origin:T.Vector2
   private distance=new Float32Array(depth).fill(66)
-  private data=new Float32Array(8*depth)
+  private data=new Float32Array(12*depth)
   private owners=new Map<object,number>()
-  readonly texture=new T.DataTexture(this.data,side,2*side,T.RGBAFormat,T.FloatType)
+  readonly texture=new T.DataTexture(this.data,side,3*side,T.RGBAFormat,T.FloatType)
   constructor(x:number,z:number){
     this.origin=new T.Vector2((Math.round(x/cell)-side/2)*cell,(Math.round(z/cell)-side/2)*cell)
+  }
+  // The bottom third holds the street grade, road edge distance and roof
+  // silhouette. Reuse the wall sampler on machines with few texture units.
+  grade(){
+    for(let row=0;row<side;row++)for(let col=0;col<side;col++){
+      const i=8*depth+4*(row*side+col)
+      this.data[i]=ground(this.origin.x+(col+.5)*cell,this.origin.y+(row+.5)*cell)
+      this.data[i+1]=12
+    }
+  }
+  road(r:Road){
+    const x=r.a[0]-this.origin.x,z=r.a[1]-this.origin.y
+    const endX=x+r.dx*r.len,endZ=z+r.dz*r.len,pad=r.width+6
+    const xmin=Math.max(0,Math.floor((Math.min(x,endX)-pad)/cell))
+    const xmax=Math.min(side-1,Math.floor((Math.max(x,endX)+pad)/cell))
+    const zmin=Math.max(0,Math.floor((Math.min(z,endZ)-pad)/cell))
+    const zmax=Math.min(side-1,Math.floor((Math.max(z,endZ)+pad)/cell))
+    for(let j=zmin;j<=zmax;j++)for(let i=xmin;i<=xmax;i++){
+      const px=(i+.5)*cell-x,pz=(j+.5)*cell-z
+      const t=Math.min(r.len,Math.max(0,px*r.dx+pz*r.dz))
+      const edge=Math.sqrt((px-t*r.dx)**2+(pz-t*r.dz)**2)-r.width
+      const k=8*depth+4*(j*side+i)+1
+      if(edge<this.data[k])this.data[k]=edge
+    }
+  }
+  private roof(b:Building,top:number,id:number){
+    const x=b[1]-this.origin.x,z=b[2]-this.origin.y
+    let low=side,high=0
+    for(let j=4;j<b.length;j+=2){
+      const row=Math.floor((b[j]+z)/cell)
+      low=Math.min(low,row)
+      high=Math.max(high,row)
+    }
+    const ends:number[]=[]
+    for(let row=Math.max(0,low);row<=Math.min(high,side-1);row++){
+      const at=(row+.5)*cell-z
+      ends.length=0
+      for(let i=3,j=b.length-2;i<b.length-1;j=i,i+=2){
+        const from=b[j+1],to=b[i+1]
+        if((from>at)===(to>at))continue
+        const v=b[j]+(at-from)*(b[i]-b[j])/(to-from)
+        ends.push(Math.ceil((v+x)/cell-.5))
+      }
+      ends.sort((a,b)=>a-b)
+      for(let i=1;i<ends.length;i+=2)for(let j=Math.max(0,ends[i-1]);j<Math.min(side,ends[i]);j++){
+        const k=8*depth+4*(row*side+j)+2
+        if(top<this.data[k])continue
+        this.data[k]=top;this.data[k+1]=id
+      }
+    }
   }
   add(b:Building){
     const [h,x,z]=b
     if(h<3||Math.abs(x-this.origin.x-side*cell*.5)>239||Math.abs(z-this.origin.y-side*cell*.5)>239)return
     const y=ground(x,z),id=this.owners.size+1
     this.owners.set(b,id)
+    this.roof(b,y+h,id)
     const seed=((x*211)^(z*71))&255
     for(let i=3,j=b.length-2;i<b.length-1;j=i,i+=2){
       const ax=b[j]+x,az=b[j+1]+z
@@ -65,10 +116,14 @@ export class StreetReflections {
     const id=this.owners.get(b)
     if(!id)return
     let changed=false
-    for(let i=depth*4;i<this.data.length;i+=4){
-      if(this.data[i+3]!==id||this.data[i]<=roof)continue
-      this.data[i]=roof
-      changed=true
+    for(let i=0;i<4*depth;i+=4){
+      const wall=i+depth*4,cap=i+depth*8+2
+      if(this.data[wall+3]===id&&this.data[wall]>roof){
+        this.data[wall]=roof;changed=true
+      }
+      if(this.data[cap+1]===id&&this.data[cap]>roof){
+        this.data[cap]=roof;changed=true
+      }
     }
     if(changed)this.texture.needsUpdate=true
   }
@@ -92,11 +147,39 @@ export function reflectionUniforms(){
 export const streetShader=`
 uniform highp sampler2D wallMap;
 uniform vec2 wallOrigin;
+vec4 gradePoint(ivec2 cellIndex) {
+  return texelFetch(wallMap,cellIndex+ivec2(0,${side*2}),0);
+}
+vec3 streetBelow(vec3 farLight,vec3 surface,vec3 r,float blur) {
+  if(r.y>-.045||blur>=1.)return farLight;
+  vec2 origin=(surface.xz-wallOrigin)/${cell.toFixed(1)};
+  if(any(lessThan(origin,vec2(1.)))||any(greaterThan(origin,vec2(${side-2}.))))return farLight;
+  float h=gradePoint(ivec2(origin)).x;
+  float t=(surface.y-h)/(-r.y);
+  if(t<.1||t>115.)return farLight;
+  vec2 dest=origin+r.xz*t/${cell.toFixed(1)}-.5;
+  if(any(lessThan(dest,vec2(0.)))||any(greaterThan(dest,vec2(${side-2}.))))return farLight;
+  ivec2 g=ivec2(dest);
+  vec2 f=fract(dest);
+  vec2 a=mix(gradePoint(g).xy,gradePoint(g+ivec2(1,0)).xy,f.x);
+  vec2 b=mix(gradePoint(g+ivec2(0,1)).xy,gradePoint(g+ivec2(1,1)).xy,f.x);
+  vec2 street=mix(a,b,f.y);
+  float edge=street.y;
+  vec3 asphalt=mix(vec3(.084,.091,.1),vec3(.058,.078,.106),dampness);
+  float curb=smoothstep(-.18,.17,edge);
+  float stripe=.5*(1.-smoothstep(.07,.19,abs(edge+1.73)));
+  vec3 paving=mix(vec3(.255,.253,.234),vec3(.112,.125,.086),smoothstep(3.3,5.5,edge));
+  vec3 c=mix(asphalt+stripe*.18,paving,curb);
+  c*=.93+.103*bayHash(floor(dest));
+  c*=mix(.62,.061,darkness);
+  return mix(c,farLight,max(max(blur,smoothstep(64.,113.,t)),smoothstep(-.22,-.045,r.y)));
+}
 vec3 acrossStreet(vec3 sky,vec3 surface,vec3 reflection,float blur) {
   // Walk horizontally. The exact line intersection includes the real
   // street width and works on diagonal blocks and pitched streets.
   float horizontal=length(reflection.xz);
-  if(horizontal<.143||blur>=1.)return sky;
+  if(blur>=1.)return sky;
+  if(horizontal<.143)return streetBelow(sky,surface,reflection,blur);
   vec3 d=reflection/horizontal;
   vec2 origin=surface.xz-wallOrigin;
   float t=2.85;
@@ -114,7 +197,20 @@ vec3 acrossStreet(vec3 sky,vec3 surface,vec3 reflection,float blur) {
         vec4 info=texelFetch(wallMap,where+ivec2(0,${side}),0);
         float y=surface.y+d.y*hit-info.y;
         float height=info.x-info.y;
-        if(along>=0.&&along<=1.&&y>-.6&&y<height){
+        if(height>.5&&along>=0.&&along<=1.&&y>=height&&d.y<-.032){
+          float roofHit=(info.x-surface.y)/d.y;
+          vec2 roofCell=(origin+roofHit*d.xz)/${cell.toFixed(1)};
+          if(roofHit<92.&&all(greaterThanEqual(roofCell,vec2(0.)))&&all(lessThan(roofCell,vec2(${side}.)))){
+            vec4 deck=gradePoint(ivec2(roofCell));
+            if(deck.w==info.w&&deck.z>deck.x+.5){
+              float stripe=dot(line.zw,roofCell)*inversesqrt(dot(line.zw,line.zw));
+              vec3 membrane=vec3(.199,.203,.2)*(.71+.47*bayHash(vec2(floor(stripe*1.8),info.z)));
+              membrane*=mix(1.,.068,darkness);
+              return mix(membrane,sky,max(blur,smoothstep(54.,92.,roofHit)));
+            }
+          }
+        }
+        if(height>.5&&along>=0.&&along<=1.&&y>-.6&&y<height){
           float lit=clamp(dot(normalize(outward)*-sign(approach),sunVector.xz),0.,1.);
           float key=info.z;
           float glass=step(29.,height);
@@ -137,6 +233,6 @@ vec3 acrossStreet(vec3 sky,vec3 surface,vec3 reflection,float blur) {
     }
     t+=j<7?3.55:6.2;
   }
-  return sky;
+  return streetBelow(sky,surface,reflection,blur);
 }
 `

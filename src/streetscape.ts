@@ -508,12 +508,14 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) 
       nearest(x, z, [r]).dist < 404,
   )
   yield
+  const reflections=new StreetReflections(x,z)
+  reflections.grade()
   for (let i = 0; i < around.length; i++) {
     if (i % 6 === 0) yield
+    reflections.road(around[i])
     localRoad(around[i], x, z, paving, solid, furniture,posts,parts)
   }
   const roofs=mat.roofs?new Batch():undefined
-  const reflections=new StreetReflections(x,z)
   const buildings = nearbyBuildings(x, z, 466)
   if(parts){
     yard(x,z,solid,paving,parts)

@@ -19,14 +19,23 @@ export function elevation(seed:number,modern:boolean,warehouse:boolean,h:number)
 const zinc=0xa8b4b7, iron=0x414e51, bronze=0x8e7356, stone=0xcfc3af, ink=0x293335
 const frame=[0x83949a,0xc7c5ba,bronze,stone,0xd8ccaf,0x925846,0xe1d4bf]
 const moduleWidth=[1.55,1.69,1.52,2.49,3.44,2.97,2.26]
+type Glazing=Pick<StreetWall,'at'|'walls'|'seed'|'shade'|'lintel'>
+
+// The entire facade keeps one UV grid, even in the skyline mesh. Moving
+// between districts must not change the number or position of the windows.
+export function glazing({at,walls,seed,shade,lintel}:Glazing,w:number,top:number,count:number,style:number){
+  const columns=Math.max(1,Math.round(w/moduleWidth[style]))
+  const base=style===4?shade:frame[style]
+  walls.quad(at(w,lintel),at(0,lintel),at(0,top),at(w,top),base,columns,count,wallUV(style,seed),seed%16381)
+  return {base,columns}
+}
+
 export function glazedWall(wall:StreetWall,w:number,top:number,count:number,style:number,near:number,face:boolean){
-  const {walls,solid,at,lintel:bottom,seed,edge,shade}=wall
+  const {solid,at,lintel:bottom,edge,seed}=wall
   const metal=style<3, heavy=style===3||style===6
   const rhythm=style===2?3:4
-  const columns=Math.max(1,Math.round(w/moduleWidth[style]))
+  const {base,columns}=glazing(wall,w,top,count,style)
   const span=w/columns,rise=(top-bottom)/count
-  const base=style===4?shade:frame[style]
-  walls.quad(at(w,bottom),at(0,bottom),at(0,top),at(w,top),base,columns,count,wallUV(style,seed),seed%16381)
   if(near>145)return
   // Three sides of each profile share the existing trim batch. The broad
   // face catches sun, the return is dark, and the sill is visible from above.
