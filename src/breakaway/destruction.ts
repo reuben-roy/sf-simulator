@@ -197,5 +197,6 @@ export async function destruction(stage:Stage,listen:Listen){
     lot.didInstall=undefined
     shelf.close();client.dispose();visuals.dispose()
   }
-  return {shot,tick,reset,dispose,stats,flush,records:shelf.records,get busy(){return client.busy||!!queue.length},get persistent(){return shelf.persistent}}
+  return {shot,tick,reset,dispose,stats,flush,records:shelf.records,fragments:()=>debris.values(),
+    get busy(){return client.busy||!!queue.length},get persistent(){return shelf.persistent}}
 }

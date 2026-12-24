@@ -1,11 +1,11 @@
 import * as T from 'three'
 import {stage} from './stage'
 import {firstDrop} from '../structures/access'
-import {nextTarget,sight} from './aim'
+import {nextTarget,sight,yardView} from './aim'
 import {stops} from './backlot'
 import {Pilot,type Motion} from './pilot'
 import {weapons} from './weapons'
-import {type Target,type Hit,angle,clamp,heading} from './space'
+import {type Target,type Hit,angle,clamp,heading,smooth} from './space'
 import {stuntAudio} from './sound'
 import {labels,brief} from './score'
 import {type VehicleState,drive,exitVehicle,riding,offset} from '../driving'
@@ -22,7 +22,7 @@ export type Panel='guide'|'travel'|'menu'|''
 export type Command='hook'|'space'|'suit'|'interact'|'drive'|'fire'|'mute'|'weather'|'hide'|'lock'|'photo'|'recover'|'look'|'scan'
 export type Control=Command|'up'|'down'|'left'|'right'|'sprint'|'brake'|'zoom'
 export type View={
-  mode:Motion|'turret'|'car';overview:boolean;aim:string;distance:number;action:string;actionKey:string
+  mode:Motion|'turret'|'car';overview:boolean;wide:boolean;aim:string;distance:number;action:string;actionKey:string
   points:number;best:number;multi:number;remaining:number;accomplished:string[];goal:string;stunt:string
   message:string;feedback:string;speed:number;height:number;ammo:number;cooling:boolean
   hit:boolean;hidden:boolean;audible:boolean;locked:boolean;weather:string;area:string;stop:number;ride:string
@@ -59,6 +59,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
   const touch=matchMedia('(pointer:coarse)')
   const hint=(keys:string,tap:string)=>touch.matches?tap:keys
   const atYard=()=>locations[stop]==='yard'&&Math.hypot(p.p.x-stops[stop].x,p.p.z-stops[stop].z)<24
+  let wide=0
   const locked=()=>document.pointerLockElement===canvas
   const down=(c:Control)=>held.has(c)
   function release(){
@@ -66,6 +67,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
   }
   let transfer:{x:number;z:number;land:()=>void}|undefined
   function across(x:number,z:number,land:()=>void){
+    wide=0
     if(!lot.block){game.stream(x,z,true);land();return}
     lot.request(x,z)
     transfer={x,z,land}
@@ -210,6 +212,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     }
   }
   function look(dx:number,dy:number,relative:boolean,kind='mouse'){
+    wide=0
     const swipe=lookDrag(dx,dy,kind)
     const scale=(down('zoom')?.57:1)*(kind==='touch'?.0051:.0039)
     const shift=relative?-dx:swipe.left
@@ -239,6 +242,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     if(frozen)return
     hudAt=-1
     if(c!=='mute')audio.wake()
+    if(c==='fire'||c==='scan'||c==='hook'||c==='space'||c==='suit'||c==='drive'||c==='interact')wide=0
     if(c==='fire'){
       if(h!==focus)snapTo(h.point)
       shots.fire(h,gun,!!car)
@@ -255,9 +259,13 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     }
     if(c==='look'){
       if(car){freeLook=!freeLook;note(freeLook?'Free aim':'Chase camera')}
-      else if(atYard()){
-        p.yaw=stops[stop].yaw;p.pitch=stops[stop].pitch
-        note('Yard overview',1.3)
+      else if(p.mode==='foot'&&atYard()){
+        if(wide){wide=0;note('Free aim',1)}
+        else{
+          p.yaw=stops[stop].yaw;p.pitch=stops[stop].pitch
+          wide=camera.aspect<1?73:62
+          note('Yard overview',1.3)
+        }
       }else {p.pitch=-.12;note('View leveled',1.3)}
     }
     if(c==='drive'||c==='interact'){use(c==='drive');return}
@@ -383,7 +391,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
       show&&show.kind==='rubble'&&show.box&&Math.max(...show.box.size)>3.1?
         show.site?.kind==='building'?show.box.size[1]>4?'Building section':'Floor slab':'Wreckage':show?labels[show.kind]:''
     const state:View={
-      mode:which,overview:which==='foot'&&atYard(),aim,distance:Math.round(focus.distance),
+      mode:which,overview:which==='foot'&&atYard(),wide:!!wide,aim,distance:Math.round(focus.distance),
       action:gun?'Leave turret':car?Math.abs(car.speed)>4?'Eject':'Get out':nearGun?'Use turret':nearCar?'Drive '+modelsByName[parkedModel(nearCar.car!)]:'',
       actionKey:gun?'E':car?'F':nearGun?'E':'F',
       points:score.points,best:score.best,multi:score.streak,remaining:score.remaining,accomplished:[...score.ticked],
@@ -398,7 +406,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     update(state)
     Object.assign(canvas.dataset,{
       ready:'true',pilot:'Vale',mode:which,x:p.p.x.toFixed(2),y:p.p.y.toFixed(2),z:p.p.z.toFixed(2),
-      yaw:p.yaw.toFixed(4),pitch:p.pitch.toFixed(4),speed:p.pace.toFixed(2),shot:shots.shots,
+      yaw:p.yaw.toFixed(4),pitch:p.pitch.toFixed(4),fov:camera.fov.toFixed(1),speed:p.pace.toFixed(2),shot:shots.shots,
       ...shots.demolish.stats,aim:show?show.kind:'',shattered:shots.demolish.stats.breaks,score:score.points,chain:score.streak,
       stunts:brief.filter(([id])=>score.ticked.has(id)).map(([id])=>id).join(','),
       fx:shots.particles,grapples:p.hooks,chutes:p.chutes,flights:p.flights,
@@ -463,7 +471,18 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     game.stream(p.p.x,p.p.z)
     if(gun)gun=lot.targets.get(gun.key)
     traces.update(car,dt,game.air.uniforms.dampness.value,[],p.p.x,p.p.z)
-    focus=game.pose(p,dt,time,shots.recoil,gun,car,shots.shake,down('zoom'))
+    if(wide){
+      if(forward||right||car||gun||p.mode!=='foot'||down('zoom')||!atYard())wide=0
+      else if(!game.reduce.matches){
+        const frame=yardView(eyes(),camera.aspect,shots.demolish.fragments(),shots.demolish.records)
+        if(frame){
+          p.yaw+=smooth(0,angle(frame.yaw-p.yaw),9,real)
+          p.pitch=smooth(p.pitch,frame.pitch,8,real)
+          wide=frame.fov
+        }
+      }
+    }
+    focus=game.pose(p,dt,time,shots.recoil,gun,car,shots.shake,down('zoom'),wide)
     if(drag.id>=0&&!drag.auto&&drag.dist<6&&now-drag.start>174){
       drag.auto=true
       act('fire',point(drag.x,drag.y))

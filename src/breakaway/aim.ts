@@ -1,4 +1,6 @@
 import {ground} from '../terrain'
+import {highrise} from '../structures/yard'
+import {siteID,type Snapshot} from '../structures/model'
 import {Vector3} from 'three'
 import type {Backlot} from './backlot'
 import {angle,clamp,heading,middle,type Target} from './space'
@@ -13,7 +15,7 @@ export function nextTarget(lot:Backlot,origin:Vector3,yaw:number,pitch:number,se
     if(t===gun||!t.bearing&&lot.resolve(t)!==t||fragment&&(!t.box||Math.max(...t.box.size)<4.25))continue
     const goal=middle(t)
     if(t.kind==='building'&&!t.bearing)goal.y=t.top-Math.min(3.6,(t.top-t.bottom)*.14)
-    const course=t.x===3790&&t.z===2700&&origin.z>2770
+    const course=t.x===highrise[0]&&t.z===highrise[1]&&origin.z>2770
     if(course)goal.set(t.x+12*Math.sign(origin.x-t.x),ground(t.x,t.z)+1.38,t.z)
     const delta=goal.clone().sub(origin),range=delta.length()
     if(range<6||range>248)continue
@@ -40,6 +42,40 @@ export function nextTarget(lot:Backlot,origin:Vector3,yaw:number,pitch:number,se
     if(!seen.size)break
     seen.clear()
   }
+}
+
+const towerID=siteID('building',...highrise)
+// Measure the angular span of the actual moving sections about the tower's
+// foundation. Working relative to the base also handles crossing ±π.
+export function yardView(eye:Vector3,aspect:number,parts:Iterable<Target>,records:ReadonlyMap<string,Snapshot>){
+  const [x,z]=highrise
+  const yaw=Math.atan2(x-eye.x,z-eye.z)
+  const distance=Math.hypot(x-eye.x,z-eye.z)
+  const radius=Math.atan2(15,distance)
+  let left=-radius,right=radius,top=-Infinity,bottom=0
+  const tower=records.get(towerID)
+  if(tower&&tower.state.top>0){
+    const base=tower.site.base[1]-eye.y
+    bottom=Math.atan2(base,distance)
+    top=Math.atan2(base+tower.state.top,distance)
+  }
+  for(const t of parts){
+    if(t.site?.id!==towerID||!t.box||!t.corners)continue
+    const [w,h,d]=t.box.size
+    if(w*h*d<85)continue
+    for(const [cx,cy,cz] of t.corners){
+      const dx=cx-eye.x,dz=cz-eye.z
+      const offset=angle(Math.atan2(dx,dz)-yaw)
+      if(Math.abs(offset)>1.3)continue
+      const tilt=Math.atan2(cy-eye.y,Math.hypot(dx,dz))
+      left=Math.min(left,offset);right=Math.max(right,offset)
+      top=Math.max(top,tilt);bottom=Math.min(bottom,tilt)
+    }
+  }
+  if(!Number.isFinite(top))return
+  const width=(right-left)*.5
+  const fov=2*Math.atan(Math.tan(width+.04)/(.84*aspect))*180/Math.PI
+  return {yaw:yaw+(left+right)*.5,pitch:clamp((top+bottom)*.5,-.095,.21),fov:clamp(fov,aspect<1?73:62,108)}
 }
 
 // Looking down from the chute needs enough room to see past the trailing edge.

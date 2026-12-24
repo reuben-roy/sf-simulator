@@ -33,7 +33,7 @@ import {canopyOffset} from './aim'
 import {membrane} from './tar'
 import {fixtures} from './props'
 import {Backlot} from './backlot'
-import {inYard} from '../structures/yard'
+import {highrise,inYard} from '../structures/yard'
 import {isFixture} from '../structures/catalog'
 
 export async function stage(canvas:HTMLCanvasElement){
@@ -92,7 +92,7 @@ export async function stage(canvas:HTMLCanvasElement){
   let ride:T.Group|undefined
   let quality=software?.79:Math.min(1.42,window.devicePixelRatio||1),frameSum=0,frames=0
   let width=0,height=0,lastShadow=-3,weather:Conditions=5
-  let boom=3.42,lift=1.56,across=.73
+  let boom=3.42,lift=1.56,across=.73,rise=0
   const cameraGoal=new T.Vector3()
   let pavement:ReturnType<typeof underfoot>=[],lastRoad:XY=[Infinity,Infinity]
   lot.floor=(x,z)=>{
@@ -157,7 +157,7 @@ export async function stage(canvas:HTMLCanvasElement){
     shade.add(ride,size.width*1.81,size.length*1.5)
     scene.add(ride)
   }
-  function pose(p:Pilot,dt:number,time:number,kick:number,gun?:Target,car?:VehicleState,shake=0,zoom=false){
+  function pose(p:Pilot,dt:number,time:number,kick:number,gun?:Target,car?:VehicleState,shake=0,zoom=false,wide=0){
     const {x,y,z}=p.p
     if(width!==canvas.clientWidth||height!==canvas.clientHeight)resize()
     if(ride&&car){
@@ -198,16 +198,33 @@ export async function stage(canvas:HTMLCanvasElement){
     if(car){
       back.y+=.087;back.normalize()
     }
-    const wall=lot.cast(cameraGoal,back,boom,gun?.key)
+    // As the roof drops, lift the sight line clear of Vale and the
+    // lookout railing. Sweep the entire camera arm against the world.
+    const level=wide&&!limit?clamp((.17-p.pitch)/.25,0,1):0
+    rise=smooth(rise,level*level*(3-2*level)*42,wide?5.4:17,mix)
+    let range=boom
+    if(rise>.01){
+      back.multiplyScalar(boom+rise*.49)
+      back.y+=rise
+      range=back.length();back.divideScalar(range)
+    }
+    const wall=lot.cast(cameraGoal,back,range,gun?.key)
     const room=Math.max(.105,wall.distance-.135)
     camera.position.copy(cameraGoal).addScaledVector(back,room)
     camera.position.y=Math.max(camera.position.y,lot.floor(camera.position.x,camera.position.z)+.2)
+    let pitch=p.pitch
+    if(rise>.01){
+      const distance=Math.hypot(x-highrise[0],z-highrise[1])
+      const target=cameraGoal.clone().addScaledVector(direction,distance)
+      direction.subVectors(target,camera.position).normalize()
+      pitch=Math.asin(direction.y)
+    }
     const j=limit?0:shake+.18*kick
-    const incline=p.pitch+(j*Math.sin(time*62.7)*.016)+Math.min(.035,j*.017)
+    const incline=pitch+(j*Math.sin(time*62.7)*.016)+Math.min(.035,j*.017)
     camera.lookAt(camera.position.clone().add(heading(p.yaw+j*.009*Math.sin(time*51),incline)))
     if(!limit)camera.rotateZ(p.bank*.14+j*.008*Math.sin(81*time))
     const fov=(narrow?68:58)+(limit?0:Math.min(12,p.pace*.27))-(zoom?15:0)
-    camera.fov=smooth(camera.fov,fov,7.8,mix)
+    camera.fov=smooth(camera.fov,wide?Math.max(fov,wide-rise*.24):fov,7.8,mix)
     camera.updateProjectionMatrix();camera.updateMatrixWorld()
     avatar.root.visible=!car&&room>.79
     if(!car)avatar.animate(p,time,dt,kick,gun?p.yaw:undefined)

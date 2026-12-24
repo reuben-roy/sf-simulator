@@ -63,7 +63,7 @@ function Guide({v}:{v:View}){
       {v.accomplished.includes(id)?<Check size={18}/>:<Target size={18}/>}<div><strong>{name}</strong><small>{hint}</small></div>
     </div>)}
     <h3>Bringing down a building</h3>
-    <p>At Breakwater Yard, choose Next target once to aim at the base. Hold Fire, then choose Wide view to watch the fall. On 23rd Street, hit the exposed supports or break up fallen sections.</p>
+    <p>At Breakwater Yard, choose Next target once to aim at the base. Hold Fire, then choose Wide view to follow the fall. Move or aim to take back control. On 23rd Street, hit the exposed supports or break up fallen sections.</p>
     <p>To see the damage from the street, open Pause and choose Visit Aftermath as a resident.</p>
     <h3>Getting airborne</h3>
     <p>Point at a rooftop and grapple. As the cable pulls you up, open the chute. Switch to the wingsuit and dive to gain speed. Look up to trade speed for height. The chute never runs out.</p>
@@ -152,7 +152,7 @@ function HUD({v,c}:{v:View;c:NonNullable<Controls>}){
       <button title="Pause (Esc)" aria-label="Pause" onClick={()=>c.pause('menu')}><Pause fill="currentColor"/></button>
     </div>
     {(v.feedback||v.message)&&<div class="bw-note" role="status">{v.feedback&&<strong>{v.feedback}</strong>}{v.message&&<span>{v.message}</span>}</div>}
-    <div class={'bw-reticle'+(v.aim?' ready':'')+(v.hit?' hit':'')}>
+    {!v.wide&&<div class={'bw-reticle'+(v.aim?' ready':'')+(v.hit?' hit':'')}>
       <svg viewBox="0 0 60 60" aria-hidden="true">
         <circle cx="30" cy="30" r="2" fill="currentColor"/>
         <path d="M30 5v9M5 30h9M55 30h-9M30 55v-9" stroke="currentColor" strokeWidth="2.3" fill="none"/>
@@ -160,10 +160,10 @@ function HUD({v,c}:{v:View;c:NonNullable<Controls>}){
         {v.hit&&<path d="M12 12l9 9M48 12l-9 9M48 48l-9-9M12 48l9-9" fill="none" stroke="currentColor" strokeWidth="3"/>}
       </svg>
       {v.aim&&<div>{v.aim} <b>{v.distance} m</b></div>}
-    </div>
+    </div>}
     <button class="bw-location" onClick={()=>c.pause('travel')}><span><Navigation size={15} fill="currentColor"/>{dir} &nbsp; {v.area}</span><small>{car?v.ride:activity[v.mode]}{!foot&&!gun?'  ·  '+v.speed+' mph':''}{!car&&v.height>0?'  ·  '+v.height+' m':''}</small></button>
     <div class="bw-arm">
-      {v.overview&&<button class="bw-scan bw-wide" title="Wide view (V)" onClick={()=>c.act('look')}><Maximize2 size={16}/> Wide view <kbd>V</kbd></button>}
+      {v.overview&&<button class="bw-scan bw-wide" title="Wide view (V)" aria-pressed={v.wide} onClick={()=>c.act('look')}><Maximize2 size={16}/> Wide view <kbd>V</kbd></button>}
       <button class="bw-scan" title="Next target (G)" onClick={()=>c.act('scan')}><ScanLine size={16}/> Next target <kbd>G</kbd></button>
       {v.action&&<button class="bw-use" onClick={()=>c.act(v.actionKey==='E'?'interact':'drive')}><kbd>{v.actionKey}</kbd>{v.action}</button>}
       <div class="bw-weapon">

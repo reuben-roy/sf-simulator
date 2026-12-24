@@ -11,9 +11,11 @@ import {Pilot,neutral} from '../src/breakaway/pilot'
 import {people} from '../src/people'
 import {capture,section,release} from '../src/structures/facade'
 import {siteFor} from '../src/structures/catalog'
-import {whole} from '../src/structures/model'
+import {whole,siteID,emptyState,type Site,type Snapshot} from '../src/structures/model'
 import {Score} from '../src/breakaway/score'
-import {nextTarget,sight} from '../src/breakaway/aim'
+import {nextTarget,sight,yardView} from '../src/breakaway/aim'
+import {highrise} from '../src/structures/yard'
+import {corners} from '../src/structures/rubble'
 
 const vec=(x:number,y:number,z:number)=>new T.Vector3(x,y,z)
 
@@ -192,4 +194,43 @@ test('the stunt score distinguishes an airborne sequence from three unrelated ac
   run.move('turret');run.destroy('fuel',false);run.destroy('building',false)
   assert.equal(run.next?.[0],'drive')
   run.update(.1,26,10);assert.equal(run.next,undefined)
+})
+
+test('the yard camera fits either falling edge, ignores small chips and handles the yaw seam',()=>{
+  const [x,z]=highrise,y=ground(x,z)
+  const eye=vec(x+60,y+17.5,z+120)
+  const site:Site={kind:'building',id:siteID('building',x,z),material:'concrete',base:[x,y,z],yaw:0,size:[24,96,18]}
+  const records=new Map<string,Snapshot>()
+  function slab(tilt:number){
+    const q=new T.Quaternion().setFromAxisAngle(vec(0,0,1),tilt)
+    const p=vec(0,48,0).applyQuaternion(q).add(vec(x,y,z))
+    const box={p:p.toArray(),q:q.toArray(),size:[24,96,18] as [number,number,number]}
+    const part=prism('rubble',{},p.x,p.z,0,96,[])
+    part.site=site
+    part.box=box
+    part.corners=corners(box)
+    return part
+  }
+  assert.equal(yardView(eye,1,[],records),undefined)
+  const chip=slab(1.4)
+  chip.box!.size=[1,1,1]
+  const other=slab(-1)
+  other.site={...other.site!,id:'other'}
+  assert.equal(yardView(eye,1,[chip,other],records),undefined)
+  records.set(site.id,{site,state:emptyState(site),pieces:[]})
+  assert(yardView(eye,1,[chip,other],records)!.pitch>.15,'a standing tower remains in view')
+  records.clear()
+  for(const aspect of [390/844,320/568,1,16/9])for(const tilt of [-1.5,-1.15,-.77,0,.77,1.15,1.5]){
+    const target=slab(tilt)
+    const aim=yardView(eye,aspect,[target,chip,other],records)!
+    assert.deepEqual(aim,yardView(eye,aspect,[target],records))
+    const camera=new T.PerspectiveCamera(aim.fov,aspect,.1,400)
+    camera.position.copy(eye)
+    camera.lookAt(eye.clone().add(heading(aim.yaw,aim.pitch)))
+    camera.updateMatrixWorld()
+    for(const corner of target.corners!){
+      const p=vec(...corner).project(camera)
+      assert.ok(Math.abs(p.x)<.98&&Math.abs(p.y)<.92&&p.z>0&&p.z<1,JSON.stringify({tilt,aspect,p}))
+    }
+  }
 })
