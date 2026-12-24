@@ -1,4 +1,5 @@
 import { build } from 'esbuild'
+import { checkPhysicsImports } from './check-physics-imports.mjs'
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import sharp from 'sharp'
@@ -12,6 +13,7 @@ if (site) await rm(out, { recursive: true, force: true })
 await mkdir(out, { recursive: true })
 const bundle = await build({
   entryPoints: ['src/main.tsx'],
+  metafile: true,
   bundle: true,
   write: false,
   minify: true,
@@ -59,9 +61,10 @@ const city = gzipSync(await readFile('src/buildings.json'), { level: 9 })
 const art = await Promise.all((await readdir('art')).filter(f=>/\.(bin|webp)$/.test(f)).sort().map(async file=>[file,await readFile('art/'+file)]))
 // Keep WASM off the main thread and out of ordinary resident runs.
 const physics=await build({
-  entryPoints:['src/structures/worker.ts'],platform:'browser',format:'esm',
+  entryPoints:['src/structures/worker.ts'],platform:'browser',format:'esm',metafile:true,
   minify:true,bundle:true,write:false,target:'es2022',external:['node:*'],
 })
+checkPhysicsImports(bundle.metafile,physics.metafile)
 art.push(['structures.bin',gzipSync(physics.outputFiles[0].contents,{level:9})])
 const packed = art.map(([file,data])=>'<script type="application/octet-stream" id="data-'+file+'">'+data.toString('base64')+'</script>').join('')
 licenses.push('Microsoft Rocketbox\n' + await readFile('assets/ROCKETBOX-LICENSE.md','utf8'), 'Environment scans by Poly Haven · CC0 1.0 · https://polyhaven.com/')

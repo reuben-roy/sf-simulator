@@ -9,7 +9,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && node tools/build.mjs",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --test tests/*.test.ts tests/*.test.mjs",
     "test:ui": "node tests/play.mjs",
     "check": "npm run build && npm test && npm run test:ui && npm run test:3d && npm run test:browser && npm run test:gameplay",
     "test:gameplay": "node tests/gameplay.mjs",
