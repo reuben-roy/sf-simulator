@@ -85,90 +85,100 @@ function tornWindow(m:Batch,r:Rng,c:V,size:number){
   m.tri(e,mix(e,f,.77),mix(e,b,.32),0x374949)
   m.tri(f,mix(f,b,.49),mix(e,f,.68),0xb8ced1)
 }
-// Broken floor plates and torn wall faces use metre-scale details even on
-// distant pieces. Each face shares a warped grid; there is no smooth pyramid
-// underneath the shards to show through a sideways or overturned section.
+// Collapse exposes layered floor edges, folded window walls and framing.
+// Use the original shell axes so these rotate with a piece on its way down.
 function buckled(m:Batch,s:Site,b:Bounds,r:Rng,detail:boolean){
   const c=center(b),size=extent(b)
   const wood=s.material==='timber',brick=s.material==='masonry'
   const skin=wood?timber:brick?bricks:stone
-  const dark=wood?0x3a3029:0x302f2e
-  const rim=wood?0xcea47d:brick?0xc29075:0xb4b0a6
-  const phase=r()*Math.PI*2
-  const faces=[0,1,2]
-  for(const axis of faces){
-    const u=axis===0?2:0,v=axis===1?2:1
-    const w=size[u],h=size[v],depth=size[axis]
-    const cols=clamp(Math.ceil(w/(detail?2.19:3.82)),2,detail?8:5)
-    const rows=clamp(Math.ceil(h/(axis===1?2.57:3.24)),2,detail?7:5)
+  const rim=wood?0xd3aa7b:brick?0xce916b:0xbeb5a5
+  const dark=wood?0x3a3029:0x393636
+  const glass=[0x819ca1,0x485f6a,0xa8b5ba,0x53616a]
+  const [w,h,d]=size
+  // The middle is a dark, uneven mass. Several offset ridges run right
+  // through it. They continue across adjacent faces instead of tiling them.
+  flake(m,r,c,w*.94,h*.93,d*.93,dark,h*(r()-.5)*.25,h*(r()-.5)*.3)
+  const n=clamp(Math.round(h/2.7),2,detail?6:3)
+  const slant=(r()-.5)*Math.min(4,h)
+  for(let i=0;i<n;i++){
+    const y=c[1]+h*((i+.4+r()*.2)/n-.5)
+    const x=c[0]+w*(r()-.5)*.095,z=c[2]+d*(r()-.5)*.1
+    const rise=Math.min(h/n,1.7)
+    flake(m,r,[x,y,z],w*(.89+r()*.16),rise*.68,d*(.91+r()*.15),choice(r,skin),
+      slant*.5+rise*(r()-.5),rise*(r()-.5)*1.6,(r()-.5)*.21)
+  }
+  for(let axis=0;axis<3;axis++){
+    let u=(axis+1)%3,v=(axis+2)%3
+    if(size[u]<size[v]){const t=v;v=u;u=t}
+    const a=size[u],b=size[v],depth=size[axis]
+    const density=a*b
     for(const sign of [-1,1]){
-      const crimp=Math.min(depth*.19,1.55)
-      const lip=Math.min(depth*.12,.34)
+      const relief=Math.min(depth*.24,1.36)
       const frame=(x:number,y:number,z:number):V=>{
         const p:V=[...c]
-        p[u]+=x*w;p[v]+=y*h
-        p[axis]+=sign*(depth*.5+z)
+        p[u]+=x;p[v]+=y;p[axis]+=sign*(depth*.5+z)
         return p
       }
-      const raise=(p:V,k:number):V=>{
-        const q:V=[...p];q[axis]+=sign*k
-        return q
+      const slope=(r()-.5)*.87,cut=r()>.49?1:-1
+      const count=clamp(Math.round(density/(detail?5.2:10)),detail?5:3,detail?19:9)
+      // Ragged cross sections with spalled light edges and a darker underside.
+      // Draw overlapping material in strips at different angles and depths.
+      for(let i=0;i<count;i++){
+        const large=i<3
+        const x=(r()-.5)*a*(large?.29:.8)
+        const y=(large?(i-1)*.256+(r()-.5)*.18:r()*.83-.415)*b
+        const length=large?a*(.61+r()*.39):Math.min(a*.56,.87+r()*3.26)
+        const height=Math.min(b*(large?.32:.225),.38+r()*(large?1.78:1.13))
+        const grade=slope+(r()-.5)*(large?.52:2.21)
+        const shift=(r()-.5)*relief*1.3
+        const thickness=Math.min(relief*.72,.11+.54*r())
+        const inset=relief*(large?.22+r()*.3:r()*.38)
+        const point=(j:number,k:number,t:number)=>{
+          const fx=clamp(x+j*length,-a*.499,a*.499)
+          const fy=clamp(y+j*grade*Math.min(b*.52,length)+k*height,-b*.49,b*.49)
+          const edge=Math.abs(fx/a)*Math.abs(fy/b)
+          return frame(fx,fy,t+shift*j-inset-relief*edge*1.14)
+        }
+        const tint=choice(r,skin),light=r()<.58?rim:choice(r,skin)
+        const row=[
+          point(-.46,-.24-r()*.25,0),point(-.31+r()*.51,-.42-r()*.15,.14),
+          point(.34+r()*.16,-.25-r()*.22,-.12),point(.42+r()*.07,.15+r()*.34,0),
+          point(r()*.59-.25,.28+r()*.22,.05),point(-.29-r()*.2,.19+r()*.24,-.11)
+        ]
+        const crown=point(0,0,thickness*.6)
+        for(let j=0;j<6;j++){
+          const p=row[j],q=row[(j+1)%6],back:V=[...p],base:V=[...q]
+          back[axis]-=sign*thickness;base[axis]-=sign*thickness
+          m.tri(p,q,crown,j===1&&i%4===0?light:tint)
+          m.quad(p,back,base,q,j===0||j===4?light:j===1?dark:choice(r,skin))
+        }
       }
-      const vert:V[]=[]
-      const tint=choice(r,skin)
-      const end=axis===1
-      const lean=(r()-.5)*.29
-      for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
-        const a=i/cols-.5,t=j/rows-.5
-        const edge=i===0||i===cols||j===0||j===rows
-        const wave=Math.sin(phase+a*5+t*1.8)*.18
-        const inset=crimp*(.55+.69*r()+wave)
-        const x=a+(r()-.5)*(edge?.23:.44)/cols
-        const y=t+(r()-.5)*(edge?.27:.45)/rows+(j===0||j===rows?0:lean*a)
-        vert.push(frame(x,y,-inset))
-      }
+      if(density<1.5)continue
       const strut=choice(r,wood?timber:iron)
-      for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
-        const idx=j*(cols+1)+i
-        const a=vert[idx],e=vert[idx+1],f=vert[idx+cols+2],g=vert[idx+cols+1]
-        // Soot in the cavities. Break a jagged plate loose at one corner
-        // and leave its pale raw edge, tie rods or buckled frame attached.
-        m.quad(a,e,f,g,dark)
-        const k=r()
-        if(k<.14)continue
-        const push=crimp*(.31+r()*.57)
-        const x=raise(mix(a,e,.02+r()*.084),push)
-        const y=raise(mix(e,f,r()*.27),push*.59)
-        const z=raise(mix(f,g,r()*.18),push+lip*r())
-        const t=raise(mix(g,a,.037+r()*.19),push*(.83+r()*.79))
-        const join=raise(mix(t,z,.18+r()*.56),lip*(r()-.34))
-        join[v]-=h/rows*(.04+r()*.23)
-        const color=k>.75?tint:choice(r,skin)
-        m.tri(x,y,join,color);m.tri(y,z,join,k<.43?choice(r,skin):color)
-        m.tri(x,join,t,color);m.quad(a,e,y,x,0x4f4943)
-        m.quad(y,e,f,z,choice(r,skin))
-        const under=raise(join,-lip)
-        m.quad(t,join,under,raise(t,-lip),rim)
-        m.quad(join,z,raise(z,-lip),under,rim)
-        if(end||k<.37)continue
-        const a1=raise(x,lip*.61),b1=raise(y,lip*.61)
-        const cross=raise(mix(a1,b1,.56),-lip*.58)
-        cross[v]-=.11
-        m.rod(a1,cross,.079,strut,4)
-        m.rod(cross,b1,.081,strut,4)
-        if(k>.68){
-          const top=raise(mix(z,y,.28),lip*.93)
-          m.rod(b1,top,.069,wood?rim:0x736e63,4)
-          if(!wood&&!brick){
-            const edge=mix(a1,b1,.47)
-            m.tri(b1,edge,mix(top,b1,.27),i%3?0x57747f:0xacc1c1)
-            m.tri(top,mix(top,b1,.28),mix(top,t,.45),0x96a8ab)
-          }
+      const bars=detail?clamp(Math.ceil(a/2.9),2,6):1
+      for(let j=0;j<bars;j++){
+        const k=(r()-.5)*.77,angle=(r()-.5)*.97
+        const from=-.47*a+r()*a*.31,to=a*(.13+r()*.355)
+        const lo=b*clamp(k-angle*.31,-.48,.48),hi=b*clamp(k+angle*.46,-.48,.48)
+        const start=frame(from,lo,-relief*.57),bend=frame((from+to)*.5,k*b,.11)
+        const end=frame(to,hi,.14-relief*r()*.47)
+        const radius=Math.min(.14,b*.093,wood?.084:r()*.11+.044)
+        m.rod(start,bend,radius,strut,4);m.rod(bend,end,radius,strut,4)
+        if(j===0&&!wood&&!brick){
+          // A bent mullion with a few smoke-blue teeth of safety glass.
+          const lower=frame(to*.79,hi-Math.min(b*.31,1.37)*cut,-relief*.13)
+          const other=frame((from+to)*.5,k*b-Math.min(b*.29,1.26)*cut,.14)
+          m.rod(end,lower,.056,0x797c79,4)
+          m.rod(bend,other,.051,0xbbb3a6,4)
+          m.rod(other,mix(other,lower,.71),.05,0x535d60,4)
+          m.tri(end,mix(end,lower,.89),mix(bend,end,.54),choice(r,glass))
+          m.tri(other,mix(other,bend,.91),mix(other,lower,.34),choice(r,glass))
+          m.tri(bend,mix(bend,other,.55),mix(bend,end,.34),choice(r,glass))
         }else if(detail){
-          const bent=raise(mix(t,join,.23),lip*2.79)
-          bent[v]-=.12+r()*.55
-          m.rod(t,bent,.031,strut,4)
-          m.rod(bent,raise(mix(bent,x,.27),lip),.027,strut,4)
+          const anchor=mix(bend,end,r()*.78)
+          const mid=frame(to*.67,hi*.92,.22+r()*.43)
+          const tip=frame(to*.56,hi-.27*cut,.16+r()*.25)
+          m.rod(anchor,mid,.022,strut,4);m.rod(mid,tip,.019,strut,4)
         }
       }
     }

@@ -136,6 +136,41 @@ function prepare(surface:Surface,b:Bounds,holes:Bounds[],shade:number){
 }
 
 const tones={concrete:0x877e72,steel:0x494746,timber:0x735139,masonry:0x855746,sheet:0x5c6468}
+// Visible support stays inside the same section used by rays and vehicles.
+function exposedPost(m:Batch,site:Site,x:number,y:number,z:number,size:V){
+  const [w,h,d]=size
+  const tint=tones[site.material],steel=site.material==='steel'
+  const r=seeded(Math.round(x*431+z*353+y*769))
+  if(w<.23||h<.52||site.material==='timber'){
+    m.box(x,y,z,w,h,d,tint)
+    return
+  }
+  const band=Math.min(.32,h*.12),toe=Math.min(.64,h*.22)
+  m.box(x,y,z,w,toe,d,steel?0x79736a:tint)
+  m.box(x,y+h-band,z,w,band,d,0x746d61)
+  if(steel){
+    // A weathered web, short gussets, flanges and exposed anchor plates.
+    m.box(x,y+toe,z,w*.17,h-toe,d*.94,0x453d37)
+    for(const k of [-1,1]){
+      m.box(x,y+toe,z+d*.43*k,w,h-toe,d*.14,r()<.5?0x68645d:0x594c44)
+      m.box(x,y+toe,z+d*.27*k,w*.97,.087,d*.34,0x886151)
+      for(const a of [-1,1]){
+        const u=x+w*.32*a
+        m.box(u,y+toe+.087,z+d*.26*k,.096,.07,.096,tint)
+        m.tri([x,y+toe,z+d*.28*k],[u,y+toe,z+d*.28*k],[x,y+toe+h*.18,z+d*.28*k],0x554a45)
+      }
+    }
+  }else{
+    m.box(x,y+toe,z,w*.96,h-toe,d*.96,tint)
+    for(const k of [-1,1]){
+      const u=x+w*k*.43
+      const at=y+toe+(h-toe)*r()*.54
+      const v=z+d*(r()-.5)*.44
+      m.rod([u,at,v],[x+w*k*.54,at+h*.17,v+d*.22],.024,0x4e443e,4)
+      m.tri([u,at,v],[x+w*k*.5,at+.07,v-d*.24],[u,at+h*.24,v],0xac9181)
+    }
+  }
+}
 function openBay(m:Batch,site:Site,b:Bounds,holes:Bounds[]){
   const [x,,z]=center(b),[w,h,d]=extent(b)
   const base=b.lo[1],cap=b.hi[1],wood=site.material==='timber'
@@ -266,7 +301,7 @@ export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,deta
   if(state?.bearings)for(const {p,size} of ledges(site,state)){
     const dx=p[0]-site.base[0],dz=p[2]-site.base[2],c=Math.cos(site.yaw),s=Math.sin(site.yaw)
     const x=dx*c-dz*s,z=dx*s+dz*c
-    shell.box(x,state.bearings.bottom,z,size[0],size[1],size[2],tones[site.material])
+    exposedPost(shell,site,x,state.bearings.bottom,z,size)
   }
   if(shell.count)pieces.add(shell.mesh(mat))
   return root

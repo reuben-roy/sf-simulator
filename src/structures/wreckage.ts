@@ -5,9 +5,10 @@ import {type V,type Debris,type State,whole,center,world,extent,materials,volume
 import {section,release,type Skin} from './facade'
 import {corners,oriented,streetCollider} from './rubble'
 import type {Collider} from '../buildings'
+import {ground,coveredByRoad,streetsAt,seeded} from '../terrain'
 
 type Model={root:T.Group;signature:string}
-type Instance={id:number;owner:string;model?:T.Group;slot?:number;wall?:Collider}
+type Instance={id:number;owner:string;model?:T.Group;slot?:number;chips?:number[];wall?:Collider}
 const signature=(s:State)=>s.top+'|'+s.damage.filter(v=>v[1]>=1).map(v=>v[0]).join('.')+'|'+(s.bearings?.points.length??0)
 const shades={concrete:0x86827c,masonry:0x956f5c,steel:0x55585c,timber:0xa48768,sheet:0x4b5155}
 
@@ -24,7 +25,7 @@ export class Wreckage{
   private privateMeshes=0
   constructor(private scene:T.Scene,air:Outdoors){
     this.paint=aggregate(air)
-    this.pool=new T.InstancedMesh(stoneChip(),this.paint,1024)
+    this.pool=new T.InstancedMesh(stoneChip(),this.paint,4096)
     this.pool.castShadow=true
     this.pool.count=0;this.pool.frustumCulled=false;this.pool.receiveShadow=true
     this.pool.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -44,6 +45,40 @@ export class Wreckage{
     root.rotation.y=site.yaw
     this.shells.set(site.id,{signature:sig,root})
     this.scene.add(root)
+  }
+  // Close the gap between coarse rigid bodies and the street with thin
+  // splinters around actual contact patches. They share the existing draw
+  // call and disappear with the parent, including when it wakes or unloads.
+  private scatter(p:Debris,wall:Collider,color:number){
+    const chips:number[]=[],pts=wall.points
+    const r=seeded(p.id*737+Math.round(p.p[2]*41))
+    const count=Math.min(61,Math.round(3.5*Math.sqrt(p.mass)))
+    const scratch=this.matrix
+    for(let i=0;i<count&&this.pool.count-this.free.length<3072;i++){
+      const k=Math.floor(r()*pts.length),u=pts[k],v=pts[(k+1)%pts.length]
+      const a=r(),angle=r()*6.283,t=r()
+      const spread=(.1+4.7*t*t)*Math.min(1,wall.r*.73)
+      const x=u[0]+(v[0]-u[0])*a+Math.sin(angle)*spread
+      const z=u[1]+(v[1]-u[1])*a+Math.cos(angle)*spread
+      const roads=streetsAt(x,z)
+      const y=ground(x,z)+(coveredByRoad(x,z,roads,0)?.067:coveredByRoad(x,z,roads,-3.1)?.169:.012)
+      const size=(.075+r()**2*.74)*(1.12-t*.79),beam=r()>.87
+      scratch.position.set(x,y+size*.088,z)
+      scratch.rotation.set((r()-.5)*.49,r()*6.28,(r()-.5)*.36,'YXZ')
+      scratch.scale.set(size*(beam?2.37:1.21),size*(.16+r()*.32),size*(beam?.19:.84))
+      scratch.updateMatrix()
+      const slot=this.free.pop()??this.pool.count++
+      this.pool.setMatrixAt(slot,scratch.matrix)
+      const tint=beam?0x544d45:i%3===0?color:i%5===0?0xc1b5a1:0x867d73
+      this.pool.setColorAt(slot,new T.Color(tint).multiplyScalar(.44+r()*.91))
+      chips.push(slot)
+    }
+    if(chips.length){this.pool.instanceColor!.needsUpdate=true;this.dirty=true}
+    return chips
+  }
+  private recycle(slot:number){
+    this.pool.setMatrixAt(slot,new T.Matrix4().makeScale(0,0,0))
+    this.free.push(slot);this.dirty=true
   }
   place(skin:Skin,p:Debris,eye:T.Vector3,addWall:(wall:Collider)=>void,eraseWall:(wall:Collider)=>void){
     const {site}=skin
@@ -78,6 +113,11 @@ export class Wreckage{
     }
     const box=oriented(p),vs=corners(box)
     const wall=streetCollider(vs)
+    if(!p.sleeping&&rec.chips){
+      for(const slot of rec.chips)this.recycle(slot)
+      rec.chips=undefined
+    }else if(!rec.chips&&p.sleeping&&wall&&p.mass>2&&site.kind==='building'&&
+      vs.some(([x,y,z])=>y<ground(x,z)+.4))rec.chips=this.scatter(p,wall,shades[site.material])
     if(wall&&rec.wall)Object.assign(rec.wall,wall)
     else if(wall){addWall(wall);rec.wall=wall}
     else if(rec.wall){eraseWall(rec.wall);rec.wall=undefined}
@@ -86,7 +126,7 @@ export class Wreckage{
   district(){for(const model of this.pieces.values())model.wall=undefined}
   finish(){
     if(this.dirty){this.pool.instanceMatrix.needsUpdate=true;this.dirty=false}
-    this.pool.visible=this.pieces.size>this.privateMeshes
+    this.pool.visible=this.pool.count>this.free.length
   }
   keep(sites:Set<string>,ids:Set<number>,remove:(wall:Collider)=>void){
     for(const [id,item] of this.shells)if(!sites.has(id)){
@@ -99,10 +139,8 @@ export class Wreckage{
     const rec=this.pieces.get(id)
     if(!rec)return
     if(rec.model){release(rec.model);this.privateMeshes--}
-    if(rec.slot!==undefined){
-      this.pool.setMatrixAt(rec.slot,new T.Matrix4().makeScale(0,0,0))
-      this.free.push(rec.slot);this.dirty=true
-    }
+    if(rec.slot!==undefined)this.recycle(rec.slot)
+    if(rec.chips)for(const slot of rec.chips)this.recycle(slot)
     if(rec.wall)remove(rec.wall)
     this.pieces.delete(id)
   }
