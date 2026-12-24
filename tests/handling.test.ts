@@ -73,6 +73,26 @@ test('wet pavement increases stopping distance and a loaded truck accelerates sl
   assert.equal(ev.gearbox!.gear,1)
   assert.ok(truck.gearbox!.gear>1)
 })
+test('street tires limit rear slip through a bend and settle promptly on release',()=>{
+  for(const body of Object.keys(bodies) as Body[])for(const wet of [false,true])for(const gas of [.26,1]){
+    for(const [speed,driftLimit,minHeading] of [[13.4,.26,18],[21,.37,14],[29.5,.58,12]]){
+      const v=car(speed,0,body)
+      let worst=0,travel=0
+      for(let i=0;i<132;i++){
+        const turn=i<72?1:0
+        const q=run(v,1/60,{gas:turn?gas:.18,turn,wet})
+        // Remove the yaw of the chassis about the rear axle from slip.
+        const lateral=Math.abs(q.side+q.omega*bodies[body].rear)
+        worst=Math.max(worst,Math.atan2(lateral,Math.max(1,v.speed)))
+        if(!turn)travel+=lateral/60
+        if(i===71)assert.ok(v.yaw*180/Math.PI>minHeading,body+' lost turn-in')
+      }
+      const description=body+' '+speed+' m/s '+(wet?'wet':'dry')
+      assert.ok(worst<.065,description+' slip '+worst)
+      assert.ok(travel<driftLimit,description+' drift '+travel)
+    }
+  }
+})
 test('handbrake locks the rear pair and steering recovers when released',()=>{
   const v=car(14)
   const q=run(v,.3,{turn:.6})

@@ -64,7 +64,10 @@ function control(v:VehicleState,q:CarState,input:DriveInput,near:Boundary[],dt:n
   // park, with the requested lateral force taking over at road speed.
   const gain=clamp((speed-3.5)/11,0,1)
   const manual=q.pressure*mix(.78+.22*Math.abs(q.pressure),1,gain*.5)
-  const command=.618/(1+speed*speed/(wheelbase*8.7))+.059
+  // A fixed minimum steering angle overdrives the front tires on fast
+  // bends, especially with short wheelbases. Ease it out above city speed.
+  const highSpeed=clamp((speed-19)/13,0,1)
+  const command=.618/(1+speed*speed/(wheelbase*8.7))+.059*(1-(input.wet?.32:.21)*highSpeed)
   const drift=Math.atan2(q.side,Math.max(speed,3.5))
   const rescue=v.speed>3?clamp(drift*.42-q.omega*.027,-.24,.24)*(1-.66*q.hand):0
   const desired=clamp(command*manual+rescue,-.654,.654)
@@ -137,6 +140,9 @@ function step(v:VehicleState,q:CarState,input:DriveInput,street:Pavement[],near:
   const hand=q.hand
   const brake=q.braking
   const grip=style.tires*(input.wet?.748:1.036)
+  // Street tires take a set earlier than rally tires on pavement. Blend
+  // out at parking speeds and during an intentional handbrake slide.
+  const streetBite=clamp((speed-5)/7,0,1)*(1-hand)
   const fast=q.gas>0
   const max=fast?style.limit:7.4
   const tractive=(fast?style.power:3.44)*q.gas*clamp(1.25-.84*speed/max,.19,1)
@@ -165,12 +171,15 @@ function step(v:VehicleState,q:CarState,input:DriveInput,street:Pavement[],near:
     w.slip+=(drift-w.slip)*(1-Math.exp(-dt*(28+Math.abs(along)*4.78)))
     const wear=Math.abs(w.slip)
     const peak=front?1:1.055-.847*hand
-    const corner=-traction*Math.tanh((front?12.1:14.1)*w.slip)*peak*(1-.22*clamp((wear-.169)*2.1,0,1))
-    // Combined slip. A locked rear wheel has little lateral grip left.
+    const bite=streetBite*clamp((w.traction-.7)/.3,0,1)
+    const stiffness=front?12.1+5.1*bite:14.1+8.3*bite
+    const corner=-traction*Math.tanh(stiffness*w.slip)*peak*(1-.22*clamp((wear-.169)*2.1,0,1))
+    // Combined slip ellipse. More lateral grip must not shorten a
+    // straight-line braking distance or unlock a stationary rear tire.
     const circle=Math.sqrt(corner*corner+torque*torque)
     const factor=circle>.0001?Math.min(1,traction/circle):0
     const long=torque*factor
-    const across=corner*factor
+    const across=corner*factor*(1+(input.wet?.24:.17)*bite)
     const a=long*cs-across*sn,b=long*sn+across*cs
     forward+=a;side+=b;moment+=w.z*b-w.x*a
     w.angle=steer
