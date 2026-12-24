@@ -200,6 +200,14 @@ export class Lens {
     this.screen.frustumCulled=false
     this.stage.add(this.screen)
   }
+  // Match the linear offscreen target used for gameplay. Compiling with
+  // the default framebuffer would request a different set of shaders.
+  prepare(object:T.Object3D,scene:T.Scene,camera:T.Camera){
+    const r=this.renderer,previous=r.getRenderTarget()
+    if(!this.direct)r.setRenderTarget(this.surface)
+    try{r.compile(object,camera,scene)}
+    finally{if(!this.direct)r.setRenderTarget(previous)}
+  }
   draw(scene:T.Scene,camera:T.PerspectiveCamera,lights:V[]=[],vehicle?:T.Group,inside=false,bike=false,cable=false) {
     const r=this.renderer
     if(this.direct){r.render(scene,camera);return}

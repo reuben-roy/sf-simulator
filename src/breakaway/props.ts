@@ -7,7 +7,7 @@ import type {Target} from './space'
 const safety:Finish=[0xf78436,.23], iron:Finish=[0x434d51,.5], ink:Finish=[0x1f2c32,.39]
 const zinc:Finish=[0x8c999e,.55], bone=0xe3dfcb
 const ring=(a:number,r:number,y:number):V=>[Math.sin(a)*r,y,Math.cos(a)*r]
-function tank(palette:Finishes,fine:boolean){
+function tank(palette:Finishes,fine:boolean,labelArt?:T.Texture){
   const root=new T.Group(),legs=new Form(),shell=new Form()
   const braces=6
   for(let i=0;i<braces;i++){
@@ -63,7 +63,7 @@ function tank(palette:Finishes,fine:boolean){
   }
   const barrel=shell.mesh(palette.paint,'reservoir')
   root.add(barrel)
-  const map=texture(c=>{
+  const map=labelArt??texture(c=>{
     const rand=seeded(375)
     c.fillStyle='#477575';c.fillRect(0,0,2048,512)
     for(let i=0;i<8200;i++){
@@ -93,7 +93,7 @@ function tank(palette:Finishes,fine:boolean){
     }
   },2048,512)
   const label=new T.Mesh(new T.CylinderGeometry(3.679,3.679,3.37,64,1,true,Math.PI/2),new T.MeshLambertMaterial({map}))
-  label.receiveShadow=true;label.position.y=3.4
+  label.name='reservoir lettering';label.receiveShadow=true;label.position.y=3.4
   root.add(label)
   return root
 }
@@ -177,15 +177,21 @@ function crate(palette:Finishes,freight:boolean){
 
 export function fixtures(palette:Finishes){
   const library=new Map<string,T.Group>()
-  function build(t:Target,distance:number){
-    const close=distance<108
-    const id=t.kind+(t.kind==='tank'?Number(close):'')
+  let labelArt:T.Texture|undefined
+  function load(kind:Target['kind'],close=true){
+    const id=kind+(kind==='tank'?Number(close):'')
     let source=library.get(id)
     if(!source){
-      source=t.kind==='tank'?tank(palette,close):t.kind==='turret'?turret(palette):crate(palette,t.kind==='freight')
+      if(kind==='tank'){
+        source=tank(palette,close,labelArt)
+        labelArt=(source.getObjectByName('reservoir lettering') as T.Mesh<T.BufferGeometry,T.MeshLambertMaterial>).material.map!
+      }else source=kind==='turret'?turret(palette):crate(palette,kind==='freight')
       library.set(id,source)
     }
-    const root=source.clone(true)
+    return source
+  }
+  function build(t:Target,distance:number){
+    const root=load(t.kind,distance<108).clone(true)
     root.position.set(t.x,t.bottom,t.z);root.rotation.y=t.yaw
     if(t.kind==='tank'){
       const support=root.getObjectByName('trestle')!
@@ -193,11 +199,12 @@ export function fixtures(palette:Finishes){
     }
     return root
   }
-  return {build,dispose(){
+  return {load,build,dispose(){
+    labelArt?.dispose()
     for(const g of library.values())g.traverse(o=>{
       if(o instanceof T.Mesh){
         o.geometry.dispose()
-        if(o.material!==palette.paint){o.material.map?.dispose();o.material.dispose()}
+        if(o.material!==palette.paint)o.material.dispose()
       }
     })
     library.clear()

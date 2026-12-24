@@ -7,7 +7,7 @@ import {motorWorks,wheelPose} from '../vehicles'
 import {photo} from '../pack'
 import {loadMotorpool,roadMotion} from '../motorpool'
 import {poseRoad} from '../traffic'
-import {bodies,parkedModel,streetColor} from '../lineup'
+import {bodies,models,parkedModel,streetColor} from '../lineup'
 import {prepareCast} from '../figures'
 import {buildings} from '../buildings'
 import {preparePaving} from '../paving'
@@ -75,6 +75,18 @@ export async function stage(canvas:HTMLCanvasElement){
   Object.assign(sun.shadow.camera,{left:-44,right:44,top:44,bottom:-44,near:1,far:260})
   sun.shadow.camera.updateProjectionMatrix()
   const lot=new Backlot(scene,mat)
+  lot.prime=function*(block){
+    // Start shader compilation while the previous block is still on screen.
+    // Buffer bounds are otherwise first computed together at shadow time.
+    yield
+    lens.prepare(block.area,scene,camera)
+    yield
+    for(const obj of block.area.children){
+      if(obj instanceof T.InstancedMesh)obj.computeBoundingSphere()
+      else if(obj instanceof T.Mesh&&!obj.geometry.boundingSphere)obj.geometry.computeBoundingSphere()
+      yield
+    }
+  }
   const objects=new Map<object,T.Group>()
   const carIDs=new Set<object>()
   let ride:T.Group|undefined
@@ -218,10 +230,31 @@ export async function stage(canvas:HTMLCanvasElement){
     }
     return lot.cast(camera.position,direction,280,gun?.key)
   }
+  // A quiet waterfront start has neither traffic nor rooftop props. Fold
+  // their first-use costs into spare frames before the first trip downtown.
+  function* warmStreet(){
+    const sign=props.load('tank',false)
+    yield
+    lens.prepare(sign,scene,camera)
+    yield
+    for(const kind of ['turret','freight','generator','tank'] as const){
+      props.load(kind)
+      yield
+    }
+    for(const detail of [false,true])for(const name of models){
+      const car=motors.make(name,streetColor(name,.41),detail)
+      if(!detail&&name===models[0])lens.prepare(car,scene,camera)
+      motors.release(car)
+      yield
+    }
+  }
+  const warm=warmStreet()
+  let prepared=false
   function draw(dt:number,car?:VehicleState){
     if(ride&&car?.body&&!reduce.matches)lens.shutter.expose(camera,ride,car.body,dt,Math.abs(car.speed))
     else lens.shutter.reset()
     lens.draw(scene,camera,lot.block.lights,ride)
+    if(!prepared&&dt<.029)prepared=!!warm.next().done
     if(dt<.001||dt>.15)return
     frameSum+=dt;frames++
     if(frameSum>2.2){

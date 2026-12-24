@@ -57,6 +57,7 @@ const carPad={}
 export class Backlot extends Space{
   parts:Parts=new Map()
   didInstall?:()=>void
+  prime?:(block:Block)=>Generator<undefined,void>
   wires=new Map<string,Section[]>()
   block!:Block
   center:XY=[Infinity,Infinity]
@@ -74,9 +75,14 @@ export class Backlot extends Space{
     if(!ref)this.labels.set(id,ref={})
     return ref
   }
+  private *district(x:number,z:number,parts:Parts){
+    const block=yield* growDistrict(x,z,this.materials,parts)
+    if(this.block&&this.prime)yield* this.prime(block)
+    return block
+  }
   private prepare(x:number,z:number):Stream{
     const parts:Parts=new Map()
-    return {x,z,parts,stage:growDistrict(x,z,this.materials,parts)}
+    return {x,z,parts,stage:this.district(x,z,parts)}
   }
   request(x:number,z:number){
     this.staging=this.prepare(x,z)
