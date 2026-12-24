@@ -159,8 +159,8 @@ async function play(touch){
       await travel(/South Park/,'roof')
       assert.notEqual((await state()).aim,'tank','water tower respawned in same run')
       assert.ok(+(await state()).score>=+lit.score)
-      await reset()
-      assert.ok(Number(await page.evaluate(k=>localStorage.getItem(k),record))>=+lit.score)
+      // An empty patch of sky remains after the tower falls. The hook should
+      // catch a reachable roof lip without making us reset or change scenes.
       await key('q')
       await mode('hook')
       await key('Space')
@@ -202,8 +202,26 @@ async function play(touch){
       await page.keyboard.down('r')
       try{await stunt('building')}finally{await page.keyboard.up('r')}
       await snap('collapse')
+      await page.locator('.bw-goal').filter({hasText:'All stunts complete'}).waitFor()
     }
     const last=await state()
+    if(!touch){
+      assert.equal(last.stunts,'tank,flight,building,fuel,turret,drive')
+      await reset()
+      assert.ok(Number(await page.evaluate(k=>localStorage.getItem(k),record))>=+last.score)
+      await key('h')
+      await page.locator('.bw-hidden').waitFor()
+      await key('h')
+      const download=page.waitForEvent('download')
+      await key('p')
+      const photo=await download
+      assert.match(photo.suggestedFilename(),/^Meanwhile-SF-Vale-\d+\.png$/)
+      await photo.saveAs(out+'/photo.png')
+      const {width:w,height:h}=await sharp(out+'/photo.png').metadata()
+      assert.ok(w*h>300000)
+      await page.mouse.click(width/2,height/2,{button:'right'})
+      await mode('hook')
+    }
     assert.deepEqual(await shelf(),saved)
     assert.deepEqual(await page.evaluate(()=>[...new Set(window.writes)]),[record])
     if(!touch){

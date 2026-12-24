@@ -63,6 +63,7 @@ export function stuntAudio(){
   let master:GainNode, wind:GainNode|undefined
   let enabled=true, paused=false, closed=false, active=false
   let pending:Promise<void>|undefined
+  let volleys=0
   let road:ReturnType<typeof roadAudio>|undefined
   try { enabled=localStorage.getItem('sf.sound')!=='off' } catch {}
   function prepare(){
@@ -71,8 +72,12 @@ export function stuntAudio(){
     const guard=ctx.createDynamicsCompressor()
     guard.threshold.value=-14
     guard.ratio.value=6
-    guard.attack.value=.004
-    guard.connect(ctx.destination)
+    guard.attack.value=.002
+    guard.release.value=.17
+    // Keep headroom for several close impacts landing on one audio tick.
+    const trim=ctx.createGain()
+    trim.gain.value=.74
+    guard.connect(trim).connect(ctx.destination)
     master=ctx.createGain()
     master.connect(guard)
     master.gain.value=0
@@ -114,7 +119,7 @@ export function stuntAudio(){
     mute(){ enabled=!enabled;wake();mix();return enabled },
     pause(value:boolean){paused=value;mix()},
     speed(v:number,car:VehicleState|undefined,wet:number){
-      if(ctx&&wind)wind.gain.setTargetAtTime(Math.min(3.4,.09+v*(car?.013:.061)),ctx.currentTime,.16)
+      if(ctx&&wind)wind.gain.setTargetAtTime(Math.min(4.8,.09+v*(car?.013:.087)),ctx.currentTime,.16)
       if(active)road?.(car,wet)
     },
     play(cue:Cue,gain=1,pitch=1,delay=0,pan=0){
@@ -128,6 +133,11 @@ export function stuntAudio(){
       }
       const src=ctx.createBufferSource(),mix=ctx.createGain(),pos=ctx.createStereoPanner()
       const [offset,duration]=cues[cue],start=ctx.currentTime+delay,end=start+duration/pitch
+      if(cue==='blast'){
+        gain/=Math.sqrt(1+.84*volleys)
+        volleys++
+        src.onended=()=>{volleys--}
+      }
       src.buffer=buffer
       src.playbackRate.value=pitch
       pos.pan.value=Math.max(-1,Math.min(1,pan))

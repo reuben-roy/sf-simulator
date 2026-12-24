@@ -19,9 +19,9 @@ export function effects(stage:Stage){
   const {lot,scene}=stage
   const fx=particles(scene,stage.air.uniforms.sunVector.value)
   const rand=seeded(129081)
-  const ongoing:Event[]=[],wreckage:T.Mesh[]=[]
+  const ongoing:Event[]=[],wreckage:{mesh:T.Mesh;parent?:object}[]=[]
   const ruinMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
-  const fire: {p:T.Vector3;life:number;age:number;next:number;size:number}[]=[]
+  const fire:{p:T.Vector3;life:number;age:number;next:number;size:number;parent?:object;base:number;fall:number}[]=[]
   let shake=0,slow=0
   function run(m:Motion){
     scene.add(m.root);ongoing.push({run:m,age:0})
@@ -32,9 +32,9 @@ export function effects(stage:Stage){
   }
   function scoreMark(t:Target,base:number){
     const mesh=remains(t,base,ruinMat)
-    scene.add(mesh);wreckage.push(mesh)
+    scene.add(mesh);wreckage.push({mesh,parent:t.parent})
     if(wreckage.length>140){
-      const oldest=wreckage.shift()!
+      const oldest=wreckage.shift()!.mesh
       oldest.removeFromParent();oldest.geometry.dispose()
     }
   }
@@ -106,6 +106,7 @@ export function effects(stage:Stage){
     const spin=(rand()-.5)*4+.3,side=rand()>.5?1:-1
     run({root,duration,advance(age){
       const v=clamp(age/duration,0,1)
+      if(t.parent&&lot.broken.has(t.parent))base=ground(t.x,t.z)
       const h=origin.y+speed.y*age-9.83*age*age
       const bounce=Math.max(0,Math.sin((age-.91)*9.2))*Math.exp(-Math.max(0,age-.87)*2)
       root.position.copy(origin).addScaledVector(speed,Math.min(age,1.47))
@@ -120,14 +121,22 @@ export function effects(stage:Stage){
   }
   function breakApart(t:Target,point:T.Vector3){
     const flat=ground(t.x,t.z)
-    const base=t.kind==='building'?flat:t.kind==='fuel'?flat+.18:t.deck??t.bottom
+    const unsupported=t.parent&&lot.broken.has(t.parent)
+    const base=t.kind==='building'||unsupported?flat:t.kind==='fuel'?flat+.18:t.deck??t.bottom
+    // An earlier blast may have left a scorch mark and debris on this roof.
+    // Clear them with their supporting slab. Let any burning debris fall.
+    if(t.kind==='building')for(let i=wreckage.length-1;i>=0;i--){
+      const {mesh,parent}=wreckage[i]
+      if(parent!==t.key)continue
+      mesh.removeFromParent();mesh.geometry.dispose();wreckage.splice(i,1)
+    }
     const hit=point.clone()
     const center=middle(t)
     const size=t.radius
     const shell=lot.parts.get(t.key)
     if(shell?.length)run(fracture(t,shell,hit,base))
     else tumble(t,base)
-    scoreMark(t,base)
+    if(!unsupported)scoreMark(t,base)
     if(t.kind==='tank'){
       burst(hit,.67)
       splash(center,base)
@@ -156,7 +165,7 @@ export function effects(stage:Stage){
       if(t.kind==='fuel'){
         for(let i=0;i<19;i++)fx.puff(center,radial(4+rand()*5,9+rand()*16),7+rand()*6,3.09,0,1,.121+rand()*.34)
       }
-      fire.push({p:center,life:8+rand()*8,age:0,next:0,size:scale})
+      fire.push({p:center,life:8+rand()*8,age:0,next:0,size:scale,parent:t.parent,base:flat+.44,fall:0})
     }
     if(!stage.reduce.matches&&t.kind!=='freight'&&t.kind!=='generator')slow=Math.max(slow,.155)
   }
@@ -172,6 +181,10 @@ export function effects(stage:Stage){
       const f=fire[i]
       f.age+=dt;f.next-=dt
       if(f.age>f.life){fire.splice(i,1);continue}
+      if(f.parent&&lot.broken.has(f.parent)){
+        f.fall+=dt*18
+        f.p.y=Math.max(f.base,f.p.y-f.fall*dt)
+      }
       if(f.next>0||f.p.distanceToSquared(stage.camera.position)>165**2)continue
       const k=f.size*clamp((f.life-f.age)*.38,.09,1)
       f.next=.138
@@ -182,7 +195,7 @@ export function effects(stage:Stage){
   }
   function reset(){
     for(const {run}of ongoing)run.dispose()
-    for(const w of wreckage){w.removeFromParent();w.geometry.dispose()}
+    for(const {mesh} of wreckage){mesh.removeFromParent();mesh.geometry.dispose()}
     fire.length=ongoing.length=wreckage.length=0
     fx.reset();shake=slow=0
   }
