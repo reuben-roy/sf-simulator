@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type {PaneStrike} from './structures/model'
 
-// Only actual hits get an entry. The key is the integer UV of a pane in
+// Only damaged panes get an entry. The key is the integer UV of a pane in
 // the original elevation. A clipped section can move and rotate and still
 // find its own crack in the same place. No extra mesh or per-pane body.
 const width=128,rows=32
@@ -19,6 +19,9 @@ export class PaneDamage {
       const i=((h+j)%(width*rows))*4
       const old=this.entries[i+1]
       if(old&&(old!==y||this.entries[i]!==x))continue
+      // A blast may already have removed a pane before the saved
+      // individual impacts for this district are restored.
+      if(old&&this.entries[i+3]>=1)return
       if(!old)this.count++
       if(broken&&this.entries[i+3]<1)this.broken++
       this.entries[i]=x
@@ -49,9 +52,17 @@ vec3 paneImpact(vec3 glass,vec3 inside,vec2 cell,vec2 q,vec2 edge,vec2 aa) {
     vec3 glint=mix(vec3(.14,.207,.239),vec3(.781,.925,1.),grain)*(1.-.63*darkness);
     float blur=max(.001,aa.y);
     if(mark.w>=1.){
-      float d=min(edge.x,edge.y)-.051*tooth-.014*grain;
+      // Vary the depth along the sash. Narrow points of glass catch the
+      // light on the broken edge, with the actual room visible behind.
+      float along=(edge.x<edge.y?q.y:q.x)*15.;
+      vec2 seed=cell+vec2(floor(along),q.x<q.y?4.:13.);
+      float a=bayHash(seed),b=bayHash(seed+vec2(1.,0.));
+      float remnant=mix(a*a,b*b,fract(along));
+      float d=min(edge.x,edge.y)-.013-.118*remnant-.016*(grain-.33);
       vec3 room=inside*.83+vec3(.006,.009,.012);
-      return mix(mix(glass,glint,.48*tooth),room,smoothstep(.008-blur,.008+blur,d));
+      vec3 shard=glass*mix(.66,1.13,a)+glint*(.035+.19*a*b);
+      vec3 broken=mix(shard,room,smoothstep(-blur,blur,d));
+      return mix(broken,glint,lineAA(d,.0028,blur)*(.29+.58*grain));
     }
     float r=radius+.027*sin(angle*5.)+.011*cos(angle*9.);
     float beam=abs(sin(angle*6.+sin(angle*9.)*.42+sin(radius*31.)*.155));

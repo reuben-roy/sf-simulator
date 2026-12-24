@@ -50,7 +50,7 @@ export function aftermath(scene:T.Scene,city:Incidents,air:Outdoors){
       const skin=capture(site,segments,prop)
       hide(segments)
       sites.add(id);local.set(id,skin)
-      visuals.shell(skin,state)
+      visuals.shell(skin,state,area.reflections.panes)
       for(const b of [...standing(site,state),...postBounds(state)]){
         const wall=streetCollider(corners(cuboid(site,b)))
         if(wall)pile.push(wall)

@@ -83,7 +83,7 @@ export async function destruction(stage:Stage,listen:Listen){
     const skin=skinFor(data,t)
     stage.discard(t.key)
     lot.reshape(t,site,state)
-    visuals.shell(skin,state)
+    visuals.shell(skin,state,lot.block.reflections.panes)
     cut.set(site.id,signature)
     stage.renderer.shadowMap.needsUpdate=true
   }
@@ -112,7 +112,7 @@ export async function destruction(stage:Stage,listen:Listen){
       const skin=rec.state.top>0?capture(rec.site,parts):undefined
       hide(parts)
       if(lot.wires.has(id))hide(lot.wires.get(id)!)
-      if(skin){visuals.shell(skin,rec.state);sites.add(id)}
+      if(skin){visuals.shell(skin,rec.state,lot.block.reflections.panes);sites.add(id)}
     }
     for(const data of shelf.near(...lot.center,540)){
       if(data.panes)for(const pane of data.panes)lot.block.reflections.panes.write(pane)

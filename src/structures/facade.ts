@@ -3,9 +3,9 @@ import {Batch,type Section} from '../geometry'
 import {wallStyle} from '../curtain-wall'
 import {seeded} from '../terrain'
 import {type Site,type V,type Bounds,type State,type PaneStrike,local,whole,center,extent,clamp,isPost} from './model'
-import {damageCells} from './lattice'
-import {ledges} from './shapes'
+import {ledges,standing,openings} from './shapes'
 import {ruins} from './scrap'
+import {openBay,brokenDeck} from './cutaway'
 
 type Surface={material:T.Material;triangles:Float32Array;boxes:Float32Array}
 export type Skin={site:Site;surfaces:Surface[];prop?:T.Object3D}
@@ -52,6 +52,13 @@ export function capture(site:Site,panels:Section[],prop?:T.Object3D):Skin{
   return {site,surfaces,prop:model}
 }
 
+function paneBounds(row:number){
+  const design=wallStyle(row),metal=design<3
+  const width=metal?.481:design===4||design===5?.419:.359
+  const y=metal?.536:.52,h=metal?design===1?.355:.411:design===4||design===5?.383:.37
+  return [width,y-h,y+h]
+}
+
 // Recover the original bay at a surface hit. The first triangle of each
 // curtain-wall quad runs across the base, then straight up the jamb.
 export function paneAt(skin:Skin,hit:V):PaneStrike|undefined{
@@ -68,9 +75,8 @@ export function paneAt(skin:Skin,hit:V):PaneStrike|undefined{
       const s=t[i+9]+side*(t[i+stride+9]-t[i+9])
       const r=t[i+10]+(y-bottom)/height*(t[i+2*stride+10]-t[i+10])
       const column=Math.floor(s),row=Math.floor(r),u=s-column,v=r-row
-      const design=wallStyle(row),metal=design<3
-      const width=metal?.481:design===4||design===5?.419:.359
-      if(Math.abs(u-.5)>width||Math.abs(v-(metal?.536:.52))>(metal?design===1?.355:.411:.37))continue
+      const [width,low,high]=paneBounds(row)
+      if(Math.abs(u-.5)>width||v<low||v>high)continue
       return [column,row,u,v,0]
     }
   }
@@ -93,7 +99,33 @@ function intersects(boxes:Float32Array,offset:number,b:Bounds){
   for(let j=0;j<3;j++)if(boxes[offset+j]>b.hi[j]||boxes[offset+j+3]<b.lo[j])return false
   return true
 }
-function opening(poly:Polygon,gap:Bounds){
+// Keep the original window grid on the clipped triangles. Only the
+// remnants of panes cut through the glass itself lose their reflection.
+function tornPanes(poly:Polygon,marks:PaneStrike[]){
+  if(poly.length<3||poly[0][10]>-3000)return
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const a=poly[i],b=poly[j]
+    const u=Math.min(a[9],b[9]),v=Math.min(a[10],b[10])
+    const w=Math.max(a[9],b[9]),h=Math.max(a[10],b[10])
+    // Ignore the diagonal between the two triangles of the intact wall.
+    const vertical=w-u<=.001,horizontal=h-v<=.001
+    if(vertical===horizontal)continue
+    for(let row=Math.floor(v);row<=h;row++){
+      const [half,low,high]=paneBounds(row)
+      if(h<=row+low||v>=row+high)continue
+      for(let x=Math.floor(u);x<=w;x++){
+        if(w<=x+.5-half||u>=x+.5+half)continue
+        marks.push([x,row,.5,.5,1])
+      }
+    }
+  }
+}
+
+class Cut extends T.Group {
+  readonly torn:PaneStrike[]=[]
+}
+
+function opening(poly:Polygon,gap:Bounds,marks?:PaneStrike[]){
   const out:Polygon[]=[]
   for(const d of [1,0,2]){
     const under=clip(poly,d,gap.lo[d],-1)
@@ -104,6 +136,7 @@ function opening(poly:Polygon,gap:Bounds){
     poly=clip(poly,d,gap.hi[d],-1)
     if(poly.length<3)break
   }
+  if(marks)tornPanes(poly,marks)
   return out
 }
 function edges(site:Site,b:Bounds):Bounds{
@@ -115,7 +148,7 @@ function edges(site:Site,b:Bounds):Bounds{
   }
   return {lo,hi}
 }
-function prepare(surface:Surface,b:Bounds,holes:Bounds[],shade:number){
+function prepare(surface:Surface,b:Bounds,holes:Bounds[],shade:number,marks?:PaneStrike[]){
   const {triangles:a,boxes,material}=surface
   const coords:number[]=[],colors:number[]=[],normals:number[]=[],uv:number[]=[]
   function emit(v:ArrayLike<number>,i=0){
@@ -142,11 +175,14 @@ function prepare(surface:Surface,b:Bounds,holes:Bounds[],shade:number){
     let tri:Polygon=Array.from({length:3},(_,k)=>Array.from(a.subarray(i+k*stride,i+(k+1)*stride)))
     for(let d=0;d<3&&tri.length>=3;d++){
       if(boxes[j+d]<b.lo[d])tri=clip(tri,d,b.lo[d],1)
-      if(boxes[j+d+3]>b.hi[d])tri=clip(tri,d,b.hi[d],-1)
+      if(boxes[j+d+3]>b.hi[d]){
+        tri=clip(tri,d,b.hi[d],-1)
+        if(marks&&d===1)tornPanes(tri,marks)
+      }
     }
     if(tri.length<3)continue
     let polygons=[tri]
-    for(const gap of holes)if(intersects(boxes,j,gap))polygons=polygons.flatMap(p=>opening(p,gap))
+    for(const gap of holes)if(intersects(boxes,j,gap))polygons=polygons.flatMap(p=>opening(p,gap,marks))
     for(const p of polygons)for(let t=1;t<p.length-1;t++){emit(p[0]);emit(p[t]);emit(p[t+1])}
   }
   if(!coords.length)return
@@ -196,61 +232,7 @@ function exposedPost(m:Batch,site:Site,x:number,y:number,z:number,size:V){
     }
   }
 }
-function openBay(m:Batch,site:Site,b:Bounds,holes:Bounds[]){
-  const [x,,z]=center(b),[w,h,d]=extent(b)
-  const base=b.lo[1],cap=b.hi[1],wood=site.material==='timber'
-  const seed=seeded(Math.round(x*417+z*983+base*593))
-  const frame=wood?0x473123:0x3b3834,brick=tones[site.material]
-  const blocked=(u:number,y:number,v:number)=>Math.abs(u)<site.size[0]/2&&Math.abs(v)<site.size[2]/2&&
-    !holes.some(g=>u>g.lo[0]&&u<g.hi[0]&&v>g.lo[2]&&v<g.hi[2]&&y>=g.lo[1]&&y<=g.hi[1])
-  // Finish only the faces adjacent to surviving bays. Cars and people
-  // can see and move through the same void the collision solver cut out.
-  const y=(base+cap)*.5
-  if(blocked(x,base-.02,z))m.box(x,base-.05,z,w,.077,d,0x514d47)
-  if(blocked(x,cap+.02,z)){
-    m.box(x,cap-.11,z,w,.136,d,0x393633)
-    for(const i of [-1,0,1])m.box(x+i*w*.33,cap-.22,z,.118,.136,d,frame)
-  }
-  for(const axis of [0,1]){
-    const half=(axis?d:w)*.5,span=axis?w:d
-    for(const sign of [-1,1]){
-      const at=(u:number,v:number,inset=0):V=>axis?[x+u,v,z+(half-inset)*sign]:[x+(half-inset)*sign,v,z+u]
-      const point=at(0,y,-.025)
-      if(blocked(...point)){
-        const [a,,c]=at(0,y,-.05)
-        m.box(a,base,c,axis?span:.1,h,axis?.1:span,wood?0x533e2f:0x45413d)
-        for(let j=0;j<5;j++){
-          const [u,,v]=at((j-2)*span/5,y,.036)
-          m.box(u,base+.07,v,axis?.09:.075,h-.16,axis?.075:.09,j%2?frame:0x282827)
-        }
-        continue
-      }
-      if(Math.abs(point[axis?2:0])<(site.size[axis?2:0]/2))continue
-      // Uneven breaks along the lip, sheared ties and folded flashing.
-      for(let j=0;j<8;j++){
-        const i=span*(j/8-.5),k=i+span/8
-        const a=at(i,cap-.06,-.027),e=at(k,cap-.1,-.02),q=at(i+span/16,cap-.14-.45*seed(),seed()*.3)
-        m.tri(a,e,q,j%2?brick:0x73685b);m.tri(e,at(k,cap-.16,.75),q,frame)
-        if(seed()>.44){
-          const r=at(i,cap-.15-seed()*.52,.23)
-          m.rod(at(i,cap+.04,.15),r,.023,frame,4)
-          m.rod(r,at(i+.06+seed()*.19,r[1]-.12-seed()*.45,.16),.02,frame,4)
-        }
-      }
-      const lean=seed()>.5?1:-1
-      const a=at(lean*span*.43,base+.06,.23)
-      const e=at(lean*span*.23,base+h*(.38+seed()*.32),.53)
-      m.rod(a,e,wood?.09:.12,frame,5)
-      for(const u of [-.062,.062])m.rod([e[0]+u,e[1],e[2]],at(lean*span*(.16+u),e[1]+.27,.47),.023,brick,4)
-      for(let j=0;j<12;j++){
-        const [u,,v]=at((seed()-.5)*span,base,seed()*.88)
-        const r=.045+.24*seed(),a=seed()*Math.PI
-        m.box(u,base+.036,v,r,.025+.67*r,r*1.35,j%2?brick:0x6a645c,Math.cos(a),Math.sin(a))
-      }
-    }
-  }
-}
-function exposed(m:Batch,s:Site,b:Bounds,loose:boolean,detail:boolean){
+function exposed(m:Batch,s:Site,b:Bounds,detail:boolean){
   const [x,,z]=center(b),[w,h,d]=extent(b)
   if(Math.min(w,h,d)<.045)return
   const rng=seeded(Math.floor(1339+x*71+z*237+b.lo[1]*97))
@@ -259,13 +241,13 @@ function exposed(m:Batch,s:Site,b:Bounds,loose:boolean,detail:boolean){
   const y=b.lo[1],thickness=Math.min(.28,d*.11,w*.11)
   // Show fractured floor plates, recessed interiors and exposed ties on
   // cut faces. Keep exterior trim and glazing clear of the interior mesh.
-  m.box(x,y+skin*.4,z,w*(loose?.59:.86),Math.max(.08,h-skin),d*(loose?.59:.86),loose?0x423f3d:0x282828)
+  m.box(x,y+skin*.4,z,w*.59,Math.max(.08,h-skin),d*.59,0x423f3d)
   const floors=clamp(Math.round(h/3.85),1,detail?9:2)
   for(let j=0;j<=floors;j++){
     const at=y+(h-skin)*j/floors
     const offset=detail?rng()*.15:0
     m.box(x+offset,at,z-offset,w*(.86+.115*rng()),skin,d*(.89+.093*rng()),j%2?ash:0x78716b)
-    if(detail&&loose)for(const side of [-1,1]){
+    if(detail)for(const side of [-1,1]){
       m.box(x+w*side*.383,at-.08,z,.28,.31,d*.855,0x393835)
       m.box(x,at-.09,z+d*side*.376,w*.869,.29,.25,0x414344)
       for(let i=-1;i<=1;i++){
@@ -293,14 +275,14 @@ function exposed(m:Batch,s:Site,b:Bounds,loose:boolean,detail:boolean){
 // with the intact city, geometry is private to the cut.
 export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,detail=true,generation=0,compact:boolean|'buckled'=false){
   const {site}=skin
-  const root=new T.Group(),pieces=new T.Group(),shell=new Batch()
-  const holes=state?.damage.length?damageCells(site,state).filter(g=>g.loss>=1).map(g=>g.bounds):[]
+  const root=new Cut(),pieces=new T.Group(),shell=new Batch()
+  const holes=openings(site,state)
   const mid=center(bounds)
   pieces.position.set(-mid[0],-mid[1],-mid[2]);root.add(pieces)
   if(bounds.hi[1]>.01){
-    const frame=edges(site,bounds)
+    const frame=edges(site,bounds),cuts=holes.map(b=>edges(site,b))
     if(compact!==true)for(const source of skin.surfaces){
-      const part=prepare(source,frame,holes.map(b=>edges(site,b)),state?1:compact==='buckled'?.63:Math.max(.68,.96-generation*.104))
+      const part=prepare(source,frame,cuts,state?1:compact==='buckled'?.63:Math.max(.68,.96-generation*.104),state?root.torn:undefined)
       if(part)pieces.add(part)
     }
     if(skin.prop&&!generation){
@@ -310,18 +292,23 @@ export function section(skin:Skin,bounds:Bounds,mat:T.Material,state?:State,deta
     }
     const house=site.kind==='building'
     if(house){
-      if(!state||state.top<site.size[1]||!skin.surfaces.length){
+      // Use the surviving collision volumes for both the ceiling of a
+      // blasted room and the roof exposed when the upper floors fall.
+      const solids=holes.length?standing(site,state,holes):[bounds]
+      if(!state){
         if(generation||compact)ruins(shell,site,bounds,detail,!!compact)
-        else if(!state||!skin.surfaces.length)exposed(shell,site,bounds,true,detail)
-        else {
-          const cap={lo:[...bounds.lo] as V,hi:bounds.hi}
-          cap.lo[1]=Math.max(0,cap.hi[1]-.38)
-          exposed(shell,site,cap,false,detail)
+        else exposed(shell,site,bounds,detail)
+      }else{
+        if(!skin.surfaces.length){
+          for(const part of solids)exposed(shell,site,part,detail)
+        }else if(state.top<site.size[1]){
+          for(const part of solids)if(part.hi[1]===state.top)brokenDeck(shell,site,part,detail)
         }
+        // Preserve every opening. Limit the extra wall details on extensive cuts.
+        holes.forEach((gap,i)=>openBay(shell,site,gap,solids,state.top,detail&&i<12))
       }
-      for(const gap of holes)openBay(shell,site,gap,holes)
     }else if(generation&&!isPost(site))ruins(shell,site,bounds,detail,!!compact)
-    else if(!pieces.children.length)exposed(shell,site,bounds,true,detail)
+    else if(!pieces.children.length)exposed(shell,site,bounds,detail)
   }
   if(state?.bearings)for(const {p,size} of ledges(site,state)){
     const dx=p[0]-site.base[0],dz=p[2]-site.base[2],c=Math.cos(site.yaw),s=Math.sin(site.yaw)

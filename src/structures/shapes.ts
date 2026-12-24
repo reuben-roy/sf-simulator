@@ -1,5 +1,5 @@
 import {type Bounds,type Site,type State,type GroundTile,type V,type Q,extent,center,world,whole,scale,yawQ,norm,isPole} from './model'
-import {buildLayout,damageCells} from './lattice'
+import {damageCells} from './lattice'
 import type {Cuboid} from './rigid'
 
 export function cuboid(s:Site,b:Bounds):Cuboid{
@@ -47,7 +47,10 @@ export function subtract(body:Bounds,gap:Bounds){
   }
   return fragments
 }
-export function standing(s:Site,state?:State):Bounds[]{
+export function openings(s:Site,state?:State){
+  return state?.damage.length?damageCells(s,state).filter(c=>c.loss>=1).map(c=>c.bounds):[]
+}
+export function standing(s:Site,state?:State,holes?:Bounds[]):Bounds[]{
   const top=state?.top??s.size[1]
   if(top<=.01)return []
   if(s.clearance&&s.piers){
@@ -64,11 +67,7 @@ export function standing(s:Site,state?:State):Bounds[]{
     const w=s.portal/2
     boxes=subtract(boxes[0],{lo:[-w,0,-s.size[2]],hi:[w,top-4,s.size[2]]})
   }
-  if(state?.damage.length){
-    const grid=buildLayout(s)
-    for(const {bounds,loss} of damageCells(s,state,grid))if(loss>=1)
-      boxes=boxes.flatMap(b=>subtract(b,bounds))
-  }
+  for(const gap of holes??openings(s,state))boxes=boxes.flatMap(b=>subtract(b,gap))
   return boxes
 }
 export function postBounds(state:State):Bounds[]{

@@ -55,6 +55,8 @@ Choose **Menu → Breakaway · Play as Vale**. Only Vale carries the stunt gear.
 
 Press **B** to cycle weapons, or tap one of the three silhouettes above **Fire**. Hold **Fire** to keep shooting through automatic reloads. Each weapon keeps its own ammunition when you switch. The mounted turret still needs **E** and counts separately toward the six stunts.
 
+A blast through the roof exposes the surviving floor. You can grapple down through the opening. Windows crossed by the cut shatter along their frames, while panes on the next bay can stay intact.
+
 ### Aftershock
 
 **[Bring down a tower at Breakwater Yard](https://sf-simulator.explosion.fun/?scene=breakaway&start=yard).** Press **G** once to aim near one side of the foundation. Hold **R** for about a second and a half, then press **V** to watch from across the yard. On a phone, tap **Next target** once, hold **Fire** for about a second and a half, then tap **Wide view**. The camera follows the falling floors until you move, aim or fire. Try the opposite side on a fresh run. A tower can lean, hit a roof, shear off a section and keep falling.

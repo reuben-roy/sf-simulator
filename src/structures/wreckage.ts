@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {type Outdoors} from '../outdoors'
+import type {Outdoors} from '../outdoors'
+import type {PaneDamage} from '../glazing-damage'
 import {aggregate,stoneChip} from './scrap'
 import {type V,type Debris,type State,whole,center,world,extent,materials,volume} from './model'
 import {section,release,type Skin} from './facade'
@@ -7,7 +8,7 @@ import {corners,oriented,streetCollider} from './rubble'
 import type {Collider} from '../buildings'
 import {ground,coveredByRoad,streetsAt,seeded} from '../terrain'
 
-type Model={root:T.Group;signature:string}
+type Model={root:ReturnType<typeof section>;signature:string}
 type Instance={id:number;owner:string;model?:T.Group;slot?:number;chips?:number[];wall?:Collider}
 const signature=(s:State)=>s.top+'|'+s.damage.filter(v=>v[1]>=1).map(v=>v[0]).join('.')+'|'+(s.bearings?.points.length??0)
 const shades={concrete:0x86827c,masonry:0x956f5c,steel:0x55585c,timber:0xa48768,sheet:0x4b5155}
@@ -32,19 +33,24 @@ export class Wreckage{
     this.pool.name='Broken masonry'
     this.scene.add(this.pool)
   }
-  shell(skin:Skin,state:State){
+  shell(skin:Skin,state:State,panes:PaneDamage){
     const {site}=skin
-    const prior=this.shells.get(site.id)
+    let model=this.shells.get(site.id)
     const sig=signature(state)
-    if(prior?.signature===sig)return
-    if(prior)release(prior.root)
-    const bounds=whole(site,0,state.top)
-    const root=section(skin,bounds,this.paint,state)
-    root.userData.supports=site.id
-    root.position.fromArray(world(site,center(bounds)))
-    root.rotation.y=site.yaw
-    this.shells.set(site.id,{signature:sig,root})
-    this.scene.add(root)
+    if(model?.signature!==sig){
+      if(model)release(model.root)
+      const bounds=whole(site,0,state.top)
+      const root=section(skin,bounds,this.paint,state)
+      root.userData.supports=site.id
+      root.position.fromArray(world(site,center(bounds)))
+      root.rotation.y=site.yaw
+      model={signature:sig,root}
+      this.shells.set(site.id,model)
+      this.scene.add(root)
+    }
+    // The district gets a new reflection texture even when the clipped
+    // meshes are reused. Reapply the marks to it as the block streams in.
+    for(const pane of model.root.torn)panes.write(pane)
   }
   // Close the gap between coarse rigid bodies and the street with thin
   // splinters around actual contact patches. They share the existing draw
