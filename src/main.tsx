@@ -2190,8 +2190,11 @@ function Game() {
     </div>
   )
 }
-const sceneAtBoot=new URLSearchParams(location.search).get('scene')
-const stunt=sceneAtBoot==='breakaway'||(!sceneAtBoot&&edition==='11-breakaway')
+const bootOptions=new URLSearchParams(location.search)
+// The downloadable stunt edition changes the default only. Existing
+// links to a life, a saved run or an address still go to the regular city.
+const lifeLink=['as','continue','choose','to','view'].some(key=>bootOptions.has(key))
+const stunt=bootOptions.get('scene')==='breakaway'||(edition==='11-breakaway'&&!bootOptions.has('scene')&&!lifeLink)
 render(stunt?<Breakaway/>:<Game />, document.getElementById('app')!)
 if (document.getElementById('footprints')?.dataset.src)
   void buildings().catch(() => {
