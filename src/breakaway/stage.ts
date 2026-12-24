@@ -109,8 +109,7 @@ export async function stage(canvas:HTMLCanvasElement){
     width=canvas.clientWidth||window.innerWidth;height=canvas.clientHeight||window.innerHeight
     camera.aspect=width/Math.max(height,1)
     camera.updateProjectionMatrix()
-    renderer.setPixelRatio(Math.min(quality,Math.sqrt(3.3e6/(width*height))))
-    renderer.setSize(width,height,false)
+    renderer.setDrawingBufferSize(width,height,Math.min(quality,Math.sqrt(3.3e6/(width*height))))
   }
   resize()
 
@@ -269,11 +268,7 @@ export async function stage(canvas:HTMLCanvasElement){
   }
   const warm=warmStreet()
   let prepared=false
-  function draw(dt:number,car?:VehicleState){
-    if(ride&&car?.body&&!reduce.matches)lens.shutter.expose(camera,ride,car.body,dt,Math.abs(car.speed))
-    else lens.shutter.reset()
-    lens.draw(scene,camera,lot.block.lights,ride)
-    if(!prepared&&dt<.029)prepared=!!warm.next().done
+  function adapt(dt:number){
     if(dt<.001||dt>.15)return
     frameSum+=dt;frames++
     if(frameSum>2.2){
@@ -282,6 +277,15 @@ export async function stage(canvas:HTMLCanvasElement){
       if(Math.abs(q-quality)>.018){quality=q;resize()}
       frameSum=frames=0
     }
+  }
+  function draw(dt:number,car?:VehicleState){
+    // Resizing clears the canvas. The new buffer must receive this frame
+    // before the browser composites the world underneath the HUD.
+    adapt(dt)
+    if(ride&&car?.body&&!reduce.matches)lens.shutter.expose(camera,ride,car.body,dt,Math.abs(car.speed))
+    else lens.shutter.reset()
+    lens.draw(scene,camera,lot.block.lights,ride)
+    if(!prepared&&dt<.029)prepared=!!warm.next().done
   }
   function dispose(){
     vehicle()
