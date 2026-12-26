@@ -79,6 +79,7 @@ import { distantCity } from './skyline'
 import * as T from 'three'
 import { makeFigure, prepareCast } from './figures'
 import {lookDrag} from './look'
+import {WalkingCamera,lookDelay} from './walking-camera'
 import {clipFacade} from './window-clip'
 import type {ShopDoor,Doorway} from './pathways'
 import {atCounter} from './food-fronts'
@@ -308,7 +309,13 @@ export async function explore(
   avatar.root.traverse((o) => (o.castShadow = false))
   let firstPerson=true, headPitch=.07, headHeight=0, bob=0
   let lastReach=Infinity
-  function switchCamera(){ firstPerson=!firstPerson; headPitch=.07;resize() }
+  const walkingCamera = new WalkingCamera()
+  function switchCamera(){
+    walkingCamera.reset()
+    firstPerson=!firstPerson
+    headPitch=.07
+    resize()
+  }
   let pickupMix=0
   let conversationMix = 0,
     rotation = 0,
@@ -530,7 +537,8 @@ export async function explore(
     if(!force&&time-lastSave<1.4)return
     lastSave=time
     const w=inputs().world
-    const state:StoredPosition={lead:id,place:locKey,step:w.step,x,z,yaw,eyes:firstPerson,route:inputs().guide,mode:ride?.mode??'foot',metre:ride?.metres??0}
+    const heading=!ride&&!firstPerson&&walkingCamera.following?rotation:yaw
+    const state:StoredPosition={lead:id,place:locKey,step:w.step,x,z,yaw:heading,eyes:firstPerson,route:inputs().guide,mode:ride?.mode??'foot',metre:ride?.metres??0}
     const car=ride??parked
     const rental=car?.rental
     if(rental)state.rental={p:[...rental.p],angle:rental.angle,seed:rental.seed,series:rental.series}
@@ -618,6 +626,7 @@ export async function explore(
       headPitch=.141
     }
     rotation=yaw
+    walkingCamera.reset()
     forgetKeys()
     resize()
     hud.transport('foot')
@@ -649,6 +658,7 @@ export async function explore(
     yaw=door.yaw+(side||1)*(firstPerson?1.224:1.479)
     headPitch=.074
     tilt=.163
+    walkingCamera.reset(tilt)
     rotation=avatar.root.rotation.y=door.yaw
     lastHUD=-1
     checkpoint(true)
@@ -761,9 +771,10 @@ export async function explore(
   function rotate(v: number) {
     if(ride){
       pan=firstPerson?T.MathUtils.clamp(pan+v,-2.33,2.33):Math.atan2(Math.sin(pan+v),Math.cos(pan+v))
-      returnLook=time+1.45
+      returnLook=time+lookDelay
       return
     }
+    if(!firstPerson)walkingCamera.turn(v,time)
     yaw += v
     goal = null
   }
@@ -1121,6 +1132,7 @@ export async function explore(
       headPitch=.074
       parked=keep
     }
+    walkingCamera.reset(tilt)
     resize()
     targetStop = 0.43
 
@@ -1242,7 +1254,11 @@ export async function explore(
       drag.y = e.clientY
       drag.dist += Math.abs(dx) + Math.abs(dy)
     }
-  const endLook=(e:PointerEvent)=>{if(e.pointerId===drag.id)drag.id=-1}
+  const endLook=(e:PointerEvent)=>{
+    if(e.pointerId!==drag.id)return
+    if(!ride&&!firstPerson&&drag.dist>6)walkingCamera.turn(0,time)
+    drag.id=-1
+  }
   for(const surface of [canvas,hud.marker]){
     surface.addEventListener('pointerdown',beginLook,{signal})
     surface.addEventListener('pointermove',turnLook,{signal})
@@ -1254,7 +1270,7 @@ export async function explore(
     'pointerup',
     (e) => {
       if (drag.id !== e.pointerId) return
-      drag.id = -1
+      endLook(e)
       if(drag.dist<=6&&clean()){hide();return}
       if (drag.dist > 6||ride) return
       const r = canvas.getBoundingClientRect()
@@ -1737,14 +1753,22 @@ export async function explore(
       lastHUD = -1
     }
     const down = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
-    if(!ride)yaw += Number(keys.has('KeyQ')) * dt * 1.54
+    const walkingView=!ride&&!firstPerson&&!live.flight&&!live.scope&&!live.chase
+    if(!ride&&keys.has('KeyQ')){
+      const turn=dt*1.54
+      if(walkingView)walkingCamera.turn(turn,time)
+      yaw+=turn
+    }
     let forward =
         down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown') + stick[1],
       right = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + stick[0]
-    let vx = Math.sin(yaw) * forward - Math.cos(yaw) * right,
-      vz = Math.cos(yaw) * forward + Math.sin(yaw) * right
+    const bearing=walkingView?walkingCamera.movementYaw(yaw,forward,right,!!(stick[0]||stick[1])):yaw
+    let vx = Math.sin(bearing) * forward - Math.cos(bearing) * right,
+      vz = Math.cos(bearing) * forward + Math.sin(bearing) * right
     if (forward || right) goal = null
     if(approach&&goal!==approach.p)approach=undefined
+    const framedWalk=!!goal&&(!!approach||goal===lodging?.p||goal===prizeDoor||goal===walkingToStop)
+    if(framedWalk)walkingCamera.reset()
     if(approach){
       const {p,door,last}=approach
       const d=distance([x,z],p)
@@ -1883,6 +1907,7 @@ export async function explore(
       moving = x !== ox || z !== oz
       phase += Math.hypot(x - ox, z - oz) * 3.35
       rotation = Math.atan2(vx, vz)
+      if(walkingView&&!framedWalk)walkingCamera.following=true
       if (!preparing && distance(center, [x, z]) > 54) {
         preparing = { center: [x, z], stage: growDistrict(x, z, mat,damage?new Map():undefined) }
       }
@@ -1895,6 +1920,11 @@ export async function explore(
     avatar.root.rotation.y +=
       Math.atan2(Math.sin(difference), Math.cos(difference)) *
       (1 - Math.exp(-dt * 14))
+    if(walkingView&&!conversationMix&&!talking&&drag.id===-1&&!clean()){
+      const view=walkingCamera.follow(yaw,tilt,avatar.root.rotation.y,time,dt)
+      yaw=view.yaw
+      tilt=view.tilt
+    }
     avatar.root.position.set(x, y, z)
     hud.status.dataset.x = x.toFixed(2)
     hud.status.dataset.z = z.toFixed(2)
@@ -2026,6 +2056,8 @@ export async function explore(
     if(meterValue!==state.fuelSale)state.fuelSale=meterValue
     state.address=addressDoor?String(addressDoor.number):''
     state.heading=yaw.toFixed(4)
+    state.cameraYaw=(adjusted+(ride?pan:0)).toFixed(4)
+    state.facing=(ride?ride.yaw:avatar.root.rotation.y).toFixed(4)
     state.look=(ride?pan:yaw).toFixed(4)
     state.tilt=(ride?headTilt:look?headPitch:tilt).toFixed(4)
     state.steer=String(ride?.steer.toFixed(4)??0)

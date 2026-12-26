@@ -5,7 +5,7 @@ import './instructions.css'
 
 export type Context='foot'|'car'|'bike'|'room'
 const chapters={
-  foot:{icon:Footprints,label:'On foot',tip:'Tap a spot to walk there. Look toward a person or a door to interact.',rows:[
+  foot:{icon:Footprints,label:'On foot',tip:'Tap a spot to walk there. Drag to look around. The camera eases back behind you in third person. Face a person or door to interact.',rows:[
     ['W A S D','Move'],['Shift','Hold to run'],['E','Interact'],['Enter','Go inside'],['F','Get in a car'],['B','Ride a bike'],['C','Change camera'],['R','Return to location']
   ]},
   car:{icon:CarFront,label:'Driving',tip:'Tap to change lanes. Hold to turn and the driver eases off the gas. Brake before a tight corner. Use S to reverse at a stop.',rows:[
