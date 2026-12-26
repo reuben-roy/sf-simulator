@@ -100,14 +100,16 @@ export class StreetReflections {
       }
     }
   }
-  install(geometry:T.BufferGeometry){
+  install(geometry:T.BufferGeometry,outer?:T.BufferGeometry){
     // The old district remains visible throughout streaming. Only activate
     // the new texture once its corresponding facade batch reaches the GPU.
     this.distance=new Float32Array()
     this.texture.needsUpdate=true
     district.set(geometry,this)
+    if(outer)district.set(outer,this)
     geometry.addEventListener('dispose',()=>{
       district.delete(geometry)
+      if(outer)district.delete(outer)
       this.texture.dispose()
       this.panes.texture.dispose()
     })

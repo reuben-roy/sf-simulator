@@ -1,3 +1,4 @@
+import { stairHeight } from './public-stairs'
 import { outputRatio } from './upscale'
 import {homeViews} from './home-view'
 import {loadAddresses,neighborhood as districtName} from './directory'
@@ -94,6 +95,7 @@ import { finishes } from './workshop'
 import { frontages, surface } from './geometry'
 import { collides, buildings } from './buildings'
 import { along, distance, ground, nearest, type XY } from './terrain'
+import {districtClient} from './district-client'
 import {
   growDistrict,
   neighborhood,
@@ -172,6 +174,8 @@ function pavement(
   z: number,
   roads: ReturnType<typeof neighborhood>['roads'],
 ) {
+  const stair=stairHeight(x,z)
+  if(stair!==undefined)return stair
   const lot=fuelAt(x,z)
   if(lot)return forecourtY(x,z,lot)+.015
   const { dist, road } = nearest(x, z, roads)
@@ -774,7 +778,7 @@ export async function explore(
       returnLook=time+lookDelay
       return
     }
-    if(!firstPerson)walkingCamera.turn(v,time)
+    if(!firstPerson)walkingCamera.look(time)
     yaw += v
     goal = null
   }
@@ -897,13 +901,19 @@ export async function explore(
     }
   }
   type District = ReturnType<typeof neighborhood>
+  const builder=damage?undefined:districtClient()
   let preparing:
-    { center: XY; stage: ReturnType<typeof growDistrict> } | undefined
+    { center: XY; stage: ReturnType<typeof growDistrict>; area:T.Group } | undefined
+  function cancelPreparation(){
+    if(preparing)disposeGroup(preparing.area)
+    preparing=undefined
+  }
   function stream() {
     if (!preparing) return
     const until = performance.now() + 2.7
     do {
       const state = preparing.stage.next()
+      if(state.value==='waiting')return
       if (state.done) {
         const [cx, cz] = preparing.center
         preparing = undefined
@@ -916,11 +926,12 @@ export async function explore(
     } while (performance.now() < until)
   }
   function loadDistrict(px: number, pz: number, built?: District) {
-    preparing = undefined
+    cancelPreparation()
     if (district) disposeGroup(district.area)
     props.removeFromParent()
     center = [px, pz]
     district = built ?? neighborhood(px, pz, mat,damage?new Map():undefined)
+    canvas.dataset.districtBuild=!built?'immediate':built.workerBuilt?'worker':'staged'
     if(wreckage)canvas.dataset.rubble=String(wreckage.apply(district,[px,pz])??0)
     district.signs.restore(inputs().world.downSigns)
     scene.add(district.area)
@@ -1256,7 +1267,7 @@ export async function explore(
     }
   const endLook=(e:PointerEvent)=>{
     if(e.pointerId!==drag.id)return
-    if(!ride&&!firstPerson&&drag.dist>6)walkingCamera.turn(0,time)
+    if(!ride&&!firstPerson&&drag.dist>6)walkingCamera.look(time)
     drag.id=-1
   }
   for(const surface of [canvas,hud.marker]){
@@ -1756,15 +1767,14 @@ export async function explore(
     const walkingView=!ride&&!firstPerson&&!live.flight&&!live.scope&&!live.chase
     if(!ride&&keys.has('KeyQ')){
       const turn=dt*1.54
-      if(walkingView)walkingCamera.turn(turn,time)
+      if(walkingView)walkingCamera.look(time)
       yaw+=turn
     }
     let forward =
         down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown') + stick[1],
       right = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + stick[0]
-    const bearing=walkingView?walkingCamera.movementYaw(yaw,forward,right,!!(stick[0]||stick[1])):yaw
-    let vx = Math.sin(bearing) * forward - Math.cos(bearing) * right,
-      vz = Math.cos(bearing) * forward + Math.sin(bearing) * right
+    let vx = Math.sin(yaw) * forward - Math.cos(yaw) * right,
+      vz = Math.cos(yaw) * forward + Math.sin(yaw) * right
     if (forward || right) goal = null
     if(approach&&goal!==approach.p)approach=undefined
     const framedWalk=!!goal&&(!!approach||goal===lodging?.p||goal===prizeDoor||goal===walkingToStop)
@@ -1907,12 +1917,11 @@ export async function explore(
       moving = x !== ox || z !== oz
       phase += Math.hypot(x - ox, z - oz) * 3.35
       rotation = Math.atan2(vx, vz)
-      if(walkingView&&!framedWalk)walkingCamera.following=true
-      if (!preparing && distance(center, [x, z]) > 54) {
-        preparing = { center: [x, z], stage: growDistrict(x, z, mat,damage?new Map():undefined) }
-      }
     }
-    if(!preparing&&distance(center,[x,z])>45)preparing={center:[x,z],stage:growDistrict(x,z,mat,damage?new Map():undefined)}
+    if(!preparing&&distance(center,[x,z])>45){
+      const area=new T.Group()
+      preparing={center:[x,z],area,stage:growDistrict(x,z,mat,damage?new Map():undefined,builder,area)}
+    }
     stream()
     const y = onStep(district.stairs,x,z,pavement(x, z, district.roads))
     if (talking && meetAt) rotation = Math.atan2(meetAt[0] - x, meetAt[1] - z)
@@ -1920,10 +1929,10 @@ export async function explore(
     avatar.root.rotation.y +=
       Math.atan2(Math.sin(difference), Math.cos(difference)) *
       (1 - Math.exp(-dt * 14))
-    if(walkingView&&!conversationMix&&!talking&&drag.id===-1&&!clean()){
+    if(walkingView&&!framedWalk&&!conversationMix&&!talking&&drag.id===-1&&!clean()){
+      walkingCamera.drive(forward,right,moving,time,dt)
       const view=walkingCamera.follow(yaw,tilt,avatar.root.rotation.y,time,dt)
-      yaw=view.yaw
-      tilt=view.tilt
+      if(view){yaw=view.yaw;tilt=view.tilt}
     }
     avatar.root.position.set(x, y, z)
     hud.status.dataset.x = x.toFixed(2)
@@ -2283,6 +2292,8 @@ export async function explore(
     orbit: rotate,
     destroy() {
       cancelAnimationFrame(frame)
+      cancelPreparation()
+      builder?.dispose()
       observer.disconnect()
       autos.reset()
       crowds.reset()

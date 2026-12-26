@@ -46,9 +46,24 @@ try {
     assert.ok(Math.abs(drift) < .35, 'Holding A bent the path by ' + drift + ' m')
   }
   assert.ok(gap(end.facing, left) < .12, 'Imani turned away from her original path')
-  assert.ok(walk.some(f => gap(f.yaw, start.yaw) > .2 && gap(f.yaw, left) > .25),
-    'Camera skipped the turn')
-  assert.ok(gap(end.yaw, left) < .15, 'Camera did not settle behind Imani while walking')
+  assert.ok(walk.every(f => gap(f.yaw, start.yaw) < .015), 'Sideways input rotated the movement axes')
+  const settle = await sample(2700)
+  assert.ok(settle.some(f => gap(f.yaw, start.yaw) > .2 && gap(f.yaw, left) > .25), 'Camera skipped the turn')
+  assert.ok(gap(settle.at(-1).yaw, left) < .04, 'Camera did not settle after release')
+  for (let i=1;i<settle.length;i++) {
+    const dt=(settle[i].elapsed-settle[i-1].elapsed)/1000
+    assert.ok(gap(settle[i].yaw,settle[i-1].yaw)<1.65*dt+.015, 'Camera snapped')
+  }
+
+  for (const [key, pressed, offset] of [
+    ['a',true,Math.PI/2], ['w',true,Math.PI/4], ['a',false,0], ['w',false,0],
+    ['s',true,Math.PI], ['s',false,Math.PI], ['w',true,0], ['w',false,0],
+  ]) {
+    await page.keyboard[pressed?'down':'up'](key)
+    const frames=await sample(pressed?610:420)
+    assert.ok(frames.every(f => gap(f.yaw,left)<.025), key+' moved the camera')
+    assert.ok(gap(frames.at(-1).facing,left+offset)<.05, key+' no longer followed the screen axes')
+  }
 
   await orbit()
   const idle = await sample(4000)
@@ -88,7 +103,8 @@ try {
     { timeout: 10000 })
   await finger('touchEnd')
   const pose = await touch.locator('.street').evaluate(el => ({ ...el.dataset }))
-  assert.ok(gap(+pose.cameraYaw, left) < .15, 'Camera did not follow the touch joystick')
+  assert.ok(gap(+pose.cameraYaw, start.yaw) < .02, 'The joystick rotated its own axes')
+  await touch.waitForFunction(angle => Math.cos(+document.querySelector('.street').dataset.cameraYaw-angle)>.998, left, { timeout: 5500 })
   assert.ok(gap(+pose.facing, left) < .12, 'Held joystick input bent the path')
   assert.deepEqual(errors, [])
   console.log('On-foot camera followed the turn, respected orbit, preserved first-person aim and followed touch input')

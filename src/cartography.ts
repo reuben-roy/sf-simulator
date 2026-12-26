@@ -7,13 +7,14 @@ import {project} from './terrain'
 const [ox,oz]=project([-122.44,37.7605])
 let relief:HTMLCanvasElement|undefined
 
-function shade(){
+function* shade(){
   const canvas=document.createElement('canvas')
   const size=601
   canvas.width=canvas.height=size
   const ctx=canvas.getContext('2d')!
   const image=ctx.createImageData(size,size)
   for(let i=size;i<elevations.length-size;i++){
+    if(i%16384===0)yield false
     const dx=(elevations[i+1]-elevations[i-1])/128
     const dz=(elevations[i+size]-elevations[i-size])/128
     const slope=dx*.83+dz*.64
@@ -26,12 +27,14 @@ function shade(){
     image.data[4*i+3]=Math.min(123,Math.abs(amount)*242+highlight*21)
   }
   ctx.putImageData(image,0,0)
-  return canvas
+  relief=canvas
 }
+let shading:ReturnType<typeof shade>|undefined
 export function shadeLand(c:CanvasRenderingContext2D,land:Path2D){
+  if(!relief)return
   c.save()
   c.clip(land)
-  c.drawImage(relief??=shade(),(-9616-ox)/1000,(-9616-oz)/1000,19.232,19.232)
+  c.drawImage(relief,(-9616-ox)/1000,(-9616-oz)/1000,19.232,19.232)
   c.restore()
 }
 
@@ -67,7 +70,9 @@ function roofTile(x:number,z:number){
 }
 
 const roofColors=['#c7bfac','#b7ad9c','#ada18e']
-export function rooftops(c:CanvasRenderingContext2D,scale:number,centerX:number,centerY:number,w:number,h:number){
+export type RoofLayer={roofs:Path2D[][];alpha:number}
+export function* prepareTerrain(scale:number,centerX:number,centerY:number,w:number,h:number){
+  yield* (shading??=shade())
   // Keep the footprint pass local even on an ultrawide display.
   const threshold=Math.max(207,w/6.4,h/6.4)
   if(scale<=threshold||!blocks.size)return
@@ -76,11 +81,16 @@ export function rooftops(c:CanvasRenderingContext2D,scale:number,centerX:number,
   const roofs:Path2D[][]=[]
   for(let i=Math.floor((x-dx)/tileSize)*tileSize;i<=x+dx;i+=tileSize)
     for(let j=Math.floor((z-dz)/tileSize)*tileSize;j<=z+dz;j+=tileSize){
+      const cold=!tiles.has(buildingCell(i,j))
       const tile=roofTile(i,j)
       if(tile.length)roofs.push(tile)
+      if(cold)yield false
     }
+  return {roofs,alpha:Math.min(1,(scale-threshold)/196)}
+}
+export function rooftops(c:CanvasRenderingContext2D,{roofs,alpha}:RoofLayer){
   c.save()
-  c.globalAlpha=Math.min(1,(scale-threshold)/196)
+  c.globalAlpha=alpha
   for(const [i,color] of roofColors.entries()){
     if(i){
       c.save()

@@ -159,13 +159,6 @@ function step(v:VehicleState,q:CarState,input:DriveInput,street:Pavement[],near:
   if(!v.blocked)v.hit=''
   control(v,q,input,near,dt)
   const spring=q.spring
-  const bump=springs(v,spring,q.body,dt,street,q.ax,q.ay)
-  if(bump>.62&&q.bumpCooldown<=0){
-    q.bumpStrength=Math.min(1,bump*.27)
-    q.bumpId++
-    q.bumpCooldown=.112
-  }
-
   const hand=q.hand
   const brake=q.braking
   const grip=style.tires*(input.wet?.748:1.036)
@@ -257,6 +250,12 @@ function step(v:VehicleState,q:CarState,input:DriveInput,street:Pavement[],near:
     const moved=Math.hypot(v.p[0]-px,v.p[1]-pz)
     // Do not bill sub-millimetre solver motion while pushing a wall.
     if(dist>dt*.09&&moved>dt*.09)v.metres+=Math.min(dist,moved)
+  }
+  const bump=springs(v,spring,q.body,dt,street,q.ax,q.ay)
+  if(bump>.62&&q.bumpCooldown<=0){
+    q.bumpStrength=Math.min(1,bump*.27)
+    q.bumpId++
+    q.bumpCooldown=.112
   }
 }
 

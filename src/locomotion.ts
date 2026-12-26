@@ -1,3 +1,4 @@
+import { stairBarrier } from './public-stairs'
 import {
   collides,
   footprint,
@@ -37,6 +38,7 @@ export function staticDistrict([x, z]: XY, includeStalls=true): Obstacles {
 
 export function obstacle(at: XY, district: Obstacles, coffee?: XY) {
   const [x, z] = at
+  if (stairBarrier(x,z)) return 'landmark'
   if (inCourt(x,z)||gardenObstacle(x,z)||withinGarden(x,z)||insideLandmark(x, z)||inFountain(x,z)||duneBarrier(x,z)||byRails(x,z)||portObstacle(x,z)||civicObstacle(x,z)||plazaObstacle(x,z)) return 'landmark'
   if (collides(district.houses, x, z)) return 'building'
   if (!onLand(x, z)) return 'water'

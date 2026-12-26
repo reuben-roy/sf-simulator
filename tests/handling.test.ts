@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {drive,riding,type DriveInput,type VehicleState,type District} from '../src/driving'
+import {drive,riding,offset,type DriveInput,type VehicleState,type District} from '../src/driving'
 import {speedOf,parkedSafe,setOnRoad} from '../src/handling'
 import {carBox,obstacles,readmit,touch,type Boundary} from '../src/bumpers'
 import {mass,resolveContact} from '../src/impact'
 import {bodies,type Body} from '../src/lineup'
 import {movedCars,recoverBody,snapshotCars} from '../src/bodywork'
-import {distance,ground,type Road} from '../src/terrain'
+import {surfaceAt,underfoot} from '../src/suspension'
+import {distance,ground,streets,type XY,type Road} from '../src/terrain'
 import {impactPcm} from '../src/motor-sound'
 
 const road:Road={a:[2040,2800],b:[2040,3600],dx:0,dz:1,width:200,len:800,major:true,name:'Pier',seed:1}
@@ -173,6 +174,45 @@ test('all four contacts pass up and back down a raised curb without an invisible
     assert.ok(q.bumpId>=2)
   }
 })
+function hill(start:XY,end:XY,speed:number,dirt=false){
+  const length=distance(start,end)
+  const roads=dirt?[]:streets().filter(r=>distance(r.a,start)<length+r.len+16)
+  const area:District={roads,houses:[],parked:[]}
+  const v=riding('car',start,Math.atan2(end[0]-start[0],end[1]-start[1]))
+  v.body='hatch'
+  v.speed=speed
+  let air=0,height=0
+  for(let frame=0;frame<360&&v.metres<length;frame++){
+    const {spring:q}=run(v,1/60,{gas:1},area)
+    const near=underfoot(area,v.p)
+    for(const w of q.wheels){
+      const [x,z]=offset(v.p,v.yaw,w.z,-w.x)
+      const contact=surfaceAt(x,z,near,bodies.hatch.radius).h
+      const tire=q.level+w.z*q.pitch+w.x*q.roll+w.travel
+      assert.ok(tire>=contact-1e-6,'tire buried by '+(contact-tire)+' m at '+v.p)
+      assert.ok(w.travel<=.146001&&w.travel>=-.139)
+    }
+    assert.ok(q.level>=ground(...v.p)-.146001)
+    air=Math.max(air,q.inAir)
+    height=Math.max(height,q.level-q.roadHeight)
+  }
+  assert.ok(v.metres>=length)
+  return {air,height,spring:v.gearbox!.spring}
+}
+
+test('Green Street climb keeps all tires above pavement and dirt at full compression',()=>{
+  for(const dirt of [true,false])hill([1505,-3360],[1432,-3349],30,dirt)
+})
+
+test('Oakhurst Lane holds a steady descent and Duncan Street still launches and lands over a crest',()=>{
+  const steady=hill([-3507,1407],[-3570,1434],27)
+  assert.ok(steady.height<.1&&steady.air===0)
+  const jump=hill([-1072,2690],[-995,2683],27)
+  assert.ok(jump.air>.3&&jump.height>.4)
+  assert.equal(jump.spring.inAir,0)
+  assert.ok(Math.abs(jump.spring.level-jump.spring.roadHeight)<.05)
+})
+
 test('a head-on crash rebounds, a sideswipe keeps tangential speed and neither tunnels at low frame rates',()=>{
   const direct=car(31)
   const q=run(direct,.72,{},wall,15)

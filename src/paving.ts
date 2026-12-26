@@ -510,16 +510,38 @@ class Strips {
     this.coords[k] = v + dv
     this.n++
   }
-  mesh(material: T.Material) {
+  private triangles:number[]=[]
+  triangle(a:[V,number,number,number],b:[V,number,number,number],c:[V,number,number,number],tint:number){
+    this.triangles.push(this.n*4)
+    this.quad(a[0],b[0],c[0],c[0],tint)
+    this.coords.set([a[1],a[2],b[1],b[2],c[1],c[2],c[1],c[2]],this.n*8-8)
+  }
+  mesh(material: T.Material,soil=false) {
     const g = new T.BufferGeometry()
+    const count=this.n*6-this.triangles.length*3
     const indices =
       this.n * 4 < 65536
-        ? new Uint16Array(this.n * 6)
-        : new Uint32Array(this.n * 6)
+        ? new Uint16Array(count)
+        : new Uint32Array(count)
+    let triangle=0
     for (let i = 0, k = 0; i < this.n * 4; i += 4) {
+      // The lower diagonal keeps the dirt below the bilinear height field.
+      if(soil&&this.positions[i*3+1]+this.positions[i*3+7]>this.positions[i*3+4]+this.positions[i*3+10]){
+        indices[k++]=i
+        indices[k++]=i+1
+        indices[k++]=i+3
+        indices[k++]=i+1
+        indices[k++]=i+2
+        indices[k++]=i+3
+        continue
+      }
       indices[k++] = i
       indices[k++] = i + 1
       indices[k++] = i + 2
+      if(i===this.triangles[triangle]){
+        triangle++
+        continue
+      }
       indices[k++] = i + 2
       indices[k++] = i + 3
       indices[k++] = i
@@ -555,7 +577,7 @@ export class Paving {
   add(area: T.Group, paint: T.Material) {
     const m = maps(paint)
     area.add(
-      this.land.mesh(m.soil),
+      this.land.mesh(m.soil,true),
       this.street.mesh(m.road),
       this.walk.mesh(m.walk),
       this.trim.mesh(paint),

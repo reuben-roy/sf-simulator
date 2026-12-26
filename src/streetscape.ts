@@ -1,3 +1,6 @@
+import { publicStairs, stairways } from './public-stairs'
+import type {districtClient} from './district-client'
+import {districtMesh,outerBuilding} from './district-buffers'
 import {StreetReflections} from './street-reflections'
 import {yard,plots,details,industrial} from './structures/yard'
 import {skylineStructures} from './structures/landscape'
@@ -23,6 +26,8 @@ import {parkTree,plantStreet} from './plantings'
 import {inPlaza,musicSquare} from './concourse'
 import {trackwork} from './rails'
 import {grass} from './grass'
+import {gradedStrip,curb} from './asphalt'
+import {streetCells,partition,type Cell} from './street-cells'
 import { start as parkStart, panhandle, onTrail, paintingKit } from './panhandle'
 import { placeDetails, meadow } from './vistas'
 import * as T from 'three'
@@ -97,7 +102,7 @@ function localRoad(
     const end = Math.min(hi, t + step)
     const a = t === 0 ? -0.08 : t,
       b = end === len ? end + 0.08 : end
-    p.street.quad(
+    gradedStrip(p.street,
       pos(a, -w, 0.06),
       pos(b, -w, 0.06),
       pos(b, w, 0.06),
@@ -105,8 +110,8 @@ function localRoad(
       surfaceColor,
       (b - a) / 12,
       1,
-      0,
       (a + phase) / 12,
+      .06,
     )
     const start = Math.max(t, before),
       finish = Math.min(end, after)
@@ -124,7 +129,7 @@ function localRoad(
         far = edge + side * backOfWalk,
         fill = cement[Math.floor(rand() * 6)]
       const driveway=fuelAt(...along(r,(start+finish)/2,edge),.22)
-      p.walk.quad(
+      gradedStrip(p.walk,
         pos(start, edge, driveway?.126:.18),
         pos(finish, edge, driveway?.126:.18),
         pos(finish, far, 0.18),
@@ -132,15 +137,15 @@ function localRoad(
         fill,
         (finish - start) / 9,
         side,
-        0,
         start / 9,
+        driveway?.126:.18, .18,
       )
       if (!detail) continue
       if(driveway){
-        m.quad(pos(start,edge,.052),pos(finish,edge,.052),pos(finish,edge,.126),pos(start,edge,.126),0xa5a198)
+        curb(m,pos(start,edge,.052),pos(finish,edge,.052),.052,.126,0xa5a198)
         continue
       }
-      m.quad(pos(start,far,-.099),pos(finish,far,-.099),pos(finish,far,.18),pos(start,far,.18),0xa5a198)
+      curb(m,pos(start,far,-.099),pos(finish,far,-.099),-.099,.18,0xa5a198)
       const red =
         (start < before + 4.2 && before !== 0) ||
         (start > after - 5.6 && after < len)
@@ -152,11 +157,10 @@ function localRoad(
         red ? 0xb74f3f : 0xc3c1b9,
         0.191,
       )
-      m.quad(
+      curb(m,
         pos(start, edge, 0.04),
         pos(finish, edge, 0.04),
-        pos(finish, edge, 0.19),
-        pos(start, edge, 0.19),
+        0.04,0.19,
         red ? 0x9e493a : 0x9d9b93,
       )
       strip(
@@ -414,15 +418,29 @@ function greenSpace(x: number, z: number) {
   return vegetation[index] === 2
 }
 
+let sectors:Cell[]|undefined
 export function horizon(mat: T.Material) {
-  return new T.Mesh(hills(),mat)
+  const mesh=new T.Mesh(hills(),mat)
+  sectors??=partition(mesh.geometry,0,0,32)
+  const group=new T.Group()
+  group.add(...streetCells(mesh,0,0,sectors))
+  return group
 }
 // Fast travel drains this in one pass. While walking, keep the previous block
 // visible and build the next one a small piece at a time.
-export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) {
+export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts,
+  client?:ReturnType<typeof districtClient>,area=new T.Group()) {
+  const buildings = nearbyBuildings(x, z, 466)
+  const job=!parts&&!mat.roofs&&client?client.start({
+    x,z,
+    outer:buildings.filter(b=>outerBuilding(b,Math.hypot(b[1]-x,b[2]-z))),
+    sky:skyline.filter(b=>{
+      const d=Math.hypot(b[1]-x,b[2]-z)
+      return d>466&&d<7300
+    }),
+  }):undefined
   const houses: Collider[] = [],
     furniture: Furniture[] = []
-  const area = new T.Group()
   const paths=new Pathways()
   paths.signs.parts=parts
   const posts:Box[]=[]
@@ -487,6 +505,7 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) 
     area.add(mesh)
   }
   placeDetails(solid, x, z)
+  stairways(solid, posts, x, z)
   shoreDetails(solid,x,z)
   aquaticPark(solid,paving.walk,x,z)
   const board=commons(solid,paving,furniture,x,z)
@@ -516,16 +535,18 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) 
     localRoad(around[i], x, z, paving, solid, furniture,posts,parts)
   }
   const roofs=mat.roofs?new Batch():undefined
-  const buildings = nearbyBuildings(x, z, 466)
+  while(job?.pending)yield 'waiting'
+  const buffers=job?.buffers
   if(parts){
     yard(x,z,solid,paving,parts)
     for(const b of plots)if(Math.hypot(b[1]-x,b[2]-z)<466)buildings.push(b)
   }
   yield
   for (let i = 0; i < buildings.length; i++) {
-    if (i % 20 === 0) yield
+    if (i % 4 === 0) yield
     const b = buildings[i]
     reflections.add(b)
+    if(buffers&&outerBuilding(b,Math.hypot(b[1]-x,b[2]-z)))continue
     const firstWall=walls.count,firstTrim=solid.count,firstRoof=roofs?.count??0
     if(parts)paths.signs.owner=b
     const course=!!parts&&plots.includes(b)
@@ -548,36 +569,63 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) 
   houses.push(...stallBounds(x,z,170))
   marketStalls(solid,paths,x,z)
   if(typeof document!=='undefined'&&typeof document.createElement==='function')paths.signs.install(area)
+  yield
   const trunks=plantStreet(solid,x,z,houses)
   trunks.push(...parkTrunks)
+  for(const flight of publicStairs){
+    if(distance(flight.a,[x,z])>flight.length+165)continue
+    const random=seeded(flight.a[0]*329)
+    for(const side of [-1,1]){
+      for(let t=5+random()*3;t<flight.length-4;t+=6+random()*5){
+        const p=flight.point(t,side*(flight.half+2.5+random()*2.5))
+        const d=Math.hypot(p[0]-x,p[1]-z)
+        if(d>160||nearAsphalt(...p,2)||collides(houses,...p)||trunks.some(q=>distance(p,q)<3.5))continue
+        const rng=seeded(p[0]*817+p[1]*911)
+        tree(solid,...p,rng,d<75,undefined,5+4*rng())
+        trunks.push(p)
+      }
+    }
+  }
+  yield
+  const packing=buffers&&client?client.pack({x,z,vertices:solid.copyVertices()}):undefined
   yield
   paving.add(area, mat.paint)
   const signs=signField(posts,area,mat.paint)
   if(parts)for(const post of posts)if(post.reason==='Signpost')parts.set(fixture(post)!,[])
   yield
   const lawn=grass(x,z,around,mat.paint)
-  if(lawn)area.add(lawn)
+  if(lawn?.length)area.add(...lawn)
   yield
   for(const part of forest(solid,mat.paint))area.add(part)
   yield
-  area.add(solid.mesh(mat.paint))
+  while(packing?.pending)yield 'waiting'
+  const packed=packing?.buffers
+  const street=packed?districtMesh(packed.street,mat.paint,true):solid.mesh(mat.paint)
+  if(parts)area.add(street)
+  else area.add(...streetCells(street,x,z,packed?.cells))
   yield
   const windows=walls.mesh(mat.windows)
-  reflections.install(windows.geometry)
+  const outerWindows=buffers&&districtMesh(buffers.walls,mat.windows,true)
+  reflections.install(windows.geometry,outerWindows?.geometry)
   area.add(windows)
+  if(buffers&&outerWindows)area.add(districtMesh(buffers.solid,mat.paint,true),outerWindows)
   if(roofs&&mat.roofs)area.add(roofs.mesh(mat.roofs))
   yield
   if(parts){skylineStructures(area,parts,mat.paint);yield}
-  const far = new Batch(), farWindows=new Batch()
-  for (const b of skyline) {
-    const d = Math.hypot(b[1] - x, b[2] - z)
-    if (d > 466 && d < 7300){
-      const firstWall=farWindows.count,firstTrim=far.count
-      modelBuilding(b, farWindows, far, Infinity, houses)
-      if(parts){farWindows.mark(b,parts,firstWall);far.mark(b,parts,firstTrim)}
+  if(buffers){
+    area.add(districtMesh(buffers.far,mat.paint,false),districtMesh(buffers.windows,mat.windows,false))
+  }else{
+    const far = new Batch(), farWindows=new Batch()
+    for (const b of skyline) {
+      const d = Math.hypot(b[1] - x, b[2] - z)
+      if (d > 466 && d < 7300){
+        const firstWall=farWindows.count,firstTrim=far.count
+        modelBuilding(b, farWindows, far, Infinity, houses)
+        if(parts){farWindows.mark(b,parts,firstWall);far.mark(b,parts,firstTrim)}
+      }
     }
+    area.add(far.mesh(mat.paint, false),farWindows.mesh(mat.windows,false))
   }
-  area.add(far.mesh(mat.paint, false),farWindows.mesh(mat.windows,false))
   const parked=parkingFor([x,z],around).filter(slot=>{
     const {p,angle}=slot
     const size=bodies[parkedModel(slot)]
@@ -588,7 +636,7 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts) 
     return true
   })
   const shops=paths.shops.filter(door=>!collides(houses,...door.p)&&!collides(houses,...door.sill))
-  return { area, parts, houses, reflections, homes:walls.homes, parked, furniture, roads: around.length?around:[nearest(x,z).road], lights:solid.lights,stairs:paths.stairs,entrances:paths.entrances,shops,trunks,posts,signs }
+  return { area, workerBuilt:!!packed, parts, houses, reflections, homes:walls.homes, parked, furniture, roads: around.length?around:[nearest(x,z).road], lights:solid.lights,stairs:paths.stairs,entrances:paths.entrances,shops,trunks,posts,signs }
 }
 
 export function neighborhood(x: number, z: number, mat: Batches, parts?:Parts) {

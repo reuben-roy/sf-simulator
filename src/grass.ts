@@ -34,12 +34,16 @@ export function prepareGrass(paint:T.Material,air:Outdoors){
 export function grass(x:number,z:number,roads:Road[],paint:T.Material){
   const mat=materials.get(paint)
   if(!mat)return
-  const clumps:number[]=[],spin:number[]=[]
+  const tiles=new Map<number,{clumps:number[];spin:number[]}>()
   const [ox,oz,yaw]=start,dx=Math.sin(yaw),dz=Math.cos(yaw)
   const nearby=roads.filter(r=>nearest(x,z,[r]).dist<98)
   const xa=4*Math.floor(x/4),za=4*Math.floor(z/4)
   for(let a=xa-72;a<=xa+72;a+=4)for(let b=za-72;b<=za+72;b+=4){
     if((a-x)**2+(b-z)**2>70**2||inPlaza(a,b)||!park(a+2,b+2))continue
+    const key=Math.floor(a/20)+Math.floor(b/20)*1024
+    let tile=tiles.get(key)
+    if(!tile)tiles.set(key,tile={clumps:[],spin:[]})
+    const {clumps,spin}=tile
     const local=nearby.filter(r=>nearest(a+2,b+2,[r]).dist<r.width+9)
     const rng=seeded(86211*a+8717*b+811301)
     const s=(a-ox)*dx+(b-oz)*dz
@@ -61,11 +65,7 @@ export function grass(x:number,z:number,roads:Road[],paint:T.Material){
       spin.push(Math.cos(spinAngle),Math.sin(spinAngle))
     }
   }
-  if(!clumps.length)return
-  const g=new T.InstancedBufferGeometry()
-  g.setAttribute('tuft',new T.InstancedBufferAttribute(new Float32Array(clumps),4))
-  g.setAttribute('spin',new T.InstancedBufferAttribute(new Float32Array(spin),2))
-  g.instanceCount=spin.length/2
+  if(!tiles.size)return
   const pos:number[]=[],colors:number[]=[],normals:number[]=[],indices:number[]=[]
   const rng=seeded(33387),c=new T.Color()
   const root=new T.Color(0x364529)
@@ -83,12 +83,28 @@ export function grass(x:number,z:number,roads:Road[],paint:T.Material){
     }
     for(const k of [0,1,2,1,3,2,2,3,4])indices.push(index+k)
   }
-  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  g.setIndex(indices)
-  g.boundingSphere=new T.Sphere(new T.Vector3(x,ground(x,z),z),98)
-  const patches=new T.Mesh(g,mat)
-  patches.receiveShadow=true
+  const position=new T.Float32BufferAttribute(pos,3)
+  const normal=new T.Float32BufferAttribute(normals,3)
+  const color=new T.Float32BufferAttribute(colors,3)
+  const index=new T.Uint16BufferAttribute(indices,1)
+  const patches:T.Mesh<T.InstancedBufferGeometry>[]=[]
+  for(const {clumps,spin} of tiles.values()){
+    if(!clumps.length)continue
+    const g=new T.InstancedBufferGeometry()
+    g.setAttribute('position',position)
+    g.setAttribute('normal',normal)
+    g.setAttribute('color',color)
+    g.setIndex(index)
+    const tuft=new T.InstancedBufferAttribute(new Float32Array(clumps),4)
+    g.setAttribute('tuft',tuft)
+    g.setAttribute('spin',new T.InstancedBufferAttribute(new Float32Array(spin),2))
+    g.instanceCount=tuft.count
+    // The shader rotates the blades, adds wind and sinks distant tufts by 37 cm.
+    const bounds=new T.Box3().setFromBufferAttribute(tuft)
+    g.boundingSphere=bounds.expandByScalar(.4).getBoundingSphere(new T.Sphere())
+    const patch=new T.Mesh(g,mat)
+    patch.receiveShadow=true
+    patches.push(patch)
+  }
   return patches
 }

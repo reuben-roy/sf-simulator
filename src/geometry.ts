@@ -154,6 +154,16 @@ export class Batch {
         tint,
       )
   }
+  // Keep the local batch usable if a worker fails after transfer.
+  copyVertices() {
+    return this.values.slice(0,this.used)
+  }
+  static fromVertices(vertices: Float32Array<ArrayBuffer>) {
+    const batch=new Batch()
+    batch.values=vertices
+    batch.used=vertices.length
+    return batch
+  }
   mesh(material: T.Material, shadows = true) {
     const g = new T.BufferGeometry()
     const count = this.used / 8

@@ -80,13 +80,29 @@ function sample(v:VehicleState,wheels:Wheel[],near:Pavement[],radius:number,dt:n
     const t=surfaceAt(x,z,near,radius)
     const rise=t.step-w.rubber
     if(dt)maxBump=Math.max(maxBump,Math.abs(rise)/dt)
-    w.pitch=dt?clamp((t.h-w.y)/dt,-3.1,3.1):0
+    w.pitch=dt?(t.h-w.y)/dt:0
     w.y=t.h
     w.rubber=t.step
     w.traction=t.grip
     if(t.step>.062)curb++
   }
   return {maxBump,curb}
+}
+
+// The bump stops can lift the chassis, but must never pull it down over a crest.
+function stopCompression(v:VehicleState,q:Suspension){
+  const compression=.146
+  let lift=Math.max(0,ground(...v.p)-q.level-compression)
+  for(const w of q.wheels){
+    w.travel=w.y-(q.level+w.z*q.pitch+w.x*q.roll)
+    lift=Math.max(lift,w.travel-compression)
+  }
+  q.level+=lift
+  for(const w of q.wheels)w.travel=Math.max(-.139,w.travel-lift)
+}
+
+function tilt(value:number,change:number,grade:number,limit:number){
+  return clamp(value+change,Math.min(-limit,grade,value),Math.max(limit,grade,value))
 }
 
 // Coordinates fixed in the car. Positive pitch raises the nose. Positive
@@ -100,8 +116,10 @@ export function suspension(v:VehicleState,body:Body,near:Pavement[]):Suspension{
   const pitch=(f-r)/(spec.front-spec.rear)
   const roll=(a.y-b.y+c.y-d.y)/4/spec.track
   const level=f-pitch*spec.front
-  return {wheels,level,rise:0,roll,pitch,pitchRate:0,rollRate:0,roadPitch:pitch,roadRoll:roll,
+  const q={wheels,level,rise:v.speed*pitch,roll,pitch,pitchRate:0,rollRate:0,roadPitch:pitch,roadRoll:roll,
     roadHeight:level,curb,bump:0,inAir:0}
+  stopCompression(v,q)
+  return q
 }
 
 export function springs(v:VehicleState,q:Suspension,body:Body,dt:number,near:Pavement[],ax:number,ay:number){
@@ -117,16 +135,17 @@ export function springs(v:VehicleState,q:Suspension,body:Body,dt:number,near:Pav
   const k=176-42*high
   const damping=17.5-2.2*high
   const frontShare=-spec.rear/span
+  q.level+=q.rise*dt
   let vertical=-9.81,fore=0,side=0,support=0
   for(const wheel of q.wheels){
     const {x,z}=wheel
     const weight=.5*(z>0?frontShare:1-frontShare)
     const drop=wheel.y-(q.level+z*q.pitch+x*q.roll)
+    // Bound damper speed relative to the chassis. Both can climb faster than the damper.
     const relative=wheel.pitch-(q.rise+z*q.pitchRate+x*q.rollRate)
     const rate=clamp(relative,-1.75,1.48)
     const force=clamp(9.81+drop*k+rate*damping+Math.max(0,drop-.098)*711,0,84)
     wheel.load=force/9.81
-    wheel.travel=clamp(drop,-.139,.146)
     if(force>.65)support++
     vertical+=force*weight
     fore+=force*weight*z
@@ -134,12 +153,12 @@ export function springs(v:VehicleState,q:Suspension,body:Body,dt:number,near:Pav
   }
   q.inAir=support===0?q.inAir+dt:0
   const leverage=(.425+high*.17)
-  q.rise=clamp(q.rise+vertical*dt,-11,9)
-  q.level+=q.rise*dt
+  q.rise+=vertical*dt
   q.pitchRate+=((fore+leverage*ax)*4.12/(span*span)-1.6*q.pitchRate)*dt
   q.rollRate+=((side+leverage*ay)/(t*t)-2.55*q.rollRate)*dt
-  q.pitch=clamp(q.pitch+q.pitchRate*dt,-.58,.58)
-  q.roll=clamp(q.roll+q.rollRate*dt,-.54,.54)
+  q.pitch=tilt(q.pitch,q.pitchRate*dt,q.roadPitch,.58)
+  q.roll=tilt(q.roll,q.rollRate*dt,q.roadRoll,.54)
+  stopCompression(v,q)
   q.bump=Math.max(q.bump*Math.exp(-dt*13),Math.min(1,Math.max(0,maxBump-.37)*.28))
   v.pitch=q.pitch-q.roadPitch
   v.roll=q.roll-q.roadRoll

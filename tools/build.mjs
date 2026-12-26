@@ -66,7 +66,14 @@ const physics=await build({
 })
 checkPhysicsImports(bundle.metafile,physics.metafile)
 art.push(['structures.bin',gzipSync(physics.outputFiles[0].contents,{level:9})])
+const district=await build({
+  entryPoints:['src/district-worker.ts'],platform:'browser',format:'iife',metafile:true,
+  minify:true,bundle:true,write:false,target:'es2022',
+})
+checkPhysicsImports(district.metafile,physics.metafile)
+art.push(['district.bin',gzipSync(district.outputFiles[0].contents,{level:9})])
 const packed = art.map(([file,data])=>'<script type="application/octet-stream" id="data-'+file+'">'+data.toString('base64')+'</script>').join('')
+licenses.push('maath · https://github.com/pmndrs/math · MIT\n' + await readFile('assets/MAATH-LICENSE.md','utf8'))
 licenses.push('Microsoft Rocketbox\n' + await readFile('assets/ROCKETBOX-LICENSE.md','utf8'), 'Environment scans by Poly Haven · CC0 1.0 · https://polyhaven.com/')
 licenses.push(await readFile('assets/VEHICLES.md','utf8'))
 const notices = licenses

@@ -41,7 +41,8 @@ import {localSites,type Listing} from './directory'
 import {mapStop} from './fast-travel'
 import {siteIcon} from './FindAddress'
 import { Avatar } from './Avatar'
-import {shadeLand,rooftops} from './cartography'
+import {shadeLand,rooftops,prepareTerrain,type RoofLayer} from './cartography'
+import {drawMapBatches} from './map-batches'
 import geography from './geography.json'
 import { type Place, type Point, destinations, place, same, roadside } from './places'
 import { route } from './routes'
@@ -147,25 +148,40 @@ function trace(path: Path2D, coords: number[][], project: Project) {
   for (let i = 1; i < coords.length; i++) path.lineTo(...project(coords[i]))
   return path
 }
-// Keep contiguous runs of a road together. A long road can cross many
-// cells, so cull against the actual segment bounds, not the cell centre.
-type Roads = { l:number; t:number; r:number; b:number; major?:Path2D; minor?:Path2D }
-function buildPaths(incidents?:Incidents) {
+function basePaths() {
   const polygons = (rings: number[][][]) => {
     const path = new Path2D()
     for (const ring of rings) trace(path, ring, km).closePath()
     return path
   }
+  return {
+    land: polygons(geography.land),
+    green: polygons(geography.parks),
+    water: polygons(geography.water),
+  }
+}
+let baseMap:ReturnType<typeof basePaths>|undefined
+
+// A long road can cross many cells. Cull against the segment bounds.
+type Roads = { l:number; t:number; r:number; b:number; major?:Path2D; minor?:Path2D }
+type StreetLabel={name:string;major:boolean;distance:number;x:number;y:number;angle:number}
+let roads:Roads[]=[]
+let labels:StreetLabel[]=[]
+let roadWork:ReturnType<typeof buildRoads>|undefined
+
+function* buildRoads(service:boolean) {
   const grid=new Map<number,Roads>()
-  const labels: {
-    name: string
-    major: boolean
-    distance: number
-    x: number
-    y: number
-    angle: number
-  }[] = []
+  // Sort longest segments first within each road class. Five-metre
+  // bands keep individual sorts short without changing tie order.
+  const bands:StreetLabel[][]=[]
+  function add(label:StreetLabel){
+    const band=(label.major?0:128)+127-Math.min(127,Math.floor(label.distance*200))
+    const group=bands[band]??=[]
+    group.push(label)
+  }
+  let count=0
   for (const street of geography.streets) {
+    if(++count%64===0)yield false
     const kind=street.major?'major':'minor'
     const ramp=street.name.includes('Ramp')
     let previous:Roads|undefined
@@ -191,7 +207,7 @@ function buildPaths(incidents?:Incidents) {
       if(ramp)continue
       const distance = Math.hypot(tx - x, ty - y)
       if (distance < 0.035) continue
-      labels.push({
+      add({
         name: street.name,
         major: street.major,
         distance,
@@ -201,22 +217,22 @@ function buildPaths(incidents?:Incidents) {
       })
     }
   }
-  if(incidents)for(const r of streets())if(r.service){
+  roads=[...grid.values()]
+  yield true
+  if(service)for(const r of streets()){
+    if(++count%1024===0)yield false
+    if(!r.service)continue
     const [x,y]=km(unproject((r.a[0]+r.b[0])*.5,(r.a[1]+r.b[1])*.5))
-    labels.push({name:r.name,x,y,angle:Math.atan(r.dz/r.dx),distance:r.len/1000,major:false})
+    add({name:r.name,x,y,angle:Math.atan(r.dz/r.dx),distance:r.len/1000,major:false})
   }
-  labels.sort(
-    (a, b) => Number(b.major) - Number(a.major) || b.distance - a.distance,
-  )
-  return {
-    land: polygons(geography.land),
-    labels,
-    green: polygons(geography.parks),
-    water: polygons(geography.water),
-    roads:[...grid.values()],
+  const sorted:StreetLabel[]=[]
+  for(const band of bands)if(band){
+    band.sort((a,b)=>b.distance-a.distance)
+    sorted.push(...band)
+    yield false
   }
+  labels=sorted
 }
-let cached: ReturnType<typeof buildPaths> | undefined
 
 function pathStroke(
   ctx: CanvasRenderingContext2D,
@@ -236,6 +252,7 @@ function overlaps(a: Box, b: Box) {
 
 function pinLayout(
   spots: Marker[],
+  nearby: {item:Listing;d2:number}[],
   current: Place,
   selected: string | null,
   scale:number,
@@ -265,7 +282,8 @@ function pinLayout(
       Number(b.key === current.key) - Number(a.key === current.key) ||
       Number(b.key === selected) - Number(a.key === selected),
   )
-  for (const spot of ordered) {
+  for(let i=0;i<ordered.length+nearby.length;i++){
+    const spot=ordered[i]??marker(nearby[i-ordered.length].item,'nearby:')
     const active = spot.key === current.key
     const chosen = spot.key === selected
     const ambient=spot.key.startsWith('nearby:')
@@ -325,6 +343,7 @@ function paint(
   project: Project,
   path: Point[],
   layout: ReturnType<typeof pinLayout>,
+  terrain:RoofLayer|undefined,
   incidents?:Incidents,
 ) {
   // Cap the backing store independently of CSS size on high-DPI displays.
@@ -337,7 +356,7 @@ function paint(
   }
   const ctx = canvas.getContext('2d')
   if (!ctx) return
-  const paths = (cached ??= buildPaths(incidents))
+  const paths = (baseMap ??= basePaths())
   ctx.setTransform(pr, 0, 0, pr, 0, 0)
   const ocean=ctx.createLinearGradient(0,0,w,h)
   ocean.addColorStop(0,'#84b9bf')
@@ -358,12 +377,12 @@ function paint(
   ctx.fillStyle = '#a6bea1'
   ctx.fill(paths.green)
   shadeLand(ctx,paths.land)
-  rooftops(ctx,scale,view.x,view.y,w,h)
+  if(terrain)rooftops(ctx,terrain)
   ctx.fillStyle = '#87bec1'
   ctx.fill(paths.water)
   const road = limit(scale / 56, 0.72, 6)+Math.max(0,scale-450)*.011
   const dx=(w/2+road+2)/scale,dy=(h/2+road+2)/scale
-  const visible=paths.roads.filter(t=>t.l<=view.x+dx&&t.r>=view.x-dx&&t.t<=view.y+dy&&t.b>=view.y-dy)
+  const visible=roads.filter(t=>t.l<=view.x+dx&&t.r>=view.x-dx&&t.t<=view.y+dy&&t.b>=view.y-dy)
   const streets=(kind:'minor'|'major',color:string,width:number)=>{
     ctx.strokeStyle=color
     ctx.lineWidth=width/scale
@@ -407,6 +426,7 @@ function paint(
       h: Math.abs(y2 - y) + 6,
     })
   }
+  const widths=new Map<string,number>()
   const caption = (
     name: string,
     x: number,
@@ -421,7 +441,11 @@ function paint(
       ? '550 ' + size + 'px "DM Sans Variable", system-ui'
       : '700 ' + size + 'px "DM Sans Variable", system-ui'
     ctx.letterSpacing = street ? '0px' : '1.1px'
-    const width = ctx.measureText(name).width + (street ? 13 : 3)
+    let width=street?widths.get(name):undefined
+    if(width===undefined){
+      width=ctx.measureText(name).width+(street?13:3)
+      if(street)widths.set(name,width)
+    }
     const box = {
       x,
       y,
@@ -482,7 +506,7 @@ function paint(
   )
   if (scale >= 65) {
     const used = new Set<string>()
-    for (const label of paths.labels) {
+    for (const label of labels) {
       if (!label.major && scale < 195) break
       if(label.distance*scale<8||Math.abs(label.x-view.x)>dx||Math.abs(label.y-view.y)>dy||used.has(label.name))continue
       const x = w / 2 + (label.x - view.x) * scale,
@@ -609,6 +633,7 @@ export default function CityMap({ world, incidents, selected, onSelect,position,
     return [w / 2 + (x - view.x) * scale, h / 2 + (y - view.y) * scale]
   }
   const pins:Marker[]=[...spots]
+  const nearby:{item:Listing;d2:number}[]=[]
   if(incidents&&!searching&&w&&h){
     const visible:Point[]=[]
     for(const call of incidents.dispatch){
@@ -626,18 +651,16 @@ export default function CityMap({ world, incidents, selected, onSelect,position,
   }else if(!target&&scale>=192&&w*h>0){
     const center=metres([-122.44+view.x/87.9,37.7605-view.y/111])
     const metersPerPixel=1000/scale
-    const visible=[]
     for(const item of localSites(center,Math.hypot(w,h)*.5*metersPerPixel)){
       const dx=item.point[0]-center[0],dz=item.point[1]-center[1]
       if(Math.abs(dx)*2>w*metersPerPixel||Math.abs(dz)*2>h*metersPerPixel)continue
-      visible.push({item,d2:dx*dx+dz*dz})
+      nearby.push({item,d2:dx*dx+dz*dz})
     }
     // Only visible venues compete for pin space. Sort by fuel first,
     // then proximity, without recalculating distances during sorting.
-    visible.sort((a,b)=>Number(b.item.kind==='gas')-Number(a.item.kind==='gas')||a.d2-b.d2)
-    for(const {item} of visible)pins.push(marker(item,'nearby:'))
+    nearby.sort((a,b)=>Number(b.item.kind==='gas')-Number(a.item.kind==='gas')||a.d2-b.d2)
   }
-  const layout = pinLayout(pins, current, selectedPin, scale, project, w, h)
+  const layout = pinLayout(pins, nearby, current, selectedPin, scale, project, w, h)
   const state=useRef({view,scale,drop})
   state.current={view,scale,drop}
   const mile = 1.609344 * scale
@@ -656,7 +679,17 @@ export default function CityMap({ world, incidents, selected, onSelect,position,
   }, [])
 
   useLayoutEffect(() => {
-    if (w && h) paint(canvas.current!, w, h, view, scale, project, path, layout, incidents)
+    if (!w || !h) return
+    let terrain:RoofLayer|undefined
+    function* prepare(){
+      yield* (roadWork??=buildRoads(!!incidents))
+      terrain=yield* prepareTerrain(scale,view.x,view.y,w,h)
+    }
+    const node=canvas.current!
+    return drawMapBatches(prepare(),done=>{
+      paint(node, w, h, view, scale, project, path, layout, terrain, incidents)
+      node.setAttribute('aria-busy',String(!done))
+    })
   }, [incidents,view, w, h, selected, current, world.lead, player(world).hasRoom,matches])
 
   function shifted(old:View, factor:number, from:Point, to:Point){

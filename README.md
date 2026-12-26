@@ -75,7 +75,7 @@ The [destruction guide](DESTRUCTION.md) covers load transfer, performance limits
 | --- | --- | --- |
 | Move | WASD or arrow keys, Shift to run, or click the ground | Drag the stick or tap the ground |
 | Look around | Drag to orbit, scroll to zoom, C to change camera | Drag the view or tap the camera |
-| Follow on foot | Third person follows your turns and recenters shortly after a drag. H holds the view for photos. | Release a drag to resume following in third person. |
+| Follow on foot | Movement stays relative to the view. After a turn, release the keys to let the camera settle behind you. Backing up keeps your view. H holds the view for photos. | Release a drag to resume following in third person. |
 | Interact | E, Enter at an entrance | Tap the action |
 | Drive or park | F | Drive or Get out |
 | Cycle or dismount | B | Bike or Dismount |
@@ -154,6 +154,8 @@ Open the address printed by the start command. The server picks up new builds wh
 - `npm run test:routes` runs the longer robot walk from every home to the available destinations, plus a trip from every stop to a nearby public place. It checks cars, kiosks and featured encounters in the starting area and permanent obstacles throughout. It also tests the eight kiosk approaches separately.
 - `npm run test:sunbreak` drives, brakes, switches cameras and checks a saved street position in wide and narrow layouts. To check the offline version, run `npm run test:sunbreak -- dist/index.html`.
 - `npm run test:follow-camera` checks third-person turns with the keyboard and touch stick, free look, automatic recentering and first-person strafing in Chrome.
+- `npm run test:districts` drives into the next district on the web and offline, then repeats with the geometry worker blocked.
+- `npm run test:green` walks Imani down the Green Street stairs, crosses a district boundary and checks the saved position after reloading. Open `?scene=green` on a fresh local build and hold **Shift + W** to follow the same path.
 - `npm run test:windows` checks the long apartment wall on the Embarcadero and the furnished bay windows on Lupine Avenue. It covers delayed texture loading, walking, reloads, offline and touch play. For the Embarcadero view, open `?scene=apartments` in a local build or run `SCENES=apartments npm run test:upscale` to benchmark it.
 - `npm run test:map-performance` measures six map opens, pan, wheel and touch zoom and directions to 279 Seneca Ave. It uses 4× CPU slowdown for the phone layout in Chromium. Add `-- dist/index.html` to test the offline game.
 - `npm run test:crossfire` checks keyboard and touch weapon selection, sustained fire and reloads, glass damage after a round trip and a page reload, and switching in flight and from a car. It also accepts `--live` or a standalone HTML path.

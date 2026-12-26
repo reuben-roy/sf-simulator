@@ -53,3 +53,11 @@ export function apartmentRun():Run{
     parked:{mode:'car',p:[1839.07,-3360.5],yaw:-2.68}
   }}
 }
+
+// Face downhill with a clear route through both rows of posts.
+export function greenRun():Run{
+  const place='street~142476~-334913'
+  return {first:2,steps:['road:car:10570:'+place],street:{
+    lead:2,step:1,mode:'foot',place,metre:0,route:'',x:1424.76,z:-3349.13,yaw:1.7298,eyes:false,
+  }}
+}
