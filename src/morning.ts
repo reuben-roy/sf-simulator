@@ -44,3 +44,12 @@ export function sunbreakRun(eyes=false):Run{
     lead:2,step:1,mode:'car',place,metre:0,route:'',x:1652.89,z:-3702.21,yaw:.61956,eyes
   }}
 }
+
+// The apartment entrance and the long side wall share this view.
+export function apartmentRun():Run{
+  const place='street~184064~-336450'
+  return {first:2,steps:['road:car:10147:'+place],street:{
+    lead:2,step:1,mode:'foot',place,metre:0,route:'',x:1840.64,z:-3364.5,yaw:-1.13,eyes:false,
+    parked:{mode:'car',p:[1839.07,-3360.5],yaw:-2.68}
+  }}
+}

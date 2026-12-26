@@ -91,7 +91,7 @@ import {
   decode,
   type Slot,
 } from './saves'
-import { morningRun,harknessRun,windowRun,sunbreakRun } from './morning'
+import { morningRun,harknessRun,windowRun,sunbreakRun,apartmentRun } from './morning'
 import { meeting } from './encounters'
 import { pending } from './crossings'
 import { invitationsFor } from './circles'
@@ -597,8 +597,15 @@ function Game() {
     const from=query.get('continue')
     const selection=(from||query.get('as'))?.trim().toLowerCase()
     if(query.has('choose'))return
-    const scene=query.get('scene')||(edition==='05-counter'?'harkness':edition==='09-windows'?'windows':edition==='10-sunbreak'?'sunbreak':'')
-    const example=selection?undefined:scene==='harkness'?harknessRun():scene==='windows'?windowRun():scene==='sunbreak'?sunbreakRun(query.get('view')==='cockpit'):undefined
+    const checkpoints:Record<string,string>={
+      '05-counter':'harkness','09-windows':'windows','10-sunbreak':'sunbreak','15-apartments':'apartments',
+    }
+    const scene=query.get('scene')||checkpoints[edition]
+    const example=selection?undefined:
+      scene==='harkness'?harknessRun():
+      scene==='windows'?windowRun():
+      scene==='apartments'?apartmentRun():
+      scene==='sunbreak'?sunbreakRun(query.get('view')==='cockpit'):undefined
     const morning=!example&&!selection&&(!edition||document.documentElement.dataset.seat==='29')
     const lead=selection?people.find(p=>p.name.toLowerCase()===selection||String(p.id)===selection)?.id:example?.first??(morning?29:Number(document.documentElement.dataset.seat))
     if(!lead)return
@@ -631,7 +638,7 @@ function Game() {
       begin({first:lead,steps:[]},undefined,true)
       dispatch({stamp:1,mode:'car',chase:query.get('view')!=='cockpit'})
     }
-    if(example&&scene==='sunbreak')setWeather(5)
+    if(example&&(scene==='sunbreak'||scene==='apartments'))setWeather(5)
     if(muted)return
     const stop=new AbortController()
     const wake=(e:Event)=>{

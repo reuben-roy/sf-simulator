@@ -5,7 +5,7 @@ import {gunzipSync} from 'node:zlib'
 import sharp from 'sharp'
 import {homePanes,roomCount,type HomePane} from '../src/home-panes'
 import {roomMesh} from '../src/home-mesh'
-import {windowRun} from '../src/morning'
+import {apartmentRun,windowRun} from '../src/morning'
 import {replay} from '../src/world'
 
 const at=(x:number,y:number,d=0):[number,number,number]=>[12+.8*x-.6*d,y,5-.6*x-.8*d]
@@ -83,6 +83,33 @@ test('all ten homes ship with a complete mesh, a separate lightmap and bounded s
     geometry.dispose()
   }
   assert.throws(()=>roomMesh(new ArrayBuffer(8)),/Invalid room mesh/)
+})
+
+test('the residential texture contains one distinct, lit view per room', async () => {
+  const atlas = readFileSync(new URL('../art/home-depth.webp', import.meta.url))
+  const {width,height,format} = await sharp(atlas).metadata()
+  assert.equal(format,'webp')
+  assert.equal(width,1024)
+  assert.equal(height,320*Math.ceil(roomCount/2))
+  const views = new Set<string>()
+  for(let i=0;i<roomCount;i++){
+    const pixels=await sharp(atlas)
+      .extract({left:i%2*512,top:Math.floor(i/2)*320,width:512,height:320})
+      .resize(12,8).greyscale().raw().toBuffer()
+    assert.ok(Math.max(...pixels)-Math.min(...pixels)>32,'Missing detail in room '+i)
+    views.add(pixels.toString('base64'))
+  }
+  assert.equal(views.size,roomCount)
+})
+
+test('the apartment checkpoint opens on foot at the Embarcadero wall with a parked car',()=>{
+  const run=apartmentRun(),world=replay(run),pose=run.street!
+  assert.equal(world.lead,2)
+  assert.equal(world.step,pose.step)
+  assert.equal(world.people[world.lead].at,pose.place)
+  assert.equal(pose.mode,'foot')
+  assert.equal(pose.parked?.mode,'car')
+  assert.equal(pose.place,'street~'+Math.round(pose.x*100)+'~'+Math.round(pose.z*100))
 })
 
 test('the window walk uses a regular timeline and a parked bike',()=>{

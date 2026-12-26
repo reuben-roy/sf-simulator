@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import {serve} from '../tools/serve.mjs'
 
-const engine=process.env.PW_CHANNEL||'chromium'
+const engine=process.env.PW_CHANNEL||'chrome'
 const browser=engine==='webkit'?await webkit.launch():await chromium.launch({channel:engine})
 const out=process.env.CAPTURE||'.test-output/windows/'+engine
 const {server,url}=await serve()
@@ -20,7 +20,59 @@ async function difference(first,second,left,top,width,height){
   const a=await pixels(first),b=await pixels(second)
   return a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length
 }
+// The trim stops halfway along this wall. Hold the low-cost rooms back
+// while the detailed rooms load, then check both sides of that boundary.
+async function checkApartments() {
+  const page = await gamePage(browser, { viewport: { width: 1250, height: 900 } })
+  page.setDefaultTimeout(22000)
+  page.on('pageerror', e => errors.push(e.message))
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 400)) })
+  const world = page.locator('.street>canvas[data-ready]')
+  let unlock, requests = 0
+  const held = new Promise(resolve => { unlock = resolve })
+  await page.route('**/home-depth.webp', async route => {
+    requests++
+    await held
+    await route.continue()
+  })
+  const shot = name => page.screenshot({ path: out + '/apartments-' + name + '.png' })
+  try {
+    await page.goto(url + '?scene=apartments&upscale=quality', { waitUntil: 'domcontentloaded' })
+    await world.waitFor()
+    await page.keyboard.press('h')
+    await page.waitForFunction(() => +document.querySelector('.street>canvas').dataset.windows >= 8)
+    await page.waitForTimeout(800)
+    assert.equal(requests, 1, 'Expected a single shared residential interior texture')
+    const count = await world.getAttribute('data-windows')
+    const flat = await shot('pending')
+    const loaded = page.waitForResponse('**/home-depth.webp')
+    unlock()
+    assert.ok((await loaded).ok())
+    await page.waitForTimeout(1000)
+    const furnished = await shot('furnished')
+    const panes = await Promise.all([100, 258, 425].map(left =>
+      difference(flat, furnished, left, 180, 80, 110)))
+    const masonry = await difference(flat, furnished, 30, 317, 465, 22)
+    const detailed = await difference(flat, furnished, 587, 183, 90, 108)
+    console.log('Embarcadero RGB deltas', { panes, masonry, detailed })
+    assert.ok(panes.every(v => v > 6), 'The side wall still shows painted windows')
+    const smallest = Math.min(...panes)
+    assert.ok(masonry < smallest * .15 && detailed < smallest * .3,
+      'The shared rooms spilled onto masonry or a full 3D room')
+    assert.equal(await world.getAttribute('data-windows'), count)
+    await page.keyboard.down('a')
+    await page.waitForFunction(() => +document.querySelector('.street').dataset.z > -3361.5)
+    await page.keyboard.up('a')
+    await page.waitForTimeout(550)
+    await shot('oblique')
+    assert.equal(requests, 1)
+  } finally {
+    unlock()
+    await page.close()
+  }
+}
 try{
+  await checkApartments()
   for(const test of ['stream','offline','touch']){
     const touch=test==='touch',offline=test==='offline'
     const start=offline?pathToFileURL(file).href+opening:url+'?scene=windows'

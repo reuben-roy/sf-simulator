@@ -16,6 +16,7 @@ const width = Number(process.env.WIDTH || 1920),
 const samples = Number(process.env.SAMPLES || 120)
 const reports = []
 const scenarios = {
+  apartments: '?scene=apartments',
   drive: '?scene=sunbreak',
   waterfront: '?scene=sunbreak',
   downtown: '?scene=breakaway&start=second',

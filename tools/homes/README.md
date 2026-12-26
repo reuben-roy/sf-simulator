@@ -20,6 +20,10 @@ node tools/homes/preview.mjs 0
 
 The last three arguments to the bake select the set, square lightmap resolution and sample count. By default Cycles uses the CPU. Set `CYCLES_DEVICE=METAL` on a compatible Mac for GPU baking. The preview is written to `.test-output/homes/inside-00-preview.png`. Pass several indices to pack or preview, or omit the indices for all ten sets.
 
+## Rebuild the shared window texture
+
+After repacking any room, run `node tools/homes/depth.mjs` with Chrome installed. It renders the ten furnished meshes into `art/home-depth.webp`. Both builds include that file automatically. The façade shader projects the room walls and floor behind the glass as the viewpoint moves. Nearby detailed rooms use the same furniture layout.
+
 ## What ships
 
 Each gzip-compressed mesh starts with two unsigned little-endian 32-bit counts for vertices and indices. Signed 16-bit positions at 4,096 units per metre are followed by unsigned 16-bit UV pairs and unsigned 16-bit triangle indices. Each room has a single WebP atlas baked with direct and indirect diffuse lighting and emissive surfaces. Street-facing glass, curtains, depth and reflections are calculated while the game runs.

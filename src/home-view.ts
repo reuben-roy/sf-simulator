@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {type Outdoors,commonGLSL} from './outdoors'
 import {bytes,inflate,textureFromBytes} from './pack'
+import {homeGlass} from './home-glass'
 import {roomMesh} from './home-mesh'
 import type {HomePane} from './home-panes'
 
@@ -17,7 +18,7 @@ function glass(air:Outdoors){
       sill:{value:new T.Vector2()},
       glass:{value:new Float32Array(16)},
       fade:{value:0},
-      dressing:{value:0},
+      dressing:{value:new T.Vector2()},
     },
     vertexShader:`
       uniform vec3 size;
@@ -31,14 +32,15 @@ function glass(air:Outdoors){
         room=position*vec3(max(1.,(size.x+.18)*.2),size.y/3.12,1.);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(room,1.);
       }`,
-    fragmentShader:commonGLSL+`
+    fragmentShader:commonGLSL+homeGlass+`
       varying vec3 room,eye,tangent;
       uniform mat4 projectionMatrix;
       uniform sampler2D atlas;
       uniform vec3 size;
       uniform vec2 sill;
       uniform vec4 glass[4];
-      uniform float fade,dressing;
+      uniform float fade;
+      uniform vec2 dressing;
       varying vec2 mapUV;
 
       // Find the entry point on the outside of the bay. Its three faces
@@ -66,6 +68,7 @@ function glass(air:Outdoors){
         float y=(1.-(p.y-sill.x)/sill.y)*height;
         if(y<0.||y>height||(y>35.&&y<41.)||(y>96.&&y<101.))discard;
         bool openPane=false;
+        float part=0.;
         float edge=100.;
         vec4 aperture=vec4(0.);
         for(int i=0;i<4;i++){
@@ -79,6 +82,7 @@ function glass(air:Outdoors){
           if(y<35. && a.w==1. && mod(x+halfW,a.z/6.)<3. && x+halfW>3.)discard;
           edge=min(halfW-abs(x),min(y,height-y));
           aperture=a;
+          part=float(i);
           openPane=true;
           break;
         }
@@ -97,33 +101,15 @@ function glass(air:Outdoors){
         vec3 reflected=tangent*back.x+vec3(0.,back.y,0.)+vec3(-tangent.z,0.,tangent.x)*back.z;
         vec3 city=cityReflection(reflected,1.33);
         vec3 inside=texture2D(atlas,mapUV,-.45).rgb;
-        inside*=mix(vec3(.33,.317,.303),vec3(.907,.625,.407),darkness);
-        inside*=.67+.33*smoothstep(0.,9.,edge);
         // Soft furnishings sit behind the glass. Offset them along the
         // sightline so an oblique view reveals the inside edge of the jamb.
-        float seed=fract(dressing+aperture.x*.39);
+        float column=size.z>0. && (part==0. || part==3.)?3.-part:part;
+        float seed=blindDrop(dressing.x,mod(dressing.y+column,8.));
         float incidence=max(.21,abs(dot(dir,normal)));
         vec3 inner=p+dir*(.095/incidence);
         float u=(inner.x-aperture.x)/aperture.y+.5;
         float v=1.-(inner.y-sill.x)/sill.y;
-        vec3 linen=mix(vec3(.118,.132,.117),vec3(.238,.194,.146),seed);
-        linen*=mix(vec3(1.),vec3(2.61,1.83,1.42),darkness);
-        float shade=.047+.153*seed*seed;
-        if(v<shade) {
-          float fold=fract((shade-v)*sill.y*19.);
-          float shadow=.43+.61*smoothstep(0.,.57,fold)-.27*smoothstep(.9,1.,fold);
-          inside=linen*shadow;
-          if((shade-v)*sill.y<.02)inside=linen*1.23;
-        }else if(seed>.18 && size.z<.01){
-          float tuck=.047+.038*seed+.296*pow(abs(v-.61),2.);
-          float opening=min(u,1.-u);
-          float wave=opening/(tuck+.02)*20.;
-          float light=.686+.222*sin(wave)+.115*sin(wave*1.97+2.);
-          float hem=tuck+.0031*sin(v*9.);
-          inside=mix(linen*light,inside,smoothstep(hem-.002,hem+.002,opening));
-        }
-        float f=.147+.61*pow(grazing,3.);
-        vec3 color=inside*(1.-f)+city*f+vec3(.003,.005,.007);
+        vec3 color=homeGlass(inside,city,grazing,edge,vec2(u,v),seed,size.z>0.);
         gl_FragColor=vec4(color,fade);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -133,7 +119,7 @@ function glass(air:Outdoors){
 
 export function homeViews(scene:T.Scene,air:Outdoors,slow:boolean){
   const pool: T.Mesh<T.BufferGeometry,T.ShaderMaterial>[]=[]
-  const assets=new Map<number,{geo:T.BufferGeometry,map:Awaited<ReturnType<typeof textureFromBytes>>}>()
+  const assets=new Map<number,{loaded:number,geo:T.BufferGeometry,map:Awaited<ReturnType<typeof textureFromBytes>>}>()
   const pending=new Set<number>()
   const group=new T.Group()
   group.name='Furnished windows'
@@ -149,7 +135,7 @@ export function homeViews(scene:T.Scene,air:Outdoors,slow:boolean){
       const geo=roomMesh(bin), map=await textureFromBytes(img)
       if(closed){geo.dispose();map.image.close();map.dispose();return}
       map.anisotropy=4
-      assets.set(slot,{geo,map})
+      assets.set(slot,{loaded:performance.now(),geo,map})
       pending.delete(slot)
     }catch{
       // A missing optional asset leaves the original windows in place.
@@ -173,6 +159,10 @@ export function homeViews(scene:T.Scene,air:Outdoors,slow:boolean){
       if(frustum.intersectsSphere(bounds))candidates.push({pane,d})
     }
     candidates.sort((l,r)=>l.d-r.d)
+    // Fade out near the first unallocated room so changing the nearest
+    // twelve does not cause a hard cut between furniture and its projection.
+    const edge=candidates.length>cap?Math.sqrt(candidates[cap].d):far
+    const now=performance.now()
     let count=0
     for(let i=0;i<Math.min(candidates.length,cap);i++){
       const {pane:r,d}=candidates[i]
@@ -199,8 +189,10 @@ export function homeViews(scene:T.Scene,air:Outdoors,slow:boolean){
       u.glass.value.fill(0)
       u.glass.value.set(r.openings)
       u.atlas.value=asset.map
-      u.dressing.value=r.slot*.618+.173+Math.sin(r.center[0]*1.72+r.center[2])*.17
-      u.fade.value=1-T.MathUtils.smoothstep(Math.sqrt(d),near,far)
+      u.dressing.value.set(r.slot,r.column)
+      const distance=Math.sqrt(d)
+      u.fade.value=(1-T.MathUtils.smoothstep(distance,near,far))*
+        (1-T.MathUtils.smoothstep(distance,edge-.95,edge))*T.MathUtils.smoothstep(now-asset.loaded,0,220)
     }
     for(let i=count;i<pool.length;i++)pool[i].visible=false
     return count

@@ -1,6 +1,6 @@
 import {elevation,glazedWall,glazing} from './curtain-wall'
 import {towerRoof} from './tower-roof'
-import {homePanes} from './home-panes'
+import {furnishings,homeOffset,homePanes,paneGroup,roomCount} from './home-panes'
 import {diningDoors} from './food-fronts'
 import {replacesRoof} from './fuel'
 import {parcelNumber} from './directory'
@@ -377,10 +377,24 @@ export function modelBuilding(
       n = 1,
       l = 0,
       r = l,
+      offset = 0,
     ) {
       if (b - a < 0.08 || t - y < 0.045) return
-      if(facade && near<98 && (row===0 || row===1) && y>=natural-.01 && l===0 && r===0){
-        homePanes(walls.homes,at,seed,i,Math.round((y-natural)/fHeight),a,b,y,t,row,col,n)
+      if((row===0 || row===1) && near<106 && l===0 && r===0){
+        const step=(b-a)/n,group=paneGroup(step),level=Math.round((y-natural)/fHeight)
+        let previous=-1
+        for(let j=0;j<n;j+=group){
+          const count=Math.min(group,n-j),hi=b-j*step,lo=b-(j+count)*step
+          let slot=furnishings(seed,i,level,(hi+lo)*.5)
+          if(slot===previous)slot=(slot+3)%roomCount
+          previous=slot
+          if(facade && near<98 && y>=natural-.01){
+            homePanes(walls.homes,at,seed,i,level,lo,hi,y,t,row,col+j,count,0,slot)
+          }
+          walls.quad(at(hi,y),at(lo,y),at(lo,t),at(hi,t),tint,count/8-.0016,.1234,
+            row/8+.0008,((col+j)&7)/8+.0008+homeOffset(slot,col+j,count))
+        }
+        return
       }
       walls.quad(
         at(b, y, r),
@@ -391,7 +405,7 @@ export function modelBuilding(
         n / 8 - 0.0016,
         1 / 8 - 0.0016,
         row / 8 + 0.0008,
-        (col & 7) / 8 + 0.0008,
+        (col & 7) / 8 + 0.0008 + offset,
       )
     }
     function rail(
@@ -680,9 +694,10 @@ export function modelBuilding(
           )
         }
         if(near<98)homePanes(walls.homes,at,seed,i,f,a,b,y,t,7,choice,4,depth)
-        panel(a, l, y, t, 7, choice, shade, 1, 0, depth)
-        panel(l, r, y, t, 7, choice + 1, shade, 2, depth)
-        panel(r, b, y, t, 7, choice + 3, shade, 1, depth, 0)
+        const slot=furnishings(seed,i,f,(a+b)*.5),slope=depth/(width*.24)
+        panel(a, l, y, t, 7, choice, shade, 1, 0, depth, homeOffset(slot,choice,1,-slope))
+        panel(l, r, y, t, 7, choice + 1, shade, 2, depth,depth,homeOffset(slot,choice+1,4))
+        panel(r, b, y, t, 7, choice + 3, shade, 1, depth, 0,homeOffset(slot,choice+3,1,slope))
         const cap = (h: number, color: number) =>
           solid.quad(
             at(a, h),

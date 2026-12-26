@@ -1,6 +1,7 @@
 import {needCloseups,type Pane} from './shop-pixels'
 import * as T from 'three'
 import {reflectionUniforms} from './street-reflections'
+import {homeShader} from './home-glass'
 import {officeGlass} from './office-glass'
 import {retailShader} from './shop-glass'
 import {shopRow} from './shop-panes'
@@ -58,7 +59,13 @@ export function districtShader(s:T.WebGLProgramParametersWithUniforms,air:Outdoo
 export function facades(m:T.MeshLambertMaterial,air:Outdoors,aimView?:T.PerspectiveCamera) {
   const reflections=reflectionUniforms()
   const insideShops={value:null as T.Texture|null},paintedSigns={value:null as T.Texture|null},readyShop={value:0}
+  const homeDepth={value:null as T.Texture|null},homesReady={value:0}
   let quality=0,requested=0,checking=0,disposed=false
+  photo('home-depth').then(map=>{
+    if(disposed)return
+    homeDepth.value=map
+    homesReady.value=1
+  }).catch(()=>{/* Retain the frontage texture when the optional projection is unavailable. */})
   let release:(()=>void)|undefined
   function load(renderer?:T.WebGLRenderer){
     const level=renderer?2:1
@@ -104,12 +111,12 @@ export function facades(m:T.MeshLambertMaterial,air:Outdoors,aimView?:T.Perspect
   }
   load()
   m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{insideShops,paintedSigns,readyShop,wallMap:reflections.wallMap,wallOrigin:reflections.wallOrigin,
+    Object.assign(s.uniforms,{homeDepth,homesReady,insideShops,paintedSigns,readyShop,wallMap:reflections.wallMap,wallOrigin:reflections.wallOrigin,
       crackedGlass:reflections.crackedGlass,paneCount:reflections.paneCount})
     districtShader(s,air)
     s.uniforms.plasterMap={value:air.plaster}
     s.uniforms.brickMap={value:air.brick}
-    s.fragmentShader=s.fragmentShader.replace('void main() {',officeGlass+retailShader+'\nvoid main() {')
+    s.fragmentShader=s.fragmentShader.replace('void main() {',officeGlass+retailShader+homeShader+'\nvoid main() {')
     s.fragmentShader='uniform sampler2D plasterMap,brickMap;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       bool office=vMapUv.y < -3000.;
       vec2 bayAA=clamp(fwidth(vMapUv)*.48,vec2(.00023),vec2(.4));
@@ -166,6 +173,9 @@ export function facades(m:T.MeshLambertMaterial,air:Outdoors,aimView?:T.Perspect
       }else{
         outgoingLight=mix(outgoingLight,window,glazing);
         outgoingLight+=darkness*(hearth+roomLight*.52)*vec3(1.42,.70,.24);
+        if(homesReady>.5 && band==0. && (strip<2. || strip==7.) && distWall<104.){
+          outgoingLight=residentialWindow(outgoingLight,eye,unitNormal,reflected,vMapUv,bayAA,distWall);
+        }
       }
       if(band>=3.&&!displayGlass)outgoingLight=min(outgoingLight*.552,albedo*.917)+albedo*(.211+darkness*.315+float(band>=5.)*.524);
       #include <opaque_fragment>`)
