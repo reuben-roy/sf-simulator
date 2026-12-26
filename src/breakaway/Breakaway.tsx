@@ -1,3 +1,4 @@
+import { RenderSetting } from '../RenderSetting'
 import {useEffect,useRef,useState} from 'preact/hooks'
 import type {JSX} from 'preact'
 import {ArrowLeft,ArrowRight,Award,Camera,Check,ChevronRight,CircleHelp,CloudSun,
@@ -98,6 +99,7 @@ function MenuPanel({name,v,c}:{name:Panel;v:View;c:NonNullable<Controls>}){
       {name==='travel'?<Drops v={v} c={c}/>:name==='guide'?<Guide v={v}/>:<>
         <div class="bw-record"><div>Score<strong>{v.points.toLocaleString('en-US')}</strong></div><div>Best<strong>{v.best.toLocaleString('en-US')}</strong></div><div>Stunts<strong>{v.accomplished.length} / {brief.length}</strong></div></div>
         <button class="bw-primary" onClick={()=>c.pause('')}><Play size={19} fill="currentColor"/> Resume</button>
+        <RenderSetting/>
         <button onClick={()=>c.pause('guide')}><Gamepad2/> Stunts &amp; controls <kbd>I</kbd></button>
         <button onClick={()=>c.pause('travel')}><MapIcon/> Drop points <kbd>M</kbd></button>
         <button onClick={()=>{c.pause('');c.act('recover')}}><Wind/> Airdrop here <kbd>X</kbd></button>
@@ -230,6 +232,7 @@ export function Breakaway(){
   const c=control.current
   return <div class={'bw'+(v?.hidden?' bw-hidden':'')} data-panel={dialog}>
     <canvas class="bw-world" ref={ref} tabIndex={0} aria-label="Breakaway. Move with WASD, hold to fire, 1 to 3 for weapons, Q to grapple, Space for parachute, C for wingsuit. I for controls."/>
+    <span class="sf-meter" />
     <div class="bw-overlay">
       <button class="bw-radar" aria-label="Open drop map" title="Drop points (M)" onClick={()=>c?.pause('travel')}>
         <canvas ref={radar} width="282" height="282"/><span><MapIcon size={14}/> <kbd>M</kbd></span>

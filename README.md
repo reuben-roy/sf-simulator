@@ -85,6 +85,16 @@ The [destruction guide](DESTRUCTION.md) covers load transfer, performance limits
 | Hide HUD or take a photo | H to hide or show controls, P to save a PNG | Tap the camera |
 | Back | Escape | Close or back button |
 
+### Experimental temporal upscaling
+
+Open **Menu → 3D resolution** on the street or pause Breakaway with **Esc**. **Auto** keeps the existing adaptive renderer. **Native** draws the scene at the output size. **Quality**, **Balanced** and **Performance** reconstruct the output from a smaller scene, dividing each dimension by 1.5, 1.7 and 2 respectively. The interface stays at browser resolution. The manual output budget is 8.3 megapixels for views at least 1920 CSS pixels wide and 4.2 megapixels for narrower views. Rooms keep their original renderer.
+
+Enable **Show FPS and resolution** to see submitted frames per second and the internal and output sizes. The browser remembers the mode. The meter lasts for the current session. Append `?scene=sunbreak&upscale=quality&stats=1` to start a comparison without changing your saved preference.
+
+This WebGL 2 adaptation uses parts of [AMD FidelityFX FSR 2.2](https://github.com/GPUOpen-Effects/FidelityFX-FSR2) with camera and player vehicle reprojection. It omits the SDK compute passes, detail locks and full scene motion vectors. Thin details can shimmer and moving traffic or debris can leave trails. Software renderers and devices without floating-point color buffers fall back to Auto for temporal settings. Upscaling can cost more than it saves, particularly at low resolutions.
+
+After `npm run build`, run `WIDTH=2560 npm run test:upscale` to capture Chrome screenshots, frame intervals and GPU timings where available in `.test-output/upscale`. Set `MODES=native,quality,balanced,performance`, `SCENES=waterfront,downtown,drive,collapse` or `CAPTURE=path` to customize a run. GPU times cover the main canvas from the first clear to the end of its animation callback. Refresh rate and CPU work can limit FPS even when GPU time falls.
+
 ## Getting around
 
 Open **Map** from the main toolbar or press **M**. Search by street, address, business or neighborhood. Use the arrow keys and Enter to pick a result, choose **Restaurants** or **Gas stations**, or tap anywhere on the map to drop a pin. Set a route for a trip under your own control, or choose **Quick travel**. The map opens on your current street position. Drag or pinch anywhere on the map, including over a pin. **Find my location** recenters on you and **Fit city** shows the whole map. Only nearby blocks need detailed rooftops. Quick travel estimates appear as each route is ready.

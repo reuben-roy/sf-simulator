@@ -178,6 +178,7 @@ export default function Street(
         aria-label="3D San Francisco. Move with WASD or arrow keys. Drag to look around, E to interact, M for map and I for instructions."
         onPointerDown={() => setHint(false)}
       />
+      <span class="sf-meter" />
       {!ready && (
         <div class="building">
           <Footprints size={24} /> Stepping outside…

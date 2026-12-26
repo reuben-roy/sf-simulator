@@ -1700,3 +1700,55 @@ dialog.inside {
     max-width: 40%;
   }
 }
+
+.sf-render {
+  margin: 10px 0;
+  padding: 10px 0;
+  text-align: left;
+}
+.sf-render label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  font-weight: 650;
+}
+.sf-render select {
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  background: transparent;
+  padding: 8px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  max-width: 100%;
+}
+.sf-render option { color: CanvasText; background-color: Canvas; }
+.sf-render small { display: block; margin-top: 7px; opacity: .8; }
+.sf-render .sf-stats {
+  margin-top: 8px;
+  justify-content: flex-start;
+  font-size: 14px;
+  cursor: pointer;
+}
+.sf-stats input { width: 17px; height: 17px; margin: 0; }
+.sf-meter:empty { display: none; }
+.sf-meter {
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(12px + env(safe-area-inset-top));
+  font: 600 12px/1.4 var(--sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: #0a161ee6;
+  border-radius: 6px;
+  padding: 5px 10px;
+  color: #fff7da;
+}
+@media (max-width: 1440px) {
+  .sf-meter { top: 34%; left: 12px; transform: none; font-size: 11px; }
+}

@@ -44,7 +44,7 @@ export async function buildRoom(canvas:HTMLCanvasElement,w:World,weather:Conditi
   renderer.shadowMap.needsUpdate=true
   const camera=new T.PerspectiveCamera(62,1,.031,159)
   const {scene,sun}=k
-  const lens=new Lens(renderer,air,software,k.openView)
+  const lens=new Lens(renderer,air,software,{windows:k.openView})
   const probe=new T.WebGLCubeRenderTarget(small?64:128,{
     generateMipmaps:true, minFilter:T.LinearMipmapLinearFilter,
     type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType

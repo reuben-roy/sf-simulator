@@ -1,3 +1,4 @@
+import { outputRatio } from '../upscale'
 import * as T from 'three'
 import {outdoors,facades} from '../outdoors'
 import {marineSky,mineral} from '../light'
@@ -47,7 +48,7 @@ export async function stage(canvas:HTMLCanvasElement){
   const ext=gl.getExtension('WEBGL_debug_renderer_info')
   const software=!!ext&&/swiftshader|llvmpipe|software/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
   const reduce=matchMedia('(prefers-reduced-motion: reduce)')
-  const lens=new Lens(renderer,air,software)
+  const lens=new Lens(renderer,air,software,{street:true})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(61,1,.064,12000)
   const aimView=camera.clone()
   aimView.visible=false
@@ -107,11 +108,13 @@ export async function stage(canvas:HTMLCanvasElement){
     renderer.shadowMap.needsUpdate=true
   }
   lightScene(weather)
+  let presentation = lens.presentation
   function resize(){
+    presentation = lens.presentation
     width=canvas.clientWidth||window.innerWidth;height=canvas.clientHeight||window.innerHeight
     camera.aspect=width/Math.max(height,1)
     camera.updateProjectionMatrix()
-    renderer.setDrawingBufferSize(width,height,Math.min(quality,Math.sqrt(3.3e6/(width*height))))
+    renderer.setDrawingBufferSize(width,height,outputRatio(width,height,Math.min(quality,Math.sqrt(3.3e6/(width*height))),presentation))
   }
   resize()
 
@@ -297,7 +300,8 @@ export async function stage(canvas:HTMLCanvasElement){
     // Populate the scene lights before the first shadow pass. Otherwise
     // the renderer builds a second depth program mid-collapse.
     if(!started){warm.next();started=true}
-    adapt(dt)
+    if(presentation!==lens.presentation){resize();frameSum=frames=0}
+    if(presentation==='auto')adapt(dt)
     if(ride&&car?.body&&!reduce.matches)lens.shutter.expose(camera,ride,car.body,dt,Math.abs(car.speed))
     else lens.shutter.reset()
     lens.draw(scene,camera,lot.block.lights,ride)

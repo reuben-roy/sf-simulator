@@ -1,3 +1,4 @@
+import { outputRatio } from './upscale'
 import {homeViews} from './home-view'
 import {loadAddresses,neighborhood as districtName} from './directory'
 import {waitingAt,greeting} from './pickup'
@@ -221,12 +222,12 @@ export async function explore(
       gl.getParameter(ext.UNMASKED_RENDERER_WEBGL),
     )
   let quality = software ? 0.82 : Math.min(window.devicePixelRatio || 1, 1.32)
-  const lens=new Lens(renderer,air,!!software)
+  const lens=new Lens(renderer,air,!!software,{street:true})
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
   const palette=finishes(air,()=>inputs().world.flags.dee)
   const stores=shops(palette)
   const motors=motorWorks(palette)
-  renderer.setPixelRatio(quality)
+  let presentation = lens.presentation
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
   let shadowAt=0
@@ -1134,7 +1135,8 @@ export async function explore(
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     if (!w || !h) return
-    renderer.setSize(w, h, false)
+    presentation = lens.presentation
+    renderer.setDrawingBufferSize(w, h, outputRatio(w,h,quality,presentation))
     camera.aspect = w / h
     camera.fov = ride?(firstPerson?(w/h<.76?89:ride.mode==='bike'?77:73):63):firstPerson ? (w/h<0.75?79:66) : w / h > 1.32 ? 59 : w / h < 0.7 ? 69 : 62
     if(firstPerson&&!ride) {
@@ -1711,7 +1713,8 @@ export async function explore(
       (Number(talking) - conversationMix) * (1 - Math.exp(-dt * 7))
     if (!talking && conversationMix < 0.005) conversationMix = 0
     air.uniforms.oceanTime.value = time
-    if (!talking && now - beforeFrame > 2000) {
+    if (presentation !== lens.presentation) { resize(); frames = dropped = 0 }
+    if (presentation === 'auto' && !talking && now - beforeFrame > 2000) {
       frames++
       if (dt > 0.035) dropped++
       if (frames === 72) {

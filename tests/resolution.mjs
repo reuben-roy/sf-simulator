@@ -44,4 +44,69 @@ try{
   assert.deepEqual(errors,[])
   assert.ok(changes[0].from>changes[0].to&&changes[1].to>changes[1].from)
   assert.ok(changes.every(c=>c.light>15),'A resolution change blanked the rendered scene')
+  await page.close()
+
+  const play = await gamePage(browser, { viewport: { width: 960, height: 540 }, offline: !!file })
+  play.on('pageerror', (e) => errors.push(e.message))
+  play.on('console', (m) => {
+    if (m.type() === 'error' || m.text().includes('GL_INVALID')) errors.push(m.text())
+  })
+  const setting = play.getByLabel('3D resolution')
+  const meter = play.locator('.sf-meter')
+  const street = play.locator('.street>canvas[data-ready=true]')
+  const stunt = play.locator('canvas.bw-world[data-ready=true]')
+  const check = async (canvas, mode, input) => {
+    await canvas.waitFor()
+    await play.waitForFunction(
+      ({ mode, input }) => {
+        const scene = document.querySelector('.street>canvas, canvas.bw-world')
+        return scene?.dataset.upscale === mode && scene?.dataset.internal === input
+      },
+      { mode, input },
+      { timeout: 10000 },
+    )
+  }
+  const close = play
+    .getByRole('dialog', { name: 'Game menu' })
+    .getByRole('button', { name: 'Close', exact: true })
+  await play.goto(new URL('?scene=sunbreak', url).href)
+  await street.waitFor()
+  await play.getByRole('button', { name: 'Menu', exact: true }).click()
+  if ((await street.getAttribute('data-temporal')) === 'available') {
+    await setting.selectOption('quality')
+    await play.getByLabel('Show FPS and resolution').check()
+    await close.click()
+    await check(street, 'quality', '640×360')
+    await meter.filter({ hasText: '640×360 → 960×540' }).waitFor()
+    await play.keyboard.press('c')
+    await play.setViewportSize({ width: 901, height: 601 })
+    await check(street, 'quality', '601×401')
+    await play.goto(new URL('?scene=breakaway&start=second', url).href)
+    await check(stunt, 'quality', '601×401')
+    for (const [mode, size] of [
+      ['performance', '451×301'],
+      ['balanced', '530×354'],
+      ['native', '901×601'],
+    ]) {
+      await play.keyboard.press('Escape')
+      await setting.selectOption(mode)
+      await play.getByRole('button', { name: 'Resume', exact: true }).click()
+      await check(stunt, mode, size)
+    }
+    console.log('Temporal controls, resizing, persistence, FPS and return to native passed')
+  }
+  await play.addInitScript(() => {
+    const get = WebGL2RenderingContext.prototype.getExtension
+    WebGL2RenderingContext.prototype.getExtension = function (name) {
+      return name === 'EXT_color_buffer_float' ? null : get.call(this, name)
+    }
+  })
+  await play.goto(new URL('?scene=breakaway&upscale=quality', url).href)
+  await stunt.waitFor()
+  assert.equal(await stunt.getAttribute('data-upscale'), 'auto')
+  await play.keyboard.press('Escape')
+  assert.equal(await setting.inputValue(), 'auto')
+  assert.ok(await setting.locator('[value=quality]').evaluate((option) => option.disabled))
+  console.log('Unavailable temporal mode falls back to Auto')
+  assert.deepEqual(errors, [])
 }finally{await browser.close();server?.close()}

@@ -1,3 +1,5 @@
+import { Temporal } from './temporal'
+import { FrameMeter, scales, upscale, type Upscale } from './upscale'
 import * as T from 'three'
 import {weatherPass} from './rain'
 import {Shutter,shutterGLSL} from './drive-shutter'
@@ -7,6 +9,17 @@ import type { Outdoors } from './outdoors'
 // Resolve the street and its depth together. The contact shadows and light
 // scatter are evaluated before display conversion, including for the cockpit.
 export class Lens {
+  private meter = new FrameMeter()
+  private temporal?: Temporal
+  private mode?: Upscale
+  private samples: number
+  private readonly street: boolean
+  private readonly canResolve: boolean
+
+  get presentation(): Upscale {
+    return this.canResolve || scales[upscale]===1 ? upscale : 'auto'
+  }
+
   private surface:T.WebGLRenderTarget
   private shade=new T.WebGLRenderTarget(1,1,{minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthBuffer:false})
   private occlude:T.ShaderMaterial
@@ -24,13 +37,17 @@ export class Lens {
   private direction=new T.Vector3()
   private origin=new T.Vector3()
   private rotation=new T.Matrix3()
-  constructor(private renderer:T.WebGLRenderer,private air:Outdoors,lightweight:boolean,windows=false) {
-    const hdr=renderer.extensions.has('EXT_color_buffer_float') && !lightweight
+  constructor(private renderer:T.WebGLRenderer,private air:Outdoors,lightweight:boolean,{windows=false,street=false}={}) {
+    this.street=street
+    this.canResolve=renderer.extensions.has('EXT_color_buffer_float') && !lightweight
+    const hdr=this.canResolve
     this.surface=new T.WebGLRenderTarget(1,1,{
       depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),
       samples:lightweight?0:Math.min(2,renderer.capabilities.maxSamples),
       type:hdr?T.HalfFloatType:T.UnsignedByteType,
     })
+    this.samples=this.surface.samples
+    if(street)renderer.domElement.dataset.temporal=this.canResolve?'available':'unavailable'
     this.factor=lightweight?.44:.64
     this.material=new T.ShaderMaterial({
       depthTest:false,depthWrite:false,
@@ -152,8 +169,12 @@ export class Lens {
           #ifdef WINDOWS
             gl_FragColor.a=texture2D(sceneMap,at).a;
           #endif
-          #include <colorspace_fragment>
-          gl_FragColor.rgb+=(grain-.5)*.013;
+          #ifdef TEMPORAL
+            gl_FragColor=sRGBTransferOETF(gl_FragColor);
+          #else
+            #include <colorspace_fragment>
+            gl_FragColor.rgb+=(grain-.5)*.013;
+          #endif
         }
       `
     })
@@ -212,7 +233,26 @@ export class Lens {
     const r=this.renderer
     if(this.direct){r.render(scene,camera);return}
     r.getDrawingBufferSize(this.dimensions)
+    const data=r.domElement.dataset
+    if(this.street && this.mode!==this.presentation){
+      this.mode=this.presentation
+      const scale=scales[this.mode]
+      this.temporal?.dispose()
+      this.temporal=scale>1?new Temporal(scale):undefined
+      if(this.temporal)this.material.defines.TEMPORAL=1
+      else delete this.material.defines.TEMPORAL
+      this.material.needsUpdate=true
+      const samples=this.temporal?0:this.samples
+      if(this.surface.samples!==samples){
+        this.surface.dispose()
+        this.surface.samples=samples
+      }
+      data.upscale=this.mode
+    }
+    const temporal=this.temporal
+    temporal?.begin(camera,vehicle,this.dimensions,this.air.uniforms.raining.value*.45)
     const {x:w,y:h}=this.dimensions
+    if(this.street && data.internal!==w+'×'+h)data.internal=w+'×'+h
     this.surface.setSize(w,h)
     const u=this.material.uniforms
     u.inverseProjection.value.copy(camera.projectionMatrixInverse)
@@ -242,15 +282,18 @@ export class Lens {
     viewSun.applyMatrix4(camera.projectionMatrix)
     this.sun.set(.5+.5*viewSun.x,.5+.5*viewSun.y,amount)
     r.setRenderTarget(this.surface)
-    r.render(scene,camera)
+    try { r.render(scene,camera) }
+    finally { temporal?.restore(camera) }
     this.shadeSize.set(Math.ceil(w*this.factor),Math.ceil(h*this.factor))
     this.shade.setSize(this.shadeSize.x,this.shadeSize.y)
     r.setRenderTarget(this.shade)
     this.screen.material=this.occlude
     r.render(this.stage,this.eye)
     this.screen.material=this.material
-    r.setRenderTarget(null)
+    r.setRenderTarget(temporal?.input??null)
     r.render(this.stage,this.eye)
+    temporal?.finish(r,this.stage,this.eye,this.screen,this.surface.depthTexture!)
+    if(this.street)this.meter.update(r.domElement)
   }
   focus(distance:number){this.material.uniforms.focus.value=distance}
   simplify(){
@@ -258,6 +301,7 @@ export class Lens {
     this.surface.dispose()
   }
   destroy(){
+    this.temporal?.dispose()
     this.material.dispose()
     this.shade.dispose()
     this.occlude.dispose()

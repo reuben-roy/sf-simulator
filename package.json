@@ -26,6 +26,7 @@
     "test:destruction": "node tests/destruction.mjs",
     "test:engines": "node tests/physics-engines.mjs",
     "test:crossfire": "node tests/crossfire.mjs",
+    "test:upscale": "node tests/upscale.mjs",
     "test:resolution": "node tests/resolution.mjs",
     "test:shop-audit": "tsx tests/shop-audit.ts",
     "test:shop-upload": "node tests/shop-upload.mjs",

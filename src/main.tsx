@@ -1,3 +1,4 @@
+import { RenderSetting } from './RenderSetting'
 import {WeddingCall,WeddingLink,TheInvitation} from './WeddingCall'
 import {atWedding,weddingParty,burst,doors,lastSong,saturdayRun} from './saturday'
 import {Keepsake} from './Keepsake'
@@ -763,6 +764,7 @@ function Game() {
             Street sounds · {audible ? 'On' : 'Off'}
           </button>
         )}
+        {world&&!flat&&<RenderSetting/>}
         {world&&<button class="quiet" onClick={()=>showInstructions(true)}><Keyboard size={18}/> Instructions &amp; camera <kbd>I</kbd></button>}
         {world&&!flat&&<button class="quiet" onClick={()=>begin(morningRun())}><CarFront size={18}/> New morning on California Street</button>}
         {world&&!flat&&<button class="quiet" onClick={()=>{begin(sunbreakRun());setWeather(5)}}><CarFront size={18}/> Drive the Embarcadero after rain</button>}
