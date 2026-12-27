@@ -11,6 +11,12 @@ async function stream(offline,blocked){
   try {
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
+    const plots=[]
+    page.on('request',request=>{
+      const name=new URL(request.url()).pathname.split('/').pop()
+      if(/^plots(-bay|-rest)?\.bin$/.test(name))plots.push(name)
+    })
+    if(blocked)await page.route('**/plots-rest.bin',route=>route.abort())
     if(blocked)await page.route('**/district.bin',route=>route.abort())
     const file=pathToFileURL('dist/index.html').href
     await page.goto((offline?file:url)+'?scene=sunbreak')
@@ -24,6 +30,8 @@ async function stream(offline,blocked){
     await page.waitForFunction(value=>document.querySelector('.street>canvas').dataset.districtBuild===value,expected,{timeout:5000})
     const state=await page.locator('.street').evaluate(el=>({...el.dataset}))
     console.log(offline?'offline':'site',expected, state.distance,'m')
+    assert.deepEqual(plots,offline?[]:blocked?
+      ['plots-bay.bin','plots-rest.bin','plots.bin']:['plots-bay.bin','plots-rest.bin'])
     assert.deepEqual(errors,[])
   }finally{await page.close()}
 }

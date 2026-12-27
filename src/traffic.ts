@@ -7,6 +7,7 @@ import {bodies,driverOffset,streetModel,parkedModel,streetColor} from './lineup'
 import {struckCar} from './motorpool'
 import {type motorWorks,wheelPose} from './vehicles'
 import {makeFigure} from './figures'
+import {isPierFront} from './pier-front'
 import {type VehicleState,offset} from './driving'
 
 type Car=Box&{
@@ -82,8 +83,8 @@ function parkedBox(slot:Parked):Box{
   return {...slot,length:s.length*.5+.06,width:s.width*.5+.013,reason:'Parked vehicle'}
 }
 export function chassis(v:VehicleState):Box {
-  if(v.mode==='car'&&v.body)return carBox(v.p,v.yaw,v.body)
-  return {p:v.p,angle:v.yaw,width:v.mode==='car'?.943:.33,length:v.mode==='car'?2.33:.92,reason:v.mode==='car'?'Car':'Bicycle'}
+  if(v.mode==='car'&&v.body)return {...carBox(v.p,v.yaw,v.body),speed:v.speed}
+  return {p:v.p,angle:v.yaw,speed:v.speed,width:v.mode==='car'?.943:.33,length:v.mode==='car'?2.33:.92,reason:v.mode==='car'?'Car':'Bicycle'}
 }
 
 export function traffic(motors:ReturnType<typeof motorWorks>,id:number,shadow:(root:T.Group,width:number,length:number)=>void,figure=makeFigure){
@@ -124,7 +125,8 @@ export function traffic(motors:ReturnType<typeof motorWorks>,id:number,shadow:(r
       if(link.width<1||used.has(link))continue
       const transit=r.major&&serial%4===0&&through(link,true)
       const seed=((id*17+serial*73)%1811)/1811
-      const model=streetModel(seed,r.width>=6.1)
+      const pier=isPierFront(r)
+      const model=pier&&dir===1&&serial%3===0?'taxi':streetModel(seed,r.width>=6.1)
       const spec=bodies[model]
       const length=transit?5.52:spec.length*.5
       const width=transit?1.24:spec.width*.5
@@ -141,7 +143,10 @@ export function traffic(motors:ReturnType<typeof motorWorks>,id:number,shadow:(r
         const p=lane(link,t),d=distance(at,p)
         if(d<close||d>135||!onLand(...p))continue
         if(parked.some(q=>overlaps(p,link.yaw,length+.08,width+.018,parkedBox(q))))continue
-        if(list.some(a=>distance(a.p,p)<(a.road.road.name===r.name?36:21))||observers.some(q=>distance(q.p,p)<11))continue
+        if(list.some(a=>distance(a.p,p)<(a.road.road.name===r.name?36:21)))continue
+        // Pedestrians along the pier can be close to a lane without occupying it.
+        if(observers.some(q=>distance(q.p,p)<11&&(!pier||q.reason!=='Pedestrian'||
+          overlaps(p,link.yaw,length+11,width+1.5,q))))continue
         found=t;break
       }
       if(found<0)continue

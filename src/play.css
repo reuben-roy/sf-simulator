@@ -845,6 +845,26 @@
 }
 
 .immersive .weather-toggle.audio-toggle{right:calc(var(--edge) + 102px)}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:500px){
+  .immersive .street[data-vehicle=car] .pedals button{
+    width:clamp(44px,9vw,62px);height:clamp(48px,16dvh,62px)
+  }
+  .immersive .street:is([data-vehicle=car],[data-vehicle=bike]) .rides{
+    top:auto;bottom:calc(var(--foot) + 163px);flex-direction:row;align-items:center
+  }
+  .immersive .street:is([data-vehicle=car],[data-vehicle=bike]) .rides button{
+    width:44px;height:44px;gap:0;padding:0;font-size:0
+  }
+  .immersive .street:is([data-vehicle=car],[data-vehicle=bike]) .interact{
+    bottom:calc(var(--foot) + 163px);left:var(--edge);right:auto;transform:none;
+    min-width:0;width:max-content;max-width:33vw;min-height:44px;
+    padding:7px 12px;font-size:13px;border-radius:11px
+  }
+  .immersive .street:is([data-vehicle=car],[data-vehicle=bike]) .interact :is(kbd,small){display:none}
+  .immersive .street:is([data-vehicle=car],[data-vehicle=bike]) .radar.following{
+    top:auto;bottom:calc(var(--foot) + 163px);width:88px;height:88px
+  }
+}
 .rides .radio[aria-pressed=true]{color:#ffe6ad; background:#744126cc}
 @media(max-width:730px) {
  .immersive .weather-toggle.audio-toggle{right:calc(var(--edge) + 88px)}

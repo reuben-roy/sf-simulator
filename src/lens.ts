@@ -37,18 +37,19 @@ export class Lens {
   private direction=new T.Vector3()
   private origin=new T.Vector3()
   private rotation=new T.Matrix3()
-  constructor(private renderer:T.WebGLRenderer,private air:Outdoors,lightweight:boolean,{windows=false,street=false}={}) {
+  constructor(private renderer:T.WebGLRenderer,private air:Outdoors,lightweight:boolean,{windows=false,street=false,phone=false}={}) {
     this.street=street
     this.canResolve=renderer.extensions.has('EXT_color_buffer_float') && !lightweight
     const hdr=this.canResolve
+    const lowCost=lightweight||phone
     this.surface=new T.WebGLRenderTarget(1,1,{
       depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),
-      samples:lightweight?0:Math.min(2,renderer.capabilities.maxSamples),
+      samples:lowCost?0:Math.min(2,renderer.capabilities.maxSamples),
       type:hdr?T.HalfFloatType:T.UnsignedByteType,
     })
     this.samples=this.surface.samples
     if(street)renderer.domElement.dataset.temporal=this.canResolve?'available':'unavailable'
-    this.factor=lightweight?.44:.64
+    this.factor=lowCost ? .44 : .64
     this.material=new T.ShaderMaterial({
       depthTest:false,depthWrite:false,
       uniforms:{
@@ -60,7 +61,7 @@ export class Lens {
         resolution:{value:this.dimensions},inverseProjection:{value:new T.Matrix4()},
         solar:{value:this.sun},focus:{value:0},hdr:{value:Number(hdr)},inside:{value:0},
       },
-      defines:{SAMPLES:lightweight?6:12,...(windows?{WINDOWS:1}:{})},
+      defines:{SAMPLES:lowCost?6:12,...(windows?{WINDOWS:1}:{})},
       vertexShader:`
         varying vec2 at;
         void main(){at=uv;gl_Position=vec4(position.xy,0.,1.);}
@@ -180,7 +181,7 @@ export class Lens {
     })
     this.occlude=new T.ShaderMaterial({
       uniforms:this.material.uniforms,depthWrite:false,depthTest:false,
-      defines:{SAMPLES:lightweight?9:24},
+      defines:{SAMPLES:lowCost?9:24},
       vertexShader:this.material.vertexShader,
       fragmentShader:`
         varying vec2 at;

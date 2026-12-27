@@ -60,7 +60,11 @@ function control(v:VehicleState,q:CarState,input:DriveInput,near:Boundary[],dt:n
   const turn=clamp(input.turn,-1,1)
   const keyDown=Math.abs(turn)>.045
   const recenter=!keyDown||turn*q.pressure<0
-  q.pressure=toward(q.pressure,turn,dt*(recenter?14:4.36))
+  // Take up the first part of the rack quickly at road speed, then
+  // ease into lock. Releasing must unwind faster than a held turn.
+  const rolling=clamp((v.speed-6)/10,0,1)*(1-q.hand)
+  const rate=recenter?14+8*rolling:4.36+rolling*(3.1-4*Math.abs(q.pressure))
+  q.pressure=toward(q.pressure,turn,dt*rate)
   // A tap makes a lane correction. Full lock is available in a car
   // park, with the requested lateral force taking over at road speed.
   const gain=clamp((speed-3.5)/11,0,1)

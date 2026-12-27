@@ -32,7 +32,8 @@ import type {ThroughWindow} from './rooms'
 import {fronts} from './fronts'
 import {shops} from './shopfront'
 import {coffeeStand} from './counter'
-import {treeSurvey,distantForest} from './plantings'
+import {streetProfile} from './street-profile'
+import {treeSurvey,baySurvey,distantForest} from './plantings'
 import {stopAt,cablePosition} from './rail'
 import {cableCar} from './cable'
 import {prepareGrass} from './grass'
@@ -215,7 +216,9 @@ export async function explore(
   if (!gl) throw Error('WebGL 2 unavailable')
   const who=inputs().world
   const other=meeting(who)?.other
-  const [air]=await Promise.all([outdoors(),buildings(),treeSurvey(),loadMotorpool(),loadAddresses().catch(()=>undefined),prepareCast(who.lead,...(other?[other]:[]))])
+  const resume=inputs().resume
+  const localSurvey=!!resume&&resume.place.startsWith('street~')&&validPosition(resume,who)&&baySurvey(resume.x,resume.z)
+  const [air]=await Promise.all([outdoors(),buildings(),treeSurvey(localSurvey),loadMotorpool(),loadAddresses().catch(()=>undefined),prepareCast(who.lead,...(other?[other]:[]))])
   if (signal.aborted) return
   const renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: true })
   renderer.shadowMap.enabled = true
@@ -226,8 +229,10 @@ export async function explore(
     /swiftshader|llvmpipe|software/i.test(
       gl.getParameter(ext.UNMASKED_RENDERER_WEBGL),
     )
-  let quality = software ? 0.82 : Math.min(window.devicePixelRatio || 1, 1.32)
-  const lens=new Lens(renderer,air,!!software,{street:true})
+  const profile=streetProfile(!!software,matchMedia('(pointer: coarse)').matches,Math.min(innerWidth,innerHeight),window.devicePixelRatio||1)
+  canvas.dataset.profile=software?'software':profile.phone?'phone':'desktop'
+  let quality = profile.maxRatio
+  const lens=new Lens(renderer,air,!!software,{street:true,phone:profile.phone})
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
   const palette=finishes(air,()=>inputs().world.flags.dee)
   const stores=shops(palette)
@@ -263,7 +268,7 @@ export async function explore(
   })
   sun.shadow.camera.updateProjectionMatrix()
   sun.castShadow = true
-  sun.shadow.mapSize.set(software ? 1024 : 2048, software ? 1024 : 2048)
+  sun.shadow.mapSize.set(profile.shadowSize,profile.shadowSize)
   sun.shadow.bias = -0.000085
   sun.shadow.normalBias = 0.032
   sun.shadow.radius = 1.47
@@ -279,7 +284,7 @@ export async function explore(
       map: frontages(),
     }),
   }
-  const homes=homeViews(scene,air,!!software)
+  const homes=homeViews(scene,air,profile.light)
   const nightLights=air.uniforms.darkness
   let conditionsIndex:Conditions=inputs().weather,baseFog=.00278
   function weather(){
@@ -440,7 +445,7 @@ export async function explore(
   let cable:ReturnType<typeof cableCar>|undefined,coach:Box|undefined
   const under=groundShadow(transport.root,3.32,6.95)
   transport.root.visible=false
-  const traces=roadEffects(air,!!software)
+  const traces=roadEffects(air,profile.light)
   scene.add(transport.root,traces.root)
   let ride:VehicleState|undefined,parked:VehicleState|undefined
   let pan=0,headTilt=0,entering=0,returnLook=0,parking=false
@@ -910,7 +915,7 @@ export async function explore(
   }
   function stream() {
     if (!preparing) return
-    const until = performance.now() + 2.7
+    const until = performance.now() + profile.stageMs
     do {
       const state = preparing.stage.next()
       if(state.value==='waiting')return
@@ -1029,7 +1034,13 @@ export async function explore(
       stopAt(locKey) ? .000253 : locKey === 'hill' ? 0.00012 : scenic ? 0.000192 : 0.00278
     if (scenic && !distant) {
       distant = distantCity(air)
-      distant.add(distantForest(air),alcatraz(mat.paint))
+      distant.add(alcatraz(mat.paint))
+      if(localSurvey){
+        // The cached skyline trees cover the whole city, even on a waterfront start.
+        treeSurvey().then(()=>{
+          if(!signal.aborted)distant?.add(distantForest(air))
+        }).catch(()=>console.warn('Distant tree survey unavailable'))
+      }else distant.add(distantForest(air))
       scene.add(distant)
     }
 
@@ -1748,7 +1759,7 @@ export async function explore(
         const next = dropped > 47 ? Math.max(0.62, quality * 0.83) : quality
         if (quality !== next) {
           quality = next
-          renderer.setPixelRatio(quality)
+          resize()
         }
         frames = dropped = 0
       }
@@ -1990,7 +2001,7 @@ export async function explore(
     counters.tick(district.shops,x,z,time)
     vendor.tend(time,[x,z])
     if (
-      Math.hypot(shadowX - x, shadowZ - z) > 4.7 || time-shadowAt>(software?.33:.13)||
+      Math.hypot(shadowX - x, shadowZ - z) > 4.7 || time-shadowAt>profile.shadowInterval||
       renderer.shadowMap.needsUpdate
     ) {
       shadowAt=time
@@ -2075,7 +2086,7 @@ export async function explore(
     checkpoint()
     avatar.root.visible=shade.visible=!look&&!ride
     if(ride) {
-      transport.view(ride,camera,look,pan,headTilt,dt,entering>0,district.houses,zoomCar,reducedMotion.matches)
+      transport.view(ride,camera,look,pan,headTilt,dt,entering>0,collisionScene,zoomCar,reducedMotion.matches)
       if(entering>0){
         entering=Math.max(0,entering-dt)
         const k=1-T.MathUtils.smoothstep(entering,0,.59)
@@ -2176,7 +2187,7 @@ export async function explore(
     }
     air.uniforms.chaseSubject.value.set(x,transport.root.position.y+1.06,z,ride&&!look?1.58:0)
     if(ride?.mode==='car'&&firstPerson)transport.cabin.reflect(renderer,scene,sky,time,camera,transport.car)
-    if(!software&&!look&&!paused&&!entering&&!takeFrame&&!reducedMotion.matches&&ride?.mode==='car'&&drag.id===-1){
+    if(!profile.light&&!look&&!paused&&!entering&&!takeFrame&&!reducedMotion.matches&&ride?.mode==='car'&&drag.id===-1){
       lens.shutter.expose(camera,transport.root,ride.body??activeBody(id,ride.rental),dt,Math.abs(ride.speed))
     }else lens.shutter.reset()
     lens.draw(scene,camera,district.lights,ride?transport.root:undefined,ride?.mode==='car'&&look,ride?.mode==='bike')
@@ -2189,6 +2200,8 @@ export async function explore(
     if (!canvas.dataset.ready) {
       canvas.dataset.ready = 'true'
       hud.ready()
+      // Load the remaining survey after control, before a trip can leave the bay tiles.
+      if(localSurvey)requestAnimationFrame(()=>treeSurvey().catch(()=>console.warn('Tree survey unavailable beyond the waterfront')))
     }
   }
   // The exterior keeps its own depth buffer. A window is an actual opening

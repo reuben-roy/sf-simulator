@@ -1,3 +1,5 @@
+import { plotRegions } from './plot-regions.mjs'
+import { packFootprints } from './pack-footprints.mjs'
 import { build } from 'esbuild'
 import { checkPhysicsImports } from './check-physics-imports.mjs'
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
@@ -57,7 +59,7 @@ const licenses = await Promise.all(
       pkg + '\n' + (await readFile('node_modules/' + pkg + '/LICENSE', 'utf8')),
   ),
 )
-const city = gzipSync(await readFile('src/buildings.json'), { level: 9 })
+const city = gzipSync(packFootprints(JSON.parse(await readFile('src/buildings.json','utf8'))), { level: 9 })
 const art = await Promise.all((await readdir('art')).filter(f=>/\.(bin|webp)$/.test(f)).sort().map(async file=>[file,await readFile('art/'+file)]))
 // Keep WASM off the main thread and out of ordinary resident runs.
 const physics=await build({
@@ -111,12 +113,19 @@ async function publish(path, data) {
   await rename(temp, path)
 }
 const standalone = page(true)
+const [bayPlots,otherPlots]=plotRegions(await readFile('art/plots.bin'))
+const small = await Promise.all(['canopy','motorpool'].map(async name=>[
+  name+'-small.webp', await sharp('art/'+name+'.webp').resize(name==='canopy'?1152:2048).webp({quality:84}).toBuffer()
+]))
 await Promise.all([
   ...Array.from(files, ([name, file]) =>
     publish(out + '/' + name, file.contents),
   ),
   ...art.map(([name,data])=>publish(out+'/'+name,data)),
   publish(out + '/city.bin', city),
+  publish(out + '/plots-bay.bin',bayPlots),
+  publish(out + '/plots-rest.bin',otherPlots),
+  ...small.map(([name,data])=>publish(out+'/'+name,data)),
   ...(!site ? [publish('dist/index.html', standalone)] : []),
 ])
 const root = 'https://sf-simulator.explosion.fun/'

@@ -12,18 +12,34 @@ import { type Outdoors } from './outdoors'
 
 const records=new Map<number,number[]>()
 const key=(x:number,z:number)=>Math.floor(x/128)+256*Math.floor(z/128)
-let pending:Promise<void>|undefined
-export function treeSurvey(){
-  if(!pending)pending=bytes('plots.bin').then(inflate).then(data=>{
-    const view=new DataView(data)
-    for(let i=0;i+5<=data.byteLength;i+=5){
-      const x=view.getInt16(i,true)*.5,z=view.getInt16(i+2,true)*.5
-      const k=key(x,z)
-      if(!records.has(k))records.set(k,[])
-      records.get(k)!.push(x,z,view.getUint8(i+4))
-    }
-  }).catch(e=>{pending=undefined;throw e})
-  return pending
+let local:Promise<void>|undefined, complete:Promise<void>|undefined
+export function baySurvey(x:number,z:number){
+  return x>=512 && z< -1536
+}
+async function readPlots(file:string){
+  const data=await inflate(await bytes(file))
+  if(data.byteLength%5)throw Error('Incomplete tree survey')
+  if(file==='plots.bin')records.clear()
+  const view=new DataView(data)
+  for(let i=0;i<data.byteLength;i+=5){
+    const x=view.getInt16(i,true)*.5,z=view.getInt16(i+2,true)*.5
+    const k=key(x,z)
+    if(!records.has(k))records.set(k,[])
+    records.get(k)!.push(x,z,view.getUint8(i+4))
+  }
+}
+export function treeSurvey(bay=false):Promise<void>{
+  if(complete)return complete
+  if(bay && !document.getElementById('data-plots.bin')){
+    return local??=readPlots('plots-bay.bin').catch(()=>{
+      local=undefined
+      return readPlots('plots.bin').then(()=>{complete=Promise.resolve()})
+    })
+  }
+  const ready=local
+  const rest=()=>readPlots('plots-rest.bin').catch(()=>readPlots('plots.bin'))
+  return complete=(ready?ready.then(()=>local?rest():undefined):readPlots('plots.bin'))
+    .catch(e=>{complete=undefined;throw e})
 }
 
 const canopyHeight=(code:number)=>Math.min(15,3.05+Math.sqrt(code&31)*1.465+(code>>5===5?2:0))

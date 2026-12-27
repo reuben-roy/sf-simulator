@@ -1,3 +1,5 @@
+import {isPierFront} from './pier-front'
+import {pierWalk,pierRails} from './pier-walk'
 import { publicStairs, stairways } from './public-stairs'
 import type {districtClient} from './district-client'
 import {districtMesh,outerBuilding} from './district-buffers'
@@ -95,7 +97,8 @@ function localRoad(
   trackwork(r,solid,lo,hi,near)
   const before = junction(r.a) ? 7.2 : 0,
     after = len - (junction(r.b) ? 7.2 : 0)
-  const surfaceColor = [0x858886, 0x858789, 0x838589, 0x828382][r.seed % 4]
+  const piers = isPierFront(r)
+  const surfaceColor = piers ? 0x767a7d : [0x858886, 0x858789, 0x838589, 0x828382][r.seed % 4]
   const step = near ? 2.25 : 8
   const phase = rand() * 25
   for (let t = lo; t < hi; t += step) {
@@ -117,6 +120,7 @@ function localRoad(
       finish = Math.min(end, after)
     if (finish <= start) continue
     const detail = near && Math.abs(start - tx) < 140
+    if (piers && near && Math.abs(start-tx)<215) pierRails(m,r,start,finish)
     if (r.major) {
       strip(start, finish, -0.17, -0.055, 0xe0b15c, 0.077)
       strip(start, finish, 0.055, 0.17, 0xe0b15c, 0.077)
@@ -568,10 +572,10 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts,
   forecourts(solid,paving,paths.signs,x,z)
   houses.push(...stallBounds(x,z,170))
   marketStalls(solid,paths,x,z)
-  if(typeof document!=='undefined'&&typeof document.createElement==='function')paths.signs.install(area)
   yield
   const trunks=plantStreet(solid,x,z,houses)
   trunks.push(...parkTrunks)
+  for(const r of around)if(isPierFront(r))pierWalk(solid,r,x,z,posts,trunks,paths.signs,parts)
   for(const flight of publicStairs){
     if(distance(flight.a,[x,z])>flight.length+165)continue
     const random=seeded(flight.a[0]*329)
@@ -586,6 +590,8 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts,
       }
     }
   }
+  yield
+  if(typeof document!=='undefined'&&typeof document.createElement==='function')paths.signs.install(area)
   yield
   const packing=buffers&&client?client.pack({x,z,vertices:solid.copyVertices()}):undefined
   yield

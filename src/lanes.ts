@@ -1,4 +1,5 @@
 import {fuelAt} from './fuel'
+import {isPierFront} from './pier-front'
 import type {CollisionResponse} from './clearance'
 import {inCrossing} from './zebra'
 import {type Series,parkedModel,bodies,streetModel} from './lineup'
@@ -45,6 +46,7 @@ export type Parked = {p:XY; angle:number; seed:number; series?:Series;motion?:Co
 export function parkedAlong(r:Road,center:XY,out:Parked[]){
   if(r.len<33||r.width<4.5)return
   const rand=seeded(r.seed+73135)
+  const pier=isPierFront(r)
   for(const side of [-1,1]){
     const heading=Math.atan2(side*r.dx,side*r.dz)
     for(let t=14+rand()*14;t<r.len-14;t+=7.2+rand()*5.5){
@@ -54,7 +56,10 @@ export function parkedAlong(r:Road,center:XY,out:Parked[]){
       if(r.name==='California St' && Math.abs(r.a[0]+t*r.dx-933)<54)continue
       const p=along(r,t,side*(r.width-1.34))
       if(distance(p,center)>139||!onLand(...p)||inCrossing(p)||fuelAt(...p,3.54))continue
-      out.push({p,angle:heading,seed,series:streetModel(seed,r.width>=6)})
+      // Use the pier loading bays consistently from both approaching districts.
+      const series=pier&&side<0&&t>305&&t<315?'van':
+        pier&&side<0&&t>281&&t<291?'pickup':streetModel(seed,r.width>=6)
+      out.push({p,angle:heading,seed,series})
     }
   }
 }

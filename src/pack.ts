@@ -1,3 +1,4 @@
+import {phoneScreen} from './street-profile'
 import * as T from 'three'
 
 // One fetch per packed resource on the web. The standalone build resolves the
@@ -34,7 +35,10 @@ const textures = new Map<string,Promise<T.Texture>>()
 export function photo(name:string,colour=true) {
   let result=textures.get(name)
   if(!result){
-    result=bytes(name+'.webp').then(data=>textureFromBytes(data,colour)).then(map=>{
+    const file=name+'.webp'
+    const small=(name==='canopy'||name==='motorpool')&&phoneScreen()&&!document.getElementById('data-'+file)
+    const source=small?bytes(name+'-small.webp').catch(()=>bytes(file)):bytes(file)
+    result=source.then(data=>textureFromBytes(data,colour)).then(map=>{
       map.wrapS=map.wrapT=T.RepeatWrapping
       map.anisotropy=8
       return map

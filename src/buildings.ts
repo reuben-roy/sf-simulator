@@ -1,3 +1,5 @@
+import { unpackFootprints } from './footprint-data'
+import {pierHalls,isPierFront,pierCanopies} from './pier-front'
 import {elevation,glazedWall,glazing} from './curtain-wall'
 import {towerRoof} from './tower-roof'
 import {furnishings,homeOffset,homePanes,paneGroup,roomCount} from './home-panes'
@@ -64,8 +66,8 @@ export function buildings(includeCanopies=false) {
       const stream = (await footprintData()).pipeThrough(
         new DecompressionStream('gzip'),
       )
-      const records: Building[] = await new Response(stream).json()
-      records.push(...creekBlocks,pierceHouse)
+      const records = unpackFootprints(new Uint8Array(await new Response(stream).arrayBuffer()))
+      records.push(...creekBlocks,pierceHouse,...pierHalls())
       for (const b of records) {
         const [h, x, z] = b
         if (
@@ -554,6 +556,7 @@ export function modelBuilding(
       cornice(0,w,lintel-.09,.1,.25,cream)
     } else if (store) {
       retailers(at,rail,walls,solid,seed,i,china,w,bottom,lintel,fHeight,gap,close,harkness?45:undefined,paths,harkness?32:undefined,dining)
+      if(street&&isPierFront(street.road)&&fHeight>2.94&&gap>3.1) pierCanopies(solid,at,w,lintel,seed)
       cornice(0, w, lintel - 0.09, 0.1, 0.25, cream)
     } else if (w >= 14 && w < 42) {
       const sections = 2 * Math.max(1, Math.floor(w / 10)) + 1

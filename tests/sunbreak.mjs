@@ -12,7 +12,7 @@ const file=live?undefined:process.argv[2],offline=!!file
 const {server,url}=live?{server:null,url:'https://sf-simulator.explosion.fun/'}:await serve()
 const out=process.env.CAPTURE||'.test-output/sunbreak/'+engine+(offline?'-offline':live?'-live':'')
 const base=offline?pathToFileURL(file).href:url
-const scene=base+(file?.endsWith('10-sunbreak.html')?'':'?scene=sunbreak')
+const scene=base+(file&&/(10-sunbreak|17-embarcadero)\.html$/.test(file)?'':'?scene=sunbreak')
 await mkdir(out,{recursive:true})
 try{
   for(const reduce of [false,true]){
@@ -55,6 +55,23 @@ try{
       const first=await page.evaluate(()=>performance.now())
       await page.waitForTimeout(630)
       await snap('opening')
+      if(reduce){
+        for(const [width,height] of [[844,390],[667,375],[568,320]]){
+          await page.setViewportSize({width,height})
+          await page.waitForTimeout(200)
+          await snap('landscape-'+width)
+          const blocked=await street.evaluate(el=>{
+            const controls=el.querySelectorAll('.rides button,.pedals button,.interact')
+            return Array.from(controls).filter(button=>{
+              const {x,y,width:w,height:h}=button.getBoundingClientRect()
+              return !button.contains(document.elementFromPoint(x+w/2,y+h/2)) ||
+                (x<innerWidth*.55&&x+w>innerWidth*.45&&y<innerHeight*.62&&y+h>innerHeight*.38)
+            }).map(b=>b.getAttribute('aria-label'))
+          })
+          assert.deepEqual(blocked,[],width+'px landscape controls must leave the road visible and be reachable')
+        }
+        await page.setViewportSize({width:456,height:852})
+      }
       // Count distinct, moving frames on the presented street. Skip menus,
       // startup and post-stop frames and keep captures out of this interval.
       await street.evaluate(el=>{

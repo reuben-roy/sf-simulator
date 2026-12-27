@@ -6,6 +6,7 @@ import { serve } from '../tools/serve.mjs'
 
 const root = process.env.GAME_ROOT && pathToFileURL(process.env.GAME_ROOT + '/')
 const { server, url } = await serve(0, root)
+const origin = new URL(url).origin
 const browser =
   process.env.PW_CHANNEL === 'webkit'
     ? await webkit.launch({ executablePath: process.env.WEBKIT_BIN })
@@ -44,7 +45,7 @@ try {
     page.on('response', (r) => {
       if (
         !r.url().startsWith('data:') &&
-        (!r.url().startsWith(url) || r.status() >= 400)
+        (new URL(r.url()).origin !== origin || r.status() >= 400)
       )
         issues.push([r.status(), r.url()])
     })

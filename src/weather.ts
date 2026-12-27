@@ -37,16 +37,16 @@ export function lighting(now:number,weather:Conditions,air:Outdoors,sky:T.FogExp
   light.intensity=night?.66:overcast?1.73:golden?1.23:1.78
   if(clearing){
     // Low morning sun off the Bay, with streets still holding standing water.
-    sky.density=Math.min(baseFog,.00079)
-    sky.color.setHex(0xf0daca)
-    u.sunVector.value.set(.943,.276,.368).normalize()
+    sky.density=Math.min(baseFog,.00038)
+    sky.color.setHex(0xe8d9c9)
+    u.sunVector.value.set(.89,.395,-.39).normalize()
     u.sunWarmth.value.setHex(0xffc789)
     u.darkness.value=0
     u.dampness.value=1
-    sun.color.setHex(0xffd09a)
-    sun.intensity=5.45
-    light.color.setHex(0xc5d6f2)
-    light.groundColor.setHex(0xe5b896)
+    sun.color.setHex(0xffd6a5)
+    sun.intensity=5.05
+    light.color.setHex(0xc5ddff)
+    light.groundColor.setHex(0xddbc9b)
     light.intensity=1.78
   }else if(sunrise){
     const altitude=T.MathUtils.clamp((t-378)*.00247,.031,.25)

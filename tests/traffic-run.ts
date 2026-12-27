@@ -18,7 +18,7 @@ import { company,fresh } from '../src/world'
 
 // These stand-ins only replace WebGL mesh creation. Road routing, acceleration,
 // steering, population, crossing rules and collision checks run unmodified.
-const motors={
+export const motors={
   make(kind:Kind){
     const mesh=new Group(),body=new Group()
     body.name='coachwork'
@@ -28,10 +28,10 @@ const motors={
   },
   release(){},destroy(){}
 }
-const figure=()=>({
+export const figure=()=>({
   root:new Group(),ready:Promise.resolve(),step(){},brace(){},sit(){},observe(){},hail(){},fly(){},perform(){},dance(){},dine(){},dispose(){this.root.removeFromParent()},joint:()=>new Matrix4()
 })
-function vicinity([x,z]:XY):District {
+export function vicinity([x,z]:XY):District {
   const roads=streets().filter(r=>Math.abs(r.a[0]-x)<r.len+210&&Math.abs(r.a[1]-z)<r.len+210&&nearest(x,z,[r]).dist<210)
   const {houses}=staticDistrict([x,z])
   const parked=parkingFor([x,z],roads).filter(({p,angle})=>{

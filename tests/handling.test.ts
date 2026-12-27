@@ -336,3 +336,18 @@ test('thin posts are detected at motorway speeds and a glancing hit costs less t
   }
   assert.ok(hit(0).speed>hit(.879).speed)
 })
+
+test('a short highway correction turns in progressively and unwinds before a change of lane',()=>{
+  for(const turn of [-1,1])for(const wet of [false,true]){
+    const v=car(18)
+    run(v,.1,{gas:1,turn,wet})
+    const heading=v.yaw*turn
+    assert.ok(heading>.0045&&heading<.01)
+    const q=run(v,1/30,{gas:1,wet})
+    assert.equal(q.pressure,0)
+    run(v,.75-1/30,{gas:1,wet})
+    const sideways=(v.p[0]-2040)*turn
+    assert.ok(sideways>.18&&sideways<.4)
+    assert.ok(Math.abs(q.omega)<.01)
+  }
+})

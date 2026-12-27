@@ -599,6 +599,7 @@ function Game() {
     if(query.has('choose'))return
     const checkpoints:Record<string,string>={
       '05-counter':'harkness','09-windows':'windows','10-sunbreak':'sunbreak','15-apartments':'apartments','16-green':'green',
+      '17-embarcadero':'sunbreak',
     }
     const scene=query.get('scene')||checkpoints[edition]
     const example=selection?undefined:
