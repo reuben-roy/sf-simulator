@@ -37,23 +37,24 @@ const keyMap:Record<string,Control>={
   Digit1:'rocket',Digit2:'machine',Digit3:'scatter',Numpad1:'rocket',Numpad2:'machine',Numpad3:'scatter',KeyB:'cycle',
   ControlLeft:'zoom',KeyZ:'zoom',KeyV:'look',KeyG:'scan',
 }
-export const locations=['roof','skyline','bay','drive','yards','yard','crossing','23rd','second']
+export const locations=['roof','skyline','bay','drive','yards','yard','crossing','23rd','second','docks']
 export type Controls=Awaited<ReturnType<typeof play>>
 export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,signal:AbortSignal,update:(view:View)=>void,panel:(p:Panel)=>void){
-  const loading=stage(canvas)
+  const opening=firstDrop(new URLSearchParams(location.search))??'roof'
+  const loading=stage(canvas,opening==='yard'||opening==='docks')
   const audio=stuntAudio()
   const game=await loading.catch(err=>{audio.dispose();throw err})
   if(signal.aborted){audio.dispose();game.dispose();return}
   const {lot,camera}=game,p=new Pilot(lot)
   const traces=roadEffects(game.air)
   game.scene.add(traces.root)
-  let message='',messageTime=0
+  let message='',messageTime=0,hudAt=-1
   const note=(text:string,life=2.6)=>{message=text;messageTime=life;hudAt=-1}
   const shots=await weapons(game,p,audio,note).catch(err=>{audio.dispose();game.dispose();throw err})
   if(signal.aborted){shots.dispose();audio.dispose();game.dispose();return}
   let gun:Target|undefined,car:VehicleState|undefined,slot:Parked|undefined
   let viewOffset=0,lookDelay=0,rideName='',time=0,stop=0,frozen:Panel='',hidden=false
-  let area='',hudAt=-1,roadAt=-1,frame=0,previous=0,hold=false,freeLook=false
+  let area='',roadAt=-1,frame=0,previous=0,hold=false,freeLook=false
   let focus:Hit,nearCar:Target|undefined,nearGun:Target|undefined
   const active=new Set<string>(),held=new Set<Control>()
   let ax=0,ay=0
@@ -183,6 +184,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     if(stop!==3){message='';messageTime=0}
     if(reset)note('Fresh run · South Park',1.7)
     if(locations[stop]==='second')note(hint('1 Rockets · 2 Machine gun · 3 Scattergun · Hold R to fire','Tap a weapon, then hold Fire'),5.2)
+    if(locations[stop]==='docks')note(hint('Aim at the loading bay · R to fire','Tap a loading bay to fire'),5)
     if(stop===7)note(hint('R to fire · Aim at exposed supports or broken sections','Tap a support or a broken section to fire'),4.3)
     if(locations[stop]==='yard')note(hint('G to aim low · Hold R to fire · V for a wide view','Tap Next target, then hold Fire'),6.5)
     if(frozen)pause('')
@@ -390,7 +392,7 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
   function status(){
     if(time>=roadAt){
       const road=nearest(p.p.x,p.p.z,lot.block.roads)
-      area=locations[stop]==='yard'&&Math.hypot(p.p.x-3820,p.p.z-2750)<308?'Breakwater Yard':road.road?.name??'San Francisco'
+      area=locations[stop]==='docks'&&Math.hypot(p.p.x-3816,p.p.z-2774)<45?'Pier 7 · Breakwater Yard':locations[stop]==='yard'&&Math.hypot(p.p.x-3820,p.p.z-2750)<308?'Breakwater Yard':road.road?.name??'San Francisco'
       roadAt=time+.24
     }
     const score=shots.score
@@ -508,9 +510,11 @@ export async function play(canvas:HTMLCanvasElement,radar:HTMLCanvasElement,sign
     game.draw(real,car)
     if(time>=hudAt){nearby();status()}
   }
-  const start=locations.indexOf(firstDrop(new URLSearchParams(location.search))??'roof')
+  const start=locations.indexOf(opening)
   if(locations[start]==='second')shots.select('machine')
+  const startupNotice=message
   travel(Math.max(0,start))
+  if(startupNotice)note(startupNotice,5)
   tick(performance.now())
   signal.addEventListener('abort',()=>{
     if(locked())document.exitPointerLock()

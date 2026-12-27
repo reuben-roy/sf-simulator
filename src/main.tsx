@@ -602,7 +602,9 @@ function Game() {
       '17-embarcadero':'sunbreak',
     }
     const scene=query.get('scene')||checkpoints[edition]
+    const market=scene==='market'&&!damage&&!flat&&!selection
     const example=selection?undefined:
+      market?{first:19,steps:['travel:grove:bus']}:
       scene==='harkness'?harknessRun():
       scene==='windows'?windowRun():
       scene==='apartments'?apartmentRun():
@@ -611,7 +613,7 @@ function Game() {
     const morning=!example&&!selection&&(!edition||document.documentElement.dataset.seat==='29')
     const lead=selection?people.find(p=>p.name.toLowerCase()===selection||String(p.id)===selection)?.id:example?.first??(morning?29:Number(document.documentElement.dataset.seat))
     if(!lead)return
-    const prior=example?initial.saves.find(s=>s.run.first===example.first&&example.steps.every((step,i)=>s.run.steps[i]===step)):from?continueLife(lead,initial.saves):selection?initial.saves.find(s=>s.run.first===lead):lastPlayed(initial.saves)
+    const prior=example?initial.saves.find(s=>s.run.first===example.first&&(!market||s.run.steps.length===1)&&example.steps.every((step,i)=>s.run.steps[i]===step)):from?continueLife(lead,initial.saves):selection?initial.saves.find(s=>s.run.first===lead):lastPlayed(initial.saves)
     if(damage?.focus&&query.get('visit')==='latest'){
       const incident=damage.focus
       const [x,z]=approach(incident)
@@ -640,6 +642,7 @@ function Game() {
       begin({first:lead,steps:[]},undefined,true)
       dispatch({stamp:1,mode:'car',chase:query.get('view')!=='cockpit'})
     }
+    if(market){visit(true);setExpanded(true)}
     if(example&&(scene==='sunbreak'||scene==='apartments'||scene==='green'))setWeather(5)
     if(muted)return
     const stop=new AbortController()

@@ -78,6 +78,7 @@ const packed = art.map(([file,data])=>'<script type="application/octet-stream" i
 licenses.push('maath · https://github.com/pmndrs/math · MIT\n' + await readFile('assets/MAATH-LICENSE.md','utf8'))
 licenses.push('Microsoft Rocketbox\n' + await readFile('assets/ROCKETBOX-LICENSE.md','utf8'), 'Environment scans by Poly Haven · CC0 1.0 · https://polyhaven.com/')
 licenses.push(await readFile('assets/VEHICLES.md','utf8'))
+licenses.push(await readFile('assets/SIMREADY.md','utf8'))
 const notices = licenses
   .join('\n\n')
   .replaceAll('&', '&amp;')

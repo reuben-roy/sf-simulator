@@ -26,6 +26,7 @@ export type Target={
   parent?:object
   deck?:number
   yaw:number
+  cargo?:'power'|'case'|'drum'|'blue'
   car?:Parked
 }
 export type Hit={target?:Target;point:Vec;distance:number}

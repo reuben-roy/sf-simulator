@@ -1,3 +1,4 @@
+import {halls} from './port-halls'
 import type { Batch, V } from './geometry'
 import { along, streets, type Road } from './terrain'
 
@@ -26,7 +27,7 @@ const parcels = [
 export function pierHalls() {
   const road = streets().find(isPierFront)
   if (!road) return []
-  return parcels.map(([a, b, front, depth, height]) => {
+  return parcels.map(([a, b, front, depth, height],i) => {
     const [x, z] = along(road, (a + b) / 2, front + depth / 2)
     const corners = [
       [a, front],
@@ -34,7 +35,7 @@ export function pierHalls() {
       [b, front + depth],
       [a, front + depth],
     ]
-    return [
+    const parcel = [
       height,
       x,
       z,
@@ -43,6 +44,8 @@ export function pierHalls() {
         return [u - x, v - z]
       }),
     ]
+    halls.set(parcel,i)
+    return parcel
   })
 }
 

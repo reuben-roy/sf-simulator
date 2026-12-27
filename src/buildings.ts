@@ -1,4 +1,5 @@
 import { unpackFootprints } from './footprint-data'
+import {halls,portHall} from './port-halls'
 import {pierHalls,isPierFront,pierCanopies} from './pier-front'
 import {elevation,glazedWall,glazing} from './curtain-wall'
 import {towerRoof} from './tower-roof'
@@ -223,6 +224,8 @@ export function modelBuilding(
   membrane?:Batch,
 ) {
   const [,x,z]=b
+  const hall=x===1684&&z===-3706?8:halls.get(b)
+  const rebuild=hall!==undefined&&near<170&&typeof location!=='undefined'&&new URLSearchParams(location.search).get('props')!=='classic'
   const address=sideEntry(x,z)
   const h=address?.high??b[0]
   const g = ground(x, z)
@@ -485,6 +488,7 @@ export function modelBuilding(
       )
       continue
     }
+    const port=rebuild&&i===(hall===8?3:0)
     const place=near<152?namedFront(x,z,i):undefined
     if(place?.id==='hall'){
       solid.quad(at(0,bottom),at(w,bottom),at(w,top),at(0,top),0xc79f75)
@@ -556,7 +560,7 @@ export function modelBuilding(
       cornice(0,w,lintel-.09,.1,.25,cream)
     } else if (store) {
       retailers(at,rail,walls,solid,seed,i,china,w,bottom,lintel,fHeight,gap,close,harkness?45:undefined,paths,harkness?32:undefined,dining)
-      if(street&&isPierFront(street.road)&&fHeight>2.94&&gap>3.1) pierCanopies(solid,at,w,lintel,seed)
+      if(!port&&street&&isPierFront(street.road)&&fHeight>2.94&&gap>3.1) pierCanopies(solid,at,w,lintel,seed)
       cornice(0, w, lintel - 0.09, 0.1, 0.25, cream)
     } else if (w >= 14 && w < 42) {
       const sections = 2 * Math.max(1, Math.floor(w / 10)) + 1
@@ -639,6 +643,10 @@ export function modelBuilding(
       entranceDoor(streetWall,entry,entry+doorW)
       if(garage)garageDoor(streetWall,start,end)
       else groundWindow(start,end,tile-i)
+    }
+    if(port){
+      portHall(streetWall,hall,w,top,hall===8?7.9:Math.hypot(b[7]-b[5],b[8]-b[6]),collider)
+      continue
     }
     if(glazed){
       glazedWall(streetWall,w,top,levels,profile,near,facade)

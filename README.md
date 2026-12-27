@@ -171,6 +171,16 @@ Open the address printed by the start command. The server picks up new builds wh
 
 The browser tests use installed Chrome by default. Set `PW_CHANNEL=chromium` after installing Playwright Chromium with `npx playwright install chromium`. The HTTP test also accepts `PW_CHANNEL=webkit` after `npx playwright install webkit`. Touch emulation uses a desktop browser. Performance on physical phones varies.
 
+### SimReady comparison
+
+After building, run `node tests/simready.mjs` and then `node tools/simready-checkpoint.mjs`. Open `checkpoints/19-waterfront.html` in Chrome. Pick a location and switch between **Original** and **Rebuilt**. **Play as Vale** starts Breakaway at Pier 7 or on the roof at Breakwater Yard. **Play this scene** opens the Embarcadero drive or Pilar’s market. Browser Back returns to the comparison. Each version uses its own checkpoint saves.
+
+The web build supports `?scene=sunbreak`, `?scene=market`, `?scene=breakaway&start=docks` and `?scene=breakaway&start=yard`. Append `&props=classic` to restore the original buildings and skip the prop downloads. For a clean comparison of yard damage on the web, use separate browser profiles. The browser test uses fresh contexts, checks which packs load and fires at both the freight hall and the generator. Run `node tests/simready.mjs checkpoints/19-waterfront.html` to test the offline launcher, including a Pier 7 start with IndexedDB unavailable. Its short frame callback and JavaScript heap samples exclude GPU memory and do not measure sustained frame rates.
+
+The game ships the converted models. To regenerate them, download the eleven directories listed in [the NVIDIA credits](assets/SIMREADY.md) from the linked revision. Keep the USD stages and payloads under each `simready_usd` directory and the generator’s albedo under `Textures`. Run `python tools/simready.py /path/to/directories` with Python 3.12, usd-core 26.11, meshoptimizer 0.2.30a0, numpy 2.5.5 and Pillow 13.0.0. Only the resulting packs and WebP belong in `art/`.
+
+### Local editions
+
 To preserve a local standalone edition, build first and run `node tools/checkpoint.mjs 11-example 29 "A morning on Powell"` with an unused edition name. This writes a new file in `checkpoints/` and a copy alongside the web build. Local saves and checkpoint files stay outside the Git history. See [room production](tools/homes/README.md) to regenerate the optional art assets.
 
 See [Map sources](MAP-SOURCES.md) for geographic coverage, data vintages, attribution and import tools. [Artwork](assets/ART-DIRECTION.md) records the illustration prompts. Software licenses are under Menu → About the city.

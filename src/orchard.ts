@@ -68,12 +68,13 @@ export function fruit(k:RoomKit,kind:Fruit,sides=18,rows=12){
   return {geo,mat}
 }
 
-export function orchard(k:RoomKit){
+export function orchard(k:RoomKit,plastic=false){
   const r=seeded(41931)
   const bins=new Map<Pick,Parameters<typeof stock>[1]>()
   const add=(x:number,y:number,z:number,kind:Pick)=>{
     const fruit:Parameters<typeof stock>[1]=bins.get(kind)??[]
-    crate(k.carpentry,x,y,z,.633,.564,-1,r)
+    if(plastic)r() // Keep the same fruit arrangement as the wooden crates.
+    else crate(k.carpentry,x,y,z,.633,.564,-1,r)
     const pitch=kind==='lemon'?.078:kind==='pear'?.1:kind==='avocado'?.104:.084
     for(let layer=0;layer<=1;layer++)for(let i=0;i<6-layer;i++)for(let j=0;j<5-layer;j++){
       if(layer&&r()<.22)continue

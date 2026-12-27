@@ -1,3 +1,4 @@
+import {simready} from '../simready'
 import { outputRatio } from '../upscale'
 import * as T from 'three'
 import {outdoors,facades} from '../outdoors'
@@ -15,7 +16,7 @@ import {preparePaving} from '../paving'
 import {prepareForest} from '../trees'
 import {prepareGrass} from '../grass'
 import {treeSurvey,distantForest} from '../plantings'
-import {horizon} from '../streetscape'
+import {horizon,type Batches} from '../streetscape'
 import {letteringMaterial} from '../yard-lettering'
 import {distantCity} from '../skyline'
 import {alcatraz} from '../island'
@@ -37,10 +38,10 @@ import {Backlot} from './backlot'
 import {highrise,inYard} from '../structures/yard'
 import {isFixture} from '../structures/catalog'
 
-export async function stage(canvas:HTMLCanvasElement){
+export async function stage(canvas:HTMLCanvasElement,atYard=false){
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'})
   if(!gl)throw Error('Breakaway needs WebGL 2. Turn on hardware acceleration to play.')
-  const [air]=await Promise.all([outdoors(),buildings(),treeSurvey(),loadMotorpool(),prepareCast(rig),loadAddresses().catch(()=>{})])
+  const [air,initial]=await Promise.all([outdoors(),atYard?simready('yard'):undefined,buildings(),treeSurvey(),loadMotorpool(),prepareCast(rig),loadAddresses().catch(()=>{})])
   const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true})
   // A high drop can run for several seconds before any car enters view.
   // Send the shared vehicle atlas to the GPU before taking control.
@@ -77,7 +78,17 @@ export async function stage(canvas:HTMLCanvasElement){
   sun.shadow.bias=-.000085;sun.shadow.normalBias=.042
   Object.assign(sun.shadow.camera,{left:-44,right:44,top:44,bottom:-44,near:1,far:260})
   sun.shadow.camera.updateProjectionMatrix()
-  const lot=new Backlot(scene,mat)
+  let cargo=initial,checked=atYard,loading=false,closed=false
+  const district:Batches={...mat,yardKit:cargo}
+  const lot=new Backlot(scene,district)
+  async function equipYard(){
+    loading=true
+    const assets=await simready('yard')
+    if(closed){assets?.dispose();return}
+    cargo=assets
+    district.yardKit=assets
+    checked=true
+  }
   lot.prime=function*(block){
     // Start shader compilation while the previous block is still on screen.
     // Buffer bounds are otherwise first computed together at shadow time.
@@ -135,10 +146,21 @@ export async function stage(canvas:HTMLCanvasElement){
       shade.add(obj,size.width*1.81,size.length*1.5)
       poseRoad(obj,...c.p,c.angle)
       carIDs.add(t.key)
+    }else if(t.cargo&&cargo){
+      obj=new T.Group()
+      obj.position.set(t.x,t.bottom,t.z)
+      obj.rotation.y=t.yaw
+      const side=(i:number,j:number)=>Math.hypot(t.points[i][0]-t.points[j][0],t.points[i][1]-t.points[j][1])
+      const height=t.top-t.bottom,count=t.cargo==='case'?2:1
+      cargo.place(obj,t.cargo,Array.from({length:count},(_,i)=>[[0,i*height/count,0],[side(0,1),height/count,side(1,2)]]))
     }else obj=props.build(t,d)
     objects.set(t.key,obj);scene.add(obj)
   }
   function stream(x:number,z:number,instant=false){
+    if(!instant&&!checked&&inYard(x,z)){
+      if(!loading)void equipYard()
+      return false
+    }
     const installed=lot.stream(x,z,instant)
     if(installed){
       for(const k of objects.keys())discard(k)
@@ -310,6 +332,8 @@ export async function stage(canvas:HTMLCanvasElement){
   function dispose(){
     vehicle()
     for(const k of objects.keys())discard(k)
+    closed=true
+    cargo?.dispose()
     lot.dispose();shade.dispose();props.dispose();avatar.dispose();motors.destroy();palette.dispose()
     lens.destroy();sun.shadow.dispose()
     scene.traverse(o=>{

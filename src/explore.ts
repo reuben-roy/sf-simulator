@@ -1,3 +1,5 @@
+import {simready} from './simready'
+import {pierRepairs} from './pier-repairs'
 import { stairHeight } from './public-stairs'
 import { outputRatio } from './upscale'
 import {homeViews} from './home-view'
@@ -218,8 +220,8 @@ export async function explore(
   const other=meeting(who)?.other
   const resume=inputs().resume
   const localSurvey=!!resume&&resume.place.startsWith('street~')&&validPosition(resume,who)&&baySurvey(resume.x,resume.z)
-  const [air]=await Promise.all([outdoors(),buildings(),treeSurvey(localSurvey),loadMotorpool(),loadAddresses().catch(()=>undefined),prepareCast(who.lead,...(other?[other]:[]))])
-  if (signal.aborted) return
+  const [air,yardKit]=await Promise.all([outdoors(),damage?simready('yard'):undefined,buildings(),treeSurvey(localSurvey),loadMotorpool(),loadAddresses().catch(()=>undefined),prepareCast(who.lead,...(other?[other]:[]))])
+  if (signal.aborted) {yardKit?.dispose();return}
   const renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: true })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
@@ -250,6 +252,7 @@ export async function explore(
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(59, 1, 0.09, 12000)
   const meter=fuelMeter(scene)
+  const repairs=pierRepairs(scene,renderer)
   const atmosphere = new T.FogExp2(0xe1e7e9, 0.00046)
   scene.fog = atmosphere
   scene.background = atmosphere.color
@@ -274,6 +277,7 @@ export async function explore(
   sun.shadow.radius = 1.47
   scene.add(sun, light, sun.target)
   const mat = {
+    yardKit,
     signs:letteringMaterial,
     paint: mineral(
       new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),air,
@@ -940,6 +944,7 @@ export async function explore(
     if(wreckage)canvas.dataset.rubble=String(wreckage.apply(district,[px,pz])??0)
     district.signs.restore(inputs().world.downSigns)
     scene.add(district.area)
+    repairs.visit(district.roads,district.posts)
     stores.visit(px,pz,inputs().world)
     plaza.visit(px,pz)
     props = new T.Group()
@@ -2320,6 +2325,8 @@ export async function explore(
       transport.destroy()
       avatar.dispose()
       for(const p of passers){p.busy?.dispose();p.fig.dispose()}
+      yardKit?.dispose()
+      repairs.close()
       disposeGroup(scene, true)
       sun.shadow.dispose()
 

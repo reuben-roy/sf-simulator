@@ -49,6 +49,7 @@ export const stops=[
   {label:'Western crossing',sub:'Above the Bay Bridge',x:3290,z:-2614,yaw:2.438,pitch:-.44,air:117},
   {label:'23rd Street',sub:'Street-level demolition',x:292.996,z:1778.066,yaw:-.436,pitch:-.0003,air:0},
   {label:'2nd Street',sub:'Glass towers and lofts in SoMa',x:1911.8,z:-1861.8,yaw:-1.245,pitch:.37,air:0},
+  {label:'Pier 7 freight hall',sub:'Street level at Breakwater Yard',x:3821,z:2794,yaw:-2.83,pitch:.153,air:0},
 ]
 
 const circle=(x:number,z:number,r:number):XY[]=>Array.from({length:16},(_,i)=>[x+r*Math.sin(i*Math.PI/8),z+r*Math.cos(i*Math.PI/8)])
@@ -212,17 +213,20 @@ export class Backlot extends Space{
   private dress(t:Target,b:Building){
     const {x,z,top}=t
     const start=x===2264&&z===-1160,feature=x===mainMast[0]&&z===mainMast[1]
-    if(x>3640&&x<3976&&z>2560&&z<2980)return
+
     const hash=(Math.imul(x,1327217885)^Math.imul(z,8753))>>>0
-    if(!start&&!feature&&(hash%100>38||b[0]<4||t.radius<5))return
+    const yard=x>3640&&x<3976&&z>2560&&z<2980
+    if(yard&&(!this.materials.yardKit||z!==2820))return
+    if(!yard&&!start&&!feature&&(hash%100>38||b[0]<4||t.radius<5))return
     if(!feature&&Math.hypot(x-this.center[0],z-this.center[1])>232)return
     const rng=seeded(hash)
-    const mount=(kind:'turret'|'tank'|'freight'|'generator',u:number,v:number,w:number,h:number,d:number,angle:number)=>{
+    const mount=(kind:'turret'|'tank'|'freight'|'generator',u:number,v:number,w:number,h:number,d:number,angle:number,cargo?:Target['cargo'])=>{
       const k=this.key([kind,x,z,u,v].join('/'))
       if(this.broken.has(k))return
       const shape=kind==='tank'?circle(u,v,w*.5):rectangle(u,v,w,d,angle)
       if(!shape.every(([px,pz])=>contains(t.points,px,pz)))return
       const part=prism(kind,k,u,v,kind==='tank'?top+h-7.8:top,top+h,shape,angle)
+      part.cargo=cargo
       part.parent=t.key;part.deck=t.top
       this.add(part)
       const pieces=this.supports.get(t.key)??[]
@@ -235,7 +239,15 @@ export class Backlot extends Space{
         }
       }
     }
-    if(start){
+    if(yard){
+      mount('generator',x+1.54,z-3.63,1.59,1.26,1.22,-.37,'power')
+      mount('freight',x+2.93,z-3.98,.68,.92,.68,0,'drum')
+      mount('freight',x+2.64,z-3.16,.55,.75,.55,.56,'blue')
+      mount('freight',x-5.41,z-3.85,1.44,1.15,1.44,.14,'case')
+      mount('freight',x-4.04,z-4.19,.68,.92,.68,0,'drum')
+      mount('freight',x-4.17,z-3.34,.55,.75,.55,-.69,'blue')
+      mount('freight',x-5.49,z-2.62,.68,.92,.68,0,'drum')
+    }else if(start){
       mount('turret',pad[0]+2.39,pad[1]-.90,1.32,1.62,1.32,-4.35)
       mount('freight',2262,-1167,2.54,2.48,6,-.79)
       mount('generator',2255,-1156,1.55,1.72,2.1,-.79)

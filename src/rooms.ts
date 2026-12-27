@@ -74,7 +74,10 @@ export async function buildRoom(canvas:HTMLCanvasElement,w:World,weather:Conditi
     let pan:ReturnType<typeof skillet>|undefined
     if(shop)shopInterior(k,shop)
     else if(k.kind==='ferry')grandNave(k)
-    else if(k.kind==='market')grocer(k)
+    else if(k.kind==='market'){
+      await grocer(k)
+      if(signal.aborted)return
+    }
     else if(k.kind==='rehearsal')rehearsal(k)
     else if(k.kind==='studio')studio(k)
     else if(k.kind==='cafe')coffeehouse(k)

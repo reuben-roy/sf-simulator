@@ -4,6 +4,7 @@ import { publicStairs, stairways } from './public-stairs'
 import type {districtClient} from './district-client'
 import {districtMesh,outerBuilding} from './district-buffers'
 import {StreetReflections} from './street-reflections'
+import {freightHall,freightPiers} from './structures/freight-hall'
 import {yard,plots,details,industrial} from './structures/yard'
 import {skylineStructures} from './structures/landscape'
 import {fixture,type StreetFixture} from './structures/catalog'
@@ -414,7 +415,7 @@ function localRoad(
     }
   }
 }
-export type Batches = { paint: T.Material; windows: T.Material; signs?:()=>T.Material; roofs?:T.Material }
+export type Batches = { yardKit?:import('./simready').Props<'yard'>; paint: T.Material; windows: T.Material; signs?:()=>T.Material; roofs?:T.Material }
 const vegetation = new Uint8Array(1201 * 1201)
 function greenSpace(x: number, z: number) {
   const index = x / 16 + 600 + (z / 16 + 600) * 1201
@@ -554,12 +555,16 @@ export function* growDistrict(x: number, z: number, mat: Batches, parts?:Parts,
     const firstWall=walls.count,firstTrim=solid.count,firstRoof=roofs?.count??0
     if(parts)paths.signs.owner=b
     const course=!!parts&&plots.includes(b)
-    if(course&&b[0]>38){
-      industrial(b,solid,walls)
+    const freight=course&&mat.yardKit&&freightPiers.get(b[2])
+    if(freight&&mat.yardKit){
+      const gables=freightHall(b,freight,solid,paths.signs,mat.yardKit)
+      houses.push({x:b[1],z:b[2],r:Math.hypot(b[3],b[4])+.3,points:footprint(b),gables})
+    }else if(course&&b[0]>38){
+      industrial(b,solid,walls,!!mat.yardKit)
       houses.push({x:b[1],z:b[2],r:Math.hypot(b[3],b[4])+.3,points:footprint(b)})
     }else modelBuilding(b, walls, solid, Math.hypot(b[1] - x, b[2] - z), houses,paths,roofs)
     if(parts){
-      if(course&&b[0]<=38)details(solid,b)
+      if(course&&!freight&&b[0]<=38)details(solid,b)
       walls.mark(b,parts,firstWall)
       solid.mark(b,parts,firstTrim)
       roofs?.mark(b,parts,firstRoof)

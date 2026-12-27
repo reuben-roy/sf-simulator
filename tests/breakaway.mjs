@@ -251,5 +251,29 @@ async function play(touch){
     throw e
   }finally{await page.close()}
 }
-try{for(const touch of [false,true])await play(touch)}
+async function withoutStorage(){
+  const page=await gamePage(browser,{offline,viewport:{width:1440,height:810}})
+  try{
+    await page.addInitScript(()=>{
+      IDBFactory.prototype.open=()=>{throw new DOMException('Storage blocked','SecurityError')}
+    })
+    await page.goto(suffix('?scene=breakaway&start=yard'))
+    await page.locator('.bw-world[data-ready=true], .bw-loading [role=alert]').first().waitFor()
+    assert.equal(await page.locator('.bw-loading [role=alert]').count(),0)
+    assert.match(await page.locator('.bw-note').innerText(),/Storage is unavailable/)
+    const canvas=page.locator('.bw-world')
+    const start=Number(await canvas.getAttribute('data-z'))
+    await page.keyboard.down('w')
+    await page.waitForFunction(z=>Math.abs(Number(document.querySelector('.bw-world').dataset.z)-z)>.5,start)
+    await page.keyboard.up('w')
+    await page.keyboard.press('g')
+    await page.keyboard.press('r')
+    await page.waitForFunction(()=>Number(document.querySelector('.bw-world').dataset.shot)>0)
+    console.log('Storage unavailable · Vale can walk, aim and fire')
+  }finally{await page.close()}
+}
+try{
+  if(!live)await withoutStorage()
+  if(!process.env.STORAGE_ONLY)for(const touch of [false,true])await play(touch)
+}
 finally{await browser.close();server?.close()}

@@ -1,3 +1,4 @@
+import {dial} from '../port-halls'
 import {wallUV} from '../curtain-wall'
 import type {Building} from '../buildings'
 import {Batch,type Parts,surface,type V} from '../geometry'
@@ -91,7 +92,7 @@ export function yard(x:number,z:number,m:Batch,p:Paving,parts:Parts){
 
 // The shell below is only used on the four unfinished buildings in the
 // yard. All details are owned by their parent so the cuts travel together.
-export function industrial(b:Building,solid:Batch,walls:Batch){
+export function industrial(b:Building,solid:Batch,walls:Batch,renovated=false){
   const [h,x,z]=b
   const w=Math.abs(b[3])*2,d=Math.abs(b[4])*2
   const y=ground(x,z),far=y+h
@@ -109,7 +110,9 @@ export function industrial(b:Building,solid:Batch,walls:Batch){
     const [px,py,pz]=g(face,u,v,t)
     solid.box(px,py,pz,face%2?a:l,r,face%2?l:a,c)
   }
-  const edgeTint=tower?0x6c7978:bare?0x99958b:loft?0xb6aa98:0xa28179
+  const clock=tower&&renovated
+  const stone=0xecd7ac,copper=0x34726b,bronze=0xb27537
+  const edgeTint=clock?stone:tower?0x6c7978:bare?0x99958b:loft?0xb6aa98:0xa28179
   solid.box(x,y-1.35,z,w*.94,6.35,d*.94,ink)
   if(bare)solid.box(x-1.7,y+3,z-2,w*.37,h+1.14,d*.36,0x858780)
   for(let a=0;a<4;a++){
@@ -139,6 +142,31 @@ export function industrial(b:Building,solid:Batch,walls:Batch){
         if(j>floors-5)block(a,0,v+.4,.02,span,.61,.06,j%2?oxide:0xd17239)
       }
       continue
+    }
+    if(clock){
+      for(const side of [-1,1]){
+        for(const [offset,height] of [[.47,h-1.2],[2,h-3.4],[3.53,h-6.5]]){
+          const u=side*(stop-offset)
+          block(a,u,4.75,.25,.86,height-4.75,.85,stone)
+          block(a,u,5,.74,.23,height-5,.16,bronze)
+          block(a,u,height,.26,1.02,.6,1.06,copper)
+        }
+        const u=side*span*.229
+        block(a,u,4.83,.22,.65,h-7.5,.78,stone)
+        block(a,u,4.86,.64,.16,h-7.4,.11,copper)
+      }
+      for(const j of [0,5,14,floors-3]){
+        const v=5+rise*j
+        block(a,0,v-.46,.33,span+1.14,.48,.99,stone)
+        block(a,0,v+.02,.43,span+1.43,.25,1.07,copper)
+      }
+      block(a,0,h-11.4,.38,10.4,11.5,.68,copper)
+      for(const side of [-1,1])for(let j=0;j<3;j++){
+        const u=side*(4.89+1.16*j)
+        block(a,u,h-11.4,.77,1.03,12.6-j*1.35,.72,stone)
+        block(a,u,h-11.4,1.18,.18,12.6-j*1.35,.14,bronze)
+      }
+      dial(solid,(u,v,t)=>at(u,h-5.52+v,.78+t),4.34)
     }
     const design=tower?0:loft?4:2
     walls.quad(at(stop,5),at(-stop,5),at(-stop,h),at(stop,h),0xc8d5dc,n,floors,wallUV(design,x*521+a),x+a*191)
@@ -193,6 +221,18 @@ export function industrial(b:Building,solid:Batch,walls:Batch){
     solid.box(u-25,far-13,v,1.2,1.35,.66,c)
   }else{
     solid.box(x,far-.22,z,w+.32,.39,d+.32,edgeTint)
+    if(clock){
+      for(let i=0;i<4;i++){
+        const base=far+i*1.62
+        solid.box(x,base,z,w-4-i*4,1.62,d-3-i*3,copper)
+        solid.box(x,base+1.42,z,w-3.67-i*4,.28,d-2.67-i*3,bronze)
+      }
+      solid.box(x,far+6.47,z,4,2.6,4,stone)
+      solid.box(x,far+9,z,4.4,.69,4.4,copper)
+      solid.rod([x,far+9.6,z],[x,far+17,z],1.91,copper,4,.084)
+      solid.rod([x,far+16,z],[x,far+19,z],.115,bronze,6)
+      return
+    }
     const ht=tower?5.8:3.2
     solid.box(x,far+.12,z,w*.71,ht,d*.73,frame)
     for(const side of [-1,1]){

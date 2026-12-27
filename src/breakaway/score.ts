@@ -18,6 +18,7 @@ type Stunt=typeof brief[number][0]
 const localGoals:Record<string,Stunt[]>={
   second:['building','flight','drive'],
   yard:['building','flight'],
+  docks:['building','flight'],
   '23rd':['building','drive','flight'],
   drive:['drive','flight'],
   bay:['flight','building'],

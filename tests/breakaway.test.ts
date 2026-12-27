@@ -155,10 +155,32 @@ test('Vale has a real launch roof, a grapple landing, a turret, cars and breakab
   lot.dispose();paint.dispose()
 })
 
+test('Pier 7 starts with the loading bay in range and Vale can land where the grapple hits the sloping roof',()=>{
+  const paint=new T.MeshLambertMaterial()
+  const lot=new Backlot(new T.Scene(),{paint,windows:paint,yardKit:{place(){},stamp(){},dispose(){}}})
+  try{
+    const {x,z,yaw,pitch}=stops.find(s=>s.label==='Pier 7 freight hall')!
+    lot.stream(x,z,true)
+    const hit=lot.cast(vec(x,lot.height(x,z,Infinity)+1.42,z),heading(yaw,pitch),30)
+    const hall=hit.target
+    assert.ok(hall&&hall.kind==='building')
+    assert.deepEqual([hall.x,hall.z],[3816,2774])
+    for(const offset of [0,-3.5,3.5]){
+      const px=hall.x+offset
+      const floor=lot.height(px,hall.z,Infinity)
+      const grapple=lot.cast(vec(px,hall.top+10,hall.z),vec(0,-1,0),20)
+      assert.equal(grapple.target,hall)
+      assert.ok(Math.abs(hall.top+10-grapple.distance-floor)<.001)
+      assert.ok(Math.abs(floor-hall.top-(offset===0?2.94:1.47))<.001)
+    }
+  }finally{lot.dispose();paint.dispose()}
+})
+
 test('the objective matches the drop and follows the actual airborne sequence',()=>{
   const run=new Score()
   assert.equal(run.objective('foot','roof').stunt,'tank')
   assert.equal(run.objective('foot','yard').stunt,'building')
+  assert.equal(run.objective('foot','docks').stunt,'building')
   assert.equal(run.objective('foot','23rd').stunt,'building')
   assert.equal(run.objective('turret','roof').stunt,'turret')
   assert.equal(run.objective('car','drive').stunt,'drive')
