@@ -28,6 +28,12 @@ import {
   type WorkerRequest,
 } from './gi-worker'
 
+declare module './city-contracts' {
+  interface SlidingUrbanGI {
+    setHiddenBuildings?: (ids: ReadonlySet<number>) => void
+  }
+}
+
 function lighting(dir: Vector3, light: Color, sky: Color): Lighting {
   return { sun: { x: dir.x, y: dir.y, z: dir.z }, light: light.toArray(), sky: sky.toArray() }
 }
@@ -149,6 +155,8 @@ export function createSlidingUrbanGI(
   let disposed = false
   let initialized = false
   let nearby: CityTileData[] = []
+  let hiddenBuildings = new Set<number>()
+  let filtered = new WeakMap<CityTileData, Occluders>()
   const waiters: (() => void)[] = []
 
   function complete(result: ReturnType<typeof bakeGI>) {
@@ -220,12 +228,24 @@ export function createSlidingUrbanGI(
     return local
   }
 
+  function occluders(tile: CityTileData): Occluders {
+    const cached = filtered.get(tile)
+    if (cached) return cached
+    const { buildings, trees } = tile
+    const visible = hiddenBuildings.size && buildings.some((b) => hiddenBuildings.has(b.id))
+      ? buildings.filter((b) => !hiddenBuildings.has(b.id))
+      : buildings
+    const packed = { buildings: visible, trees }
+    filtered.set(tile, packed)
+    return packed
+  }
+
   function schedule(x: number, z: number, tiles: CityTileData[]) {
     nearby = tiles
     dispatch({
       centerX: x,
       centerZ: z,
-      tiles: tiles.map(({ buildings, trees }) => ({ buildings, trees })),
+      tiles: tiles.map(occluders),
       ...light,
     })
   }
@@ -243,6 +263,14 @@ export function createSlidingUrbanGI(
     },
     get busy() {
       return !!running
+    },
+    setHiddenBuildings(ids) {
+      if (disposed || (ids.size === hiddenBuildings.size && [...ids].every((id) => hiddenBuildings.has(id)))) return
+      hiddenBuildings = new Set(ids)
+      filtered = new WeakMap()
+      initialized = false
+      const target = pending ?? running
+      if (target) schedule(target.centerX, target.centerZ, nearby)
     },
     follow(x, z, tiles) {
       if (running || disposed) return

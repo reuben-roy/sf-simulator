@@ -12,6 +12,8 @@ import {
   type SFDestination,
   type TileBuildResult,
 } from './city-contracts'
+import { createDeepDriver } from './deep-driving'
+import type { BreakawayControllerHandle, DrivingInput } from './gameplay-contracts'
 import type { FleetLibrary } from './fleet-pbr'
 
 export type View = 'fp' | 'chase' | 'aerial'
@@ -142,8 +144,13 @@ export function createPlayer(
   city: CityGlobalData,
   manifest: CityManifest,
   fleet: FleetLibrary,
+  breakaway: BreakawayControllerHandle,
 ) {
   const root = new Group()
+  const driver = createDeepDriver(terrain)
+  let wet = false
+  let guidedTarget: [number, number] | null = null
+  let telemetry = driver.getTelemetry()
   const car = fleet.spawnCar('hatch', 0xb82422, true)
   const bike = createChaseBike()
   root.add(car.root, bike.root)
@@ -196,24 +203,17 @@ export function createPlayer(
     lookYaw = 0,
     lookPitch = 0,
     dragging = false
-  let spin = 0,
-    suspension = 0,
-    drift = 0,
-    chaseYaw = 0
+  let chaseYaw = 0
   let priorMode: PlayMode = 'bike'
-  const radius = car.dimensions.width * 0.57
-  const axle = Math.max(0, car.dimensions.length / 2 - car.dimensions.width * 0.45)
-  const offsets = [0, axle, -axle],
-    bikeOffsets = [0, 0.42, -0.42]
+  const bikeOffsets = [0, 0.42, -0.42]
   function slide(x: number, z: number, traffic: Vehicle[]) {
-    const driving = state.mode === 'car'
-    const r = driving ? radius : 0.48
+    const r = 0.48
     const sin = Math.sin(state.yaw),
       cos = Math.cos(state.yaw)
     probe.set(x, 0, z)
     for (let pass = 0; pass < 4; pass++) {
       let contact = false
-      for (const offset of driving ? offsets : bikeOffsets) {
+      for (const offset of bikeOffsets) {
         const ox = sin * offset,
           oz = cos * offset
         for (const other of traffic) {
@@ -246,16 +246,52 @@ export function createPlayer(
     keys.clear()
     flight.setScalar(0)
     state.speed = state.lean = state.steer = state.cadence = 0
-    yawOffset = pitchOffset = lookYaw = lookPitch = spin = suspension = drift = 0
+    yawOffset = pitchOffset = lookYaw = lookPitch = 0
     dragging = false
+  }
+  function resetCar() {
+    driver.syncEnvironment(tiles, near, [], breakaway.getDestruction().getRubbleColliders())
+    driver.reset(position.x, position.z, state.yaw, 'hatch')
+    telemetry = driver.getTelemetry()
+    position.y = driver.getState().y
+    state.pitch = telemetry.pitch
+    state.lean = telemetry.roll
+  }
+  function updateBreakaway(dt: number) {
+    const action = breakaway.update(dt, keys, camera, lookYaw, lookPitch)
+    position.copy(camera.position)
+    state.yaw = camera.rotation.y - Math.PI
+    state.pitch = camera.rotation.x
+    state.speed = action.speed
+  }
+  function aimAt(x: number, y: number, z: number) {
+    if (state.mode !== 'breakaway') return
+    const dx = x - position.x,
+      dz = z - position.z
+    lookYaw += Math.atan2(dx, dz) - state.yaw
+    lookPitch += Math.atan2(y - position.y, Math.hypot(dx, dz)) - state.pitch
+    yawOffset = lookYaw
+    pitchOffset = lookPitch
+    updateBreakaway(0)
   }
   function setMode(next: PlayMode) {
     if (next === state.mode) return
+    if (next === 'breakaway') {
+      stop()
+      state.firstPerson = true
+      state.mode = next
+      car.root.visible = bike.root.visible = false
+      camera.fov = 68
+      camera.near = 0.06
+      camera.updateProjectionMatrix()
+      updateBreakaway(0)
+      return
+    }
     if (next === 'fly') {
-      priorMode = state.mode
+      if (state.mode !== 'breakaway') priorMode = state.mode
       position.copy(camera.position)
-      state.yaw += lookYaw
-    } else if (state.mode === 'fly') {
+      if (state.mode !== 'breakaway') state.yaw += lookYaw
+    } else if (state.mode === 'fly' || state.mode === 'breakaway') {
       const road = onStreet({ x: position.x, z: position.z, yaw: state.yaw }, tiles, land)
       if (!road) return
       position.set(road.x, ground(road.x, road.z), road.z)
@@ -266,6 +302,7 @@ export function createPlayer(
     state.firstPerson = next === 'bike'
     state.pitch = next === 'fly' ? camera.rotation.x : slope()
     if (next === 'fly') pitchOffset = state.pitch
+    if (state.mode === 'car') resetCar()
     chaseYaw = state.yaw
     refresh()
     pose(0)
@@ -299,11 +336,18 @@ export function createPlayer(
         pitchOffset = lookPitch = 0.15
       }
     }
+    if (state.mode === 'car') resetCar()
     chaseYaw = state.yaw
     refresh()
     pose(0)
   }
   function drag(dx: number, dy: number) {
+    if (state.mode === 'breakaway') {
+      yawOffset -= dx * 0.004
+      pitchOffset =
+        lookPitch + clamp(pitchOffset - lookPitch - dy * 0.004, -1.5 - state.pitch, 1.5 - state.pitch)
+      return
+    }
     if (state.mode === 'fly') state.yaw -= dx * 0.004
     else yawOffset = clamp(yawOffset - dx * 0.004, -Math.PI, Math.PI)
     const limit = state.mode === 'fly' ? 1.54 : 0.96
@@ -328,16 +372,9 @@ export function createPlayer(
     }
     const vehicle = driving ? car.root : bike.root
     vehicle.position.copy(position)
-    vehicle.position.y += 0.075
-    const bank = driving
-      ? Math.atan(
-          (ground(position.x + Math.cos(yaw), position.z - Math.sin(yaw)) -
-            ground(position.x - Math.cos(yaw), position.z + Math.sin(yaw))) /
-            2,
-        )
-      : 0
-    vehicle.rotation.set(-pitch - suspension, yaw, lean + bank, 'YXZ')
-    if (driving) car.setWheels(spin, -state.steer * 0.48)
+    vehicle.position.y += driving ? 0.035 : 0.075
+    vehicle.rotation.set(-pitch, yaw, lean, 'YXZ')
+    if (driving) car.setWheels(telemetry.wheelSpin, telemetry.wheelSteer)
     else if (!firstPerson) bike.pedal(state.cadence)
     if (firstPerson) {
       if (driving) {
@@ -346,17 +383,18 @@ export function createPlayer(
         camera.position.y += car.dimensions.height * 0.92 + 0.8 * Math.sin(pitch)
       } else camera.position.y += 1.62 + 0.008 * Math.sin(state.cadence * 2)
       camera.rotation.set(
-        pitch * 0.78 + lookPitch + suspension + (driving ? -0.06 : 0.03),
+        pitch * 0.78 + lookPitch + (driving ? -0.06 : 0.03),
         Math.PI + yaw + lookYaw,
         -lean * 0.56,
         'YXZ',
       )
     } else {
-      chaseYaw = damp(chaseYaw, yaw, 7, dt)
+      const delta = MathUtils.euclideanModulo(yaw - chaseYaw + Math.PI, Math.PI * 2) - Math.PI
+      chaseYaw = damp(chaseYaw, chaseYaw + delta, 7, dt)
       const heading = chaseYaw + lookYaw
       const length = driving ? 6.7 : 4.6
       const angle = clamp(0.27 - lookPitch - pitch, -0.06, 1.26)
-      const height = driving ? 1.4 : 1.24
+      const height = driving ? 1.4 - telemetry.heave * 0.5 : 1.24
       const sin = Math.sin(heading),
         cos = Math.cos(heading)
       for (let d = 0.3; d <= length; d += 0.2) {
@@ -367,9 +405,16 @@ export function createPlayer(
         camera.position.set(x, Math.max(ground(x, z) + 0.5, position.y + height + Math.sin(angle) * d), z)
       }
       camera.lookAt(position.x + sin * 2, position.y + height + pitch * 2, position.z + cos * 2)
+      if (driving) camera.rotateZ(-lean * 0.24)
     }
   }
-  function update(dt: number, traffic: Vehicle[], autoForward = false) {
+  function update(dt: number, traffic: Vehicle[], autoForward = false, input?: Omit<DrivingInput, 'wet'>) {
+    if (state.mode === 'breakaway') {
+      lookYaw = damp(lookYaw, yawOffset, 30, dt)
+      lookPitch = damp(lookPitch, pitchOffset, 30, dt)
+      updateBreakaway(dt)
+      return
+    }
     const down = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
     const pedal = autoForward ? 1 : down('KeyW', 'ArrowUp'),
       back = down('KeyS', 'ArrowDown')
@@ -393,55 +438,67 @@ export function createPlayer(
       pose(dt)
       return
     }
-    const driving = state.mode === 'car',
-      brake = back || keys.has('Space'),
-      handbrake = driving && shift
+    const brake = back || keys.has('Space')
+    const guided = guidedTarget && !turn && !input
+    let steer = -turn
+    if (guided && guidedTarget) {
+      const angle = Math.atan2(guidedTarget[0] - position.x, guidedTarget[1] - position.z) - yaw
+      steer = clamp(Math.atan2(Math.sin(angle), Math.cos(angle)) * 2.2, -1, 1)
+    }
     if (!dragging && pedal) {
       yawOffset = damp(yawOffset, 0, 2.4, dt)
       pitchOffset = damp(pitchOffset, 0, 2.4, dt)
     }
     lookYaw = damp(lookYaw, yawOffset, 14, dt)
     lookPitch = damp(lookPitch, pitchOffset, 14, dt)
+    if (state.mode === 'car') {
+      refresh()
+      driver.syncEnvironment(tiles, near, traffic, breakaway.getDestruction().getRubbleColliders())
+      const controls = input ?? {
+        throttle: pedal,
+        brake: back,
+        steer,
+        handbrake: !!shift || keys.has('Space'),
+        guided: !!guided,
+      }
+      const { x, z } = position
+      telemetry = driver.step(dt, { ...controls, wet }, position)
+      if (!loaded.has(tileKey(...tileCoord(position.x, position.z))) || !land(position.x, position.z)) {
+        position.set(x, ground(x, z), z)
+        resetCar()
+      }
+      state.speed = telemetry.speed
+      state.yaw = driver.getState().yaw
+      state.pitch = telemetry.pitch
+      state.lean = telemetry.roll
+      state.steer = telemetry.wheelSteer
+      pose(dt)
+      return
+    }
     const steps = Math.max(1, Math.ceil(dt * 60)),
       h = dt / steps
     for (let i = 0; i < steps; i++) {
       refresh()
       const grade = slope()
       state.pitch = damp(state.pitch, grade, 12, h)
-      state.steer = damp(state.steer, turn, driving ? 6 : 9, h)
-      const { speed, steer } = state
-      const power = driving ? 6.25 : shift ? 5.4 : speed < 9.2 ? 4.1 : 2.22
-      const resistance = driving ? 0.42 + 0.014 * speed ** 2 : 0.23 + 0.024 * speed ** 2
-      const acceleration =
-        (brake ? (driving ? -9 : -6) : handbrake ? -5 : pedal * power) - resistance - 9.81 * Math.sin(grade)
-      state.speed = clamp(speed + acceleration * h, 0, driving ? 18.78 : 12.52)
+      state.steer = damp(state.steer, -steer, 9, h)
+      const speed = state.speed
+      const power = shift ? 5.4 : speed < 9.2 ? 4.1 : 2.22
+      const resistance = 0.23 + 0.024 * speed ** 2
+      const acceleration = (brake ? -6 : pedal * power) - resistance - 9.81 * Math.sin(grade)
+      state.speed = clamp(speed + acceleration * h, 0, 12.52)
       if (speed === 0 && !pedal) state.speed = 0
-      const angular =
-        ((steer * (driving ? (handbrake ? 2.38 : 1.68) : 2.1)) / (1 + speed * 0.065)) * Math.min(1, speed / 3)
+      const angular = ((state.steer * 2.1) / (1 + speed * 0.065)) * Math.min(1, speed / 3)
       state.yaw -= angular * h
-      drift = damp(drift, handbrake ? angular * 0.36 : 0, handbrake ? 5 : 9, h)
-      state.lean = damp(state.lean, angular * speed * (driving ? -0.004 : 0.025), 7, h)
-      suspension = damp(
-        suspension,
-        driving && speed > 0.2 ? clamp(acceleration * 0.006, -0.048, 0.032) : 0,
-        8,
-        h,
-      )
+      state.lean = damp(state.lean, angular * speed * 0.025, 7, h)
       const distance = state.speed * h,
         x = position.x,
         z = position.z
-      if (
-        !slide(
-          x + Math.sin(state.yaw + drift) * distance,
-          z + Math.cos(state.yaw + drift) * distance,
-          traffic,
-        )
-      )
+      if (!slide(x + Math.sin(state.yaw) * distance, z + Math.cos(state.yaw) * distance, traffic))
         state.speed = 0
       const moved = Math.hypot(position.x - x, position.z - z)
       if (moved < distance * 0.35) state.speed *= 0.75
       position.y = ground(position.x, position.z)
-      spin += moved
       if (pedal) state.cadence += Math.min(moved * 1.1, 10 * h)
     }
     pose(dt)
@@ -455,6 +512,14 @@ export function createPlayer(
     syncTiles,
     setMode,
     drag,
+    aimAt,
+    getDrivingTelemetry: () => telemetry,
+    setGuidedSteering(target: [number, number] | null) {
+      guidedTarget = target
+    },
+    setWet(value: boolean) {
+      wet = value
+    },
     setDragging(value: boolean) {
       dragging = value
     },
@@ -462,7 +527,7 @@ export function createPlayer(
       return priorMode
     },
     toggleCamera() {
-      if (state.mode !== 'fly') {
+      if (state.mode === 'bike' || state.mode === 'car') {
         state.firstPerson = !state.firstPerson
         chaseYaw = state.yaw
         pose(0)

@@ -98,7 +98,7 @@ function mount(result: TileBuildResult, data: CityTileData, materials: CityMater
   }
 }
 
-type Job = { id: number; key: string; lod: TileLOD; data: CityTileData }
+type Job = { id: number; key: string; lod: TileLOD; data: CityTileData; stale?: boolean }
 type Slot = { worker: Worker; job?: Job }
 type Reply =
   { type: 'built'; id: number; result: TileBuildResult } | { type: 'error'; id: number; message: string }
@@ -114,6 +114,8 @@ export function createCityStreamer(
   const base = worldBaseUrl.replace(/\/?$/, '/')
   const cache = new Map<string, CityTileData>()
   const mounted = new Map<string, ReturnType<typeof mount>>()
+  let hiddenBuildings = new Set<number>()
+  const rebuild = new Set<string>()
   const fetching = new Map<string, AbortController>()
   const workers: Slot[] = []
   const desired = new Map<string, TileLOD>()
@@ -149,7 +151,7 @@ export function createCityStreamer(
       if (disposed || !job || job.id !== data.id) return
       slot.job = undefined
       restarts = 0
-      if (desired.get(job.key) === job.lod) {
+      if (!job.stale && desired.get(job.key) === job.lod) {
         if (data.type === 'error') failed(job.key, data.message)
         else {
           try {
@@ -157,6 +159,7 @@ export function createCityStreamer(
             root.add(next.group)
             mounted.get(job.key)?.dispose()
             mounted.set(job.key, next)
+            rebuild.delete(job.key)
             failures.delete(job.key)
           } catch (error) {
             failed(job.key, error)
@@ -171,7 +174,7 @@ export function createCityStreamer(
       worker.terminate()
       const job = slot.job
       slot.job = undefined
-      if (job) failed(job.key, event.message)
+      if (job && !job.stale) failed(job.key, event.message)
       workers.splice(workers.indexOf(slot), 1)
       if (restarts < 2) spawn(restarts + 1)
       pump()
@@ -195,12 +198,33 @@ export function createCityStreamer(
       pump()
     }
   }
+  function setHiddenBuildings(ids: ReadonlySet<number>) {
+    if (disposed) return
+    const changed = new Set<number>()
+    for (const id of ids) if (!hiddenBuildings.has(id)) changed.add(id)
+    for (const id of hiddenBuildings) if (!ids.has(id)) changed.add(id)
+    if (!changed.size) return
+    hiddenBuildings = new Set(ids)
+    const affected = (data: CityTileData) => data.buildings.some((b) => changed.has(b.id))
+    for (const { job } of workers) {
+      if (job && affected(job.data)) job.stale = true
+    }
+    for (const key of desired.keys()) {
+      const data = mounted.get(key)?.data ?? cache.get(key)
+      if (!data || !affected(data)) continue
+      rebuild.add(key)
+      failures.delete(key)
+    }
+    pump()
+  }
   function pump() {
     if (disposed) return
-    for (const [key, lod] of desired) {
+    const queue = rebuild.size ? new Set([...rebuild, ...desired.keys()]) : desired.keys()
+    for (const key of queue) {
+      const lod = desired.get(key)!
       const old = mounted.get(key)
       if (
-        old?.result.lod === lod ||
+        (old?.result.lod === lod && !rebuild.has(key)) ||
         fetching.has(key) ||
         (failures.get(key) ?? 0) >= 3 ||
         workers.some((slot) => slot.job?.key === key)
@@ -215,7 +239,10 @@ export function createCityStreamer(
       if (!slot) continue
       remember(key, data)
       slot.job = { key, lod, data, id: ++serial }
-      slot.worker.postMessage({ type: 'build', id: serial, tile: data, lod })
+      const tile = hiddenBuildings.size
+        ? { ...data, buildings: data.buildings.filter((b) => !hiddenBuildings.has(b.id)) }
+        : data
+      slot.worker.postMessage({ type: 'build', id: serial, tile, lod })
     }
   }
   function update(wx: number, wz: number) {
@@ -240,6 +267,7 @@ export function createCityStreamer(
       const data = mounted.get(k)?.data ?? cache.get(k)
       if (data) remember(k, data)
     }
+    for (const k of rebuild) if (!desired.has(k)) rebuild.delete(k)
     for (const [k, controller] of fetching)
       if (!desired.has(k)) {
         fetching.delete(k)
@@ -269,7 +297,7 @@ export function createCityStreamer(
       }
       const check = () => {
         if (disposed || target !== center) return finish('City tile request superseded or disposed')
-        const missing = core.filter((k) => mounted.get(k)?.result.lod !== 'near')
+        const missing = core.filter((k) => rebuild.has(k) || mounted.get(k)?.result.lod !== 'near')
         if (!missing.length) return finish()
         if (!workers.length || missing.some((k) => (failures.get(k) ?? 0) >= 3))
           finish('Failed to load city tiles ' + missing.join(', '))
@@ -324,7 +352,7 @@ export function createCityStreamer(
       totalTriangles += result.triangles + result.signs.length * 2
     }
     for (const [key, lod] of desired)
-      if (mounted.get(key)?.result.lod !== lod && (failures.get(key) ?? 0) < 3) pending++
+      if ((rebuild.has(key) || mounted.get(key)?.result.lod !== lod) && (failures.get(key) ?? 0) < 3) pending++
     return { nearTiles, midTiles, pending, totalTriangles, workerCount: workers.length }
   }
   function dispose() {
@@ -336,6 +364,8 @@ export function createCityStreamer(
     for (const tile of mounted.values()) tile.dispose()
     fetching.clear()
     desired.clear()
+    rebuild.clear()
+    hiddenBuildings.clear()
     cache.clear()
     mounted.clear()
     notify()
@@ -343,6 +373,7 @@ export function createCityStreamer(
   return {
     root,
     update,
+    setHiddenBuildings,
     waitUntilSettled,
     getStats,
     getNearestRoadInfo,

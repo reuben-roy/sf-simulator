@@ -24,6 +24,7 @@ import {
   mix,
   normalMap,
   normalWorld,
+  normalWorldGeometry,
   output,
   positionWorld,
   positionLocal,
@@ -86,7 +87,7 @@ function configure<T extends Texture>(map: T, color: boolean, repeat: boolean): 
   return map
 }
 
-function surfaceNormal(detail: Node<'vec4'>, strength: number) {
+function surfaceNormal(detail: Node<'vec4'>, strength: Node<'float'>) {
   const xy = detail.rg.mul(2).sub(1)
   const z = float(1).sub(xy.dot(xy)).max(0.001).sqrt()
   // normalMap unpacks [0,1] before applying Three's derivative-based tangent frame.
@@ -164,6 +165,21 @@ export async function createMaterialLibrary(
   const indirect = vec3(bounce).mul(1 / Math.PI)
   const asphalt = layer.lessThanEqual(SOLID_INDEX.asphaltOld)
   const ground = positionWorld.xz
+  const wetness = uniform(0)
+  const nightFactor = uniform(0)
+  const facingUp = normalWorldGeometry.y.smoothstep(0.76, 0.93)
+  const pavement = layer.lessThanEqual(SOLID_INDEX.granite).or(layer.equal(SOLID_INDEX.concrete))
+  const wetRoad = wetness.mul(facingUp).mul(pavement.select(1, 0))
+  const wetDecal = wetness.mul(facingUp).mul(layer.equal(DECAL_INDEX.leaves).select(0, 1))
+  const basin = ground
+    .dot(vec2(0.683, 0.337))
+    .sin()
+    .add(ground.dot(vec2(-0.488, 1.13)).cos().mul(0.82))
+    .add(ground.dot(vec2(1.873, -0.815)).sin().mul(0.48))
+    .add(ground.dot(vec2(2.18, 3.619)).cos().mul(0.19))
+  const puddle = basin.smoothstep(0.74, 1.32)
+  const wetRoughness = mix(0.56, 0.215, puddle)
+  const absorption = puddle.mul(0.08).add(0.28)
   const projected = asphalt.select(ground, ground.add(positionWorld.y.mul(vec2(0.43, 0.91))))
   const patches = texture(wearMap, projected.div(28)).r
   const grit = texture(wearMap, projected.yx.div(4.3)).r
@@ -174,13 +190,18 @@ export async function createMaterialLibrary(
   const tracks = texture(wearMap, vec2(ground.dot(along), ground.dot(across)).div(vec2(28, 4))).r
   const wear = patches.sub(0.37).mul(0.72).add(grit.sub(0.37).mul(0.5)).add(tracks.sub(0.37).mul(0.38))
   const roadTone = wear.clamp(-0.28, 0.38).oneMinus().mul(0.76)
-  const baseColor = albedo.rgb.mul(color.rgb).mul(asphalt.select(roadTone, dirt.oneMinus()))
+  const baseColor = albedo.rgb
+    .mul(color.rgb)
+    .mul(asphalt.select(roadTone, dirt.oneMinus()))
+    .mul(wetRoad.mul(absorption).oneMinus())
   const roughness = detail.b.mul(parameters.y).add(dirt.mul(0.2))
   const solid = new MeshPhysicalNodeMaterial()
   solid.colorNode = baseColor
-  solid.normalNode = surfaceNormal(detail, 1.18)
-  solid.roughnessNode = asphalt.select(roughness.clamp(0.8, 0.98), roughness.clamp(0.18, 1))
-  solid.specularIntensityNode = asphalt.select(0.24, 1)
+  solid.normalNode = surfaceNormal(detail, mix(1.18, 0.12, wetRoad.mul(puddle)))
+  const dryRoughness = asphalt.select(roughness.clamp(0.8, 0.98), roughness.clamp(0.18, 1))
+  const dampWall = facingUp.oneMinus().mul(wetness).mul(layer.equal(SOLID_INDEX.metalDark).select(0, 1))
+  solid.roughnessNode = mix(dryRoughness.max(dampWall.mul(0.72)), wetRoughness, wetRoad)
+  solid.specularIntensityNode = mix(asphalt.select(0.24, 1), 1, wetRoad)
   solid.metalnessNode = parameters.z
   solid.aoNode = color.a.mul(detail.a).mul(skyVis)
   solid.emissiveNode = indirect.mul(baseColor).mul(parameters.z.oneMinus())
@@ -195,12 +216,12 @@ export async function createMaterialLibrary(
   const decalUV = uv().clamp(0.001, 0.999)
   const ink = texture(decalArray, decalUV).depth(layer)
   const relief = texture(decalDetailArray, decalUV).depth(layer)
-  const pigment = ink.rgb.mul(color.rgb)
+  const pigment = ink.rgb.mul(color.rgb).mul(wetDecal.mul(absorption).oneMinus())
   decal.colorNode = pigment
   decal.opacityNode = ink.a.mul(color.a)
-  decal.normalNode = surfaceNormal(relief, 0.75)
+  decal.normalNode = surfaceNormal(relief, mix(0.75, 0.1, wetDecal.mul(puddle)))
   const iron = layer.equal(DECAL_INDEX.manhole).or(layer.equal(DECAL_INDEX.drain))
-  decal.roughnessNode = relief.b.max(iron.select(0.45, 0.65))
+  decal.roughnessNode = mix(relief.b.max(iron.select(0.45, 0.65)), wetRoughness, wetDecal)
   decal.aoNode = relief.a.mul(skyVis)
   decal.emissiveNode = indirect.mul(pigment)
 
@@ -211,7 +232,7 @@ export async function createMaterialLibrary(
   const green = foliage.rgb.mul(color.rgb)
   leaf.colorNode = green
   leaf.opacityNode = foliage.a
-  leaf.normalNode = surfaceNormal(veins, 0.55)
+  leaf.normalNode = surfaceNormal(veins, float(0.55))
   leaf.roughnessNode = veins.b.clamp(0.4, 0.95)
   leaf.aoNode = color.a.mul(skyVis)
   const sun: Node<'vec3'> = sunDirNode.isNode ? sunDirNode : uniform(sunDirNode)
@@ -247,7 +268,17 @@ export async function createMaterialLibrary(
   const room = storefront.select(0, blinds.mul(0.64).add(curtain.mul(0.46)).mul(color.a))
   const interior = vec3(0.064, 0.038, 0.018).mul(room).mul(fresnel.oneMinus())
   glass.colorNode = vec3(0.012, 0.022, 0.032).mul(color.rgb).add(interior)
-  glass.emissiveNode = indirect.add(0.16).mul(interior)
+  const cell = positionWorld.div(vec3(4.2, 3.4, 4.2)).floor()
+  const seed = cell.mul(vec3(0.1031, 0.103, 0.0973)).fract()
+  const scrambled = seed.add(seed.dot(seed.yzx.add(33.33)))
+  const occupancy = scrambled.x.add(scrambled.y).mul(scrambled.z).fract()
+  const warmth = positionWorld.dot(vec3(0.7549, 0.5698, 0.4383)).fract()
+  const warm = mix(vec3(...new Color(0xffb65e).toArray()), vec3(...new Color(0xffe6b9).toArray()), warmth)
+  const lamps = occupancy.lessThan(0.45).select(occupancy.mul(1.1).add(0.25), 0)
+  // Both triangles of a window start at its lower left corner. Share that room across the pane.
+  const roomLight = warm.mul(lamps).toVarying().setInterpolation('flat')
+  const glow = roomLight.mul(blinds.mul(0.55).add(0.45)).mul(fresnel.oneMinus())
+  glass.emissiveNode = indirect.add(0.16).mul(interior).add(glow.mul(nightFactor))
   glass.aoNode = mix(skyVis, 1, fresnel)
 
   const carPaint = new MeshPhysicalNodeMaterial({
@@ -430,6 +461,12 @@ export async function createMaterialLibrary(
     carRubber,
     carGlass,
     water,
+    setWetness(wet) {
+      wetness.value = Math.min(1, Math.max(0, wet))
+    },
+    setNightFactor(night) {
+      nightFactor.value = Math.min(1, Math.max(0, night))
+    },
     updateTime(seconds) {
       timeUniform.value = seconds
     },

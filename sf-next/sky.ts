@@ -28,6 +28,28 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import type { CitySunPreset } from './city-contracts'
 
 const presets = {
+  rain: {
+    azimuth: 248,
+    elevation: 17,
+    sun: 0xd0deec,
+    intensity: 0.92,
+    sky: 0x6c7f91,
+    exposure: 1.08,
+    environment: 0.68,
+    haze: 0x889cae,
+    density: 0.00052,
+  },
+  night: {
+    azimuth: 128,
+    elevation: 38,
+    sun: 0x9cbcff,
+    intensity: 0.68,
+    sky: 0x0f1c36,
+    exposure: 1.12,
+    environment: 0.4,
+    haze: 0x282334,
+    density: 0.00024,
+  },
   fog: {
     azimuth: 241,
     elevation: 19,
@@ -124,8 +146,20 @@ export async function createSkySystem(
     material instanceof MeshStandardNodeMaterial ? material.envMapIntensity : 1,
   )
   const marineLayer = uniform(0)
+  const storm = uniform(0)
+  const night = uniform(0)
   const silver = vec3(0.49, 0.6, 0.68)
-  scene.environmentNode = mix(pmremTexture(hdr), silver, marineLayer.mul(0.68)).mul(intensity)
+  const slate = vec3(...new Color(presets.rain.sky).toArray())
+  const navy = vec3(...new Color(presets.night.sky).toArray())
+  const urbanGlow = vec3(...new Color(presets.night.haze).toArray())
+  const overcast = mix(silver, slate, storm)
+  const reflection = pmremTexture(hdr).rgb
+  const daylight = mix(reflection, overcast, marineLayer.mul(0.68))
+  const moonlight = reflection
+    .min(2)
+    .mul(vec3(0.22, 0.32, 0.5))
+    .add(navy)
+  scene.environmentNode = mix(daylight, moonlight, night).mul(intensity)
   scene.background = hdr
   const stretch = uniform(1)
   const skyTint = uniform(new Vector3(1, 1, 1))
@@ -137,7 +171,11 @@ export async function createSkySystem(
   const tint = mix(skyTint, vec3(1.65, 0.76, 0.31), glow)
   const clear = sky.mul(tint).add(vec3(0.29, 0.11, 0.03).mul(glow))
   const cloud = silver.mul(ray.y.max(0).mul(0.24).oneMinus()).add(sky.min(1).mul(0.13))
-  scene.backgroundNode = vec4(mix(clear, cloud, marineLayer), 1)
+  const rainCloud = slate.mul(ray.y.max(0).mul(0.32).oneMinus()).add(sky.min(1).mul(0.065))
+  const daySky = mix(clear, mix(cloud, rainCloud, storm), marineLayer)
+  const amber = ray.y.abs().smoothstep(0, 0.31).oneMinus().pow(2)
+  const nightSky = mix(navy, urbanGlow, amber)
+  scene.backgroundNode = vec4(mix(daySky, nightSky, night), 1)
   const fog = new FogExp2(0xffffff)
   scene.fog = fog
 
@@ -180,14 +218,17 @@ export async function createSkySystem(
     scene.environmentIntensity = settings.environment
     scene.backgroundRotation.y = scene.environmentRotation.y = photo.longitude - longitude
     stretch.value = MathUtils.clamp(Math.tan(photo.elevation) / Math.tan(elevation), 0.3, 6)
-    marineLayer.value = name === 'fog' ? 1 : 0
+    storm.value = name === 'rain' ? 1 : 0
+    night.value = name === 'night' ? 1 : 0
+    marineLayer.value = name === 'fog' ? 1 : storm.value * 0.85
     const golden = name === 'golden'
     if (golden) skyTint.value.set(0.43, 0.62, 1.06)
+    else if (name === 'rain') skyTint.value.set(0.22, 0.27, 0.34)
     else skyTint.value.setScalar(1)
     horizonGlow.value = golden ? 1 : 0
     renderer.toneMappingExposure = settings.exposure
     fog.color.setHex(settings.haze)
-    if (!golden && name !== 'fog') fog.color.lerp(photo.horizon, 0.32)
+    if (name === 'morning' || name === 'afternoon') fog.color.lerp(photo.horizon, 0.32)
     fog.density = settings.density
     csm.updateFrustums()
   }

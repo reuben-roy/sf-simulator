@@ -45,8 +45,8 @@ export const TERRAIN_GRID = 601
 export const TERRAIN_STEP = 32
 export const TERRAIN_HALF = 300 * TERRAIN_STEP // 9600m
 
-export type CitySunPreset = 'morning' | 'afternoon' | 'golden' | 'fog'
-export type PlayMode = 'bike' | 'car' | 'fly'
+export type CitySunPreset = 'morning' | 'afternoon' | 'golden' | 'fog' | 'rain' | 'night'
+export type PlayMode = 'bike' | 'car' | 'fly' | 'breakaway'
 export type TileLOD = 'near' | 'mid'
 
 export type NeighborhoodId =
@@ -253,6 +253,8 @@ export interface CityMaterialLibrary {
   /** WebGPU PBR material for Rocketbox pedestrians using their decoded WebP clothing/skin texture */
   createPersonMaterial: (mapTex: Texture) => MeshStandardNodeMaterial
   signMaterial: (canvasOrTex: HTMLCanvasElement | Texture, emissive?: number) => MeshStandardNodeMaterial
+  setWetness?: (wetness: number) => void
+  setNightFactor?: (night: number) => void
   updateTime: (seconds: number) => void
   dispose: () => void
 }
