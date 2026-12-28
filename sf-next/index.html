@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Meanwhile, SF · Explore San Francisco</title>
+    <link rel="icon" href="data:,">
+    <style>
+      :root {
+        color-scheme: dark;
+        font: 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #fffef8;
+        background: #1a272d;
+        --inset: clamp(18px, 2vw, 34px);
+        --glass: #14232bcb;
+        --edge: 1px solid #fff3;
+        --mint: #abf1d5;
+      }
+      * { box-sizing: border-box }
+      [hidden] { display: none !important }
+      body, h1, h2, p { margin: 0 }
+      body { overflow: hidden }
+      #city { display: block; width: 100vw; height: 100dvh; touch-action: none; cursor: grab }
+      #city:active { cursor: grabbing }
+      #hud {
+        position: fixed; inset: 0; pointer-events: none; user-select: none;
+        display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr auto;
+        align-items: start; padding: max(var(--inset),env(safe-area-inset-top)) max(var(--inset),env(safe-area-inset-right))
+          max(var(--inset),env(safe-area-inset-bottom)) max(var(--inset),env(safe-area-inset-left));
+        background: linear-gradient(#0c151c70, transparent 23%, transparent 76%, #0c151c66);
+        text-shadow: 0 1px 7px #0d171f99;
+      }
+      h1 { font-size: clamp(27px,3vw,46px); line-height: 1.08; letter-spacing: -.048em }
+      #street { margin: 6px 0; font-weight: 550; font-size: clamp(13px,1.15vw,17px) }
+      #stats, nav, #places, #keys {
+        border: var(--edge); border-radius: 28px; background: var(--glass);
+        backdrop-filter: blur(12px); box-shadow: 0 2px 8px #0002;
+      }
+      #stats { justify-self: end; font: 11px/1.3 ui-monospace,monospace; padding: 8px 13px }
+      #map { grid-row: 3; align-self: end; width: clamp(120px,11vw,172px); border: 2px solid #fff7;
+        border-radius: 50%; box-shadow: 0 3px 14px #0004 }
+      aside { grid-column: 2; grid-row: 3; align-self: end; display: grid; justify-items: end; gap: 8px }
+      #speed { font-size: 45px; font-variant-numeric: tabular-nums; letter-spacing: -.05em; line-height: 1 }
+      #speed small { font-size: 15px; letter-spacing: 0; font-weight: 500 }
+      nav { display: flex; gap: 2px; padding: 4px }
+      button { pointer-events: auto; cursor: pointer; color: inherit; background: none; border: 0; font: inherit;
+        padding: 7px 11px; font-size: 13px; font-weight: 560; border-radius: 24px }
+      button:hover, #places:hover { background: #456064df }
+      button:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px }
+      button[aria-pressed="true"][data-mode] { background: #fcfdf7; color: #17292e }
+      #places { display: flex; gap: 7px; align-items: center; padding: 8px 13px }
+      #places svg { width: 16px; height: 16px }
+      #sun { text-transform: capitalize }
+      #audio[aria-pressed=true] { color: var(--mint) }
+      #keys { display: flex; gap: 10px; align-items: center; padding: 7px 11px; font-size: 12px }
+      kbd { font-weight: 600; font-family: inherit; font-size: 11px; padding: 2px 4px;
+        border: 1px solid #fff5; border-radius: 5px }
+      #keys kbd { margin-right: 3px; background: #f6f8f3; color: #15242a; font-weight: bold; text-shadow: none }
+      dialog { padding: 24px; width: min(480px,94vw); max-height: 90dvh; color: inherit; background: #132329ed;
+        border: var(--edge); border-radius: 23px; backdrop-filter: blur(22px); box-shadow: 0 15px 80px #0005 }
+      dialog::backdrop { background: #08131855 }
+      h2 { font-size: 27px; letter-spacing: -.035em; margin-bottom: 12px }
+      #close { float: right }
+      #destinations button { display: grid; width: 100%; text-align: left; padding: 11px 12px;
+        grid-template-columns: 35px 1fr; gap: 3px; border-radius: 12px; font-size: 16px }
+      #destinations small { font-weight: 400; font-size: 13px; opacity: .76; grid-column: 2 }
+      #destinations span { grid-row: 1 / 3; align-self: center; font: 13px ui-monospace,monospace; color: var(--mint) }
+      #destinations button[aria-current=true] { background: #a4e7c91a }
+      #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
+        padding: 8vw; background: #17262c; text-align: center; font-size: 16px }
+      #loading strong { font-size: 36px; letter-spacing: -.055em; margin-bottom: 10px }
+      #loading span { color: var(--mint) }
+      @media(max-width: 870px) {
+        #stats { font-size: 10px; grid-row: 2; justify-self: start; padding: 6px 9px }
+        #keys { display: none }
+        #map { width: 104px }
+        aside { grid-column: 1 / 3 }
+        header { grid-column: 1 / 3 }
+        button { padding: 7px 8px }
+        #speed { font-size: 34px }
+      }
+      @media(max-width: 560px) {
+        #places { grid-column: 2; grid-row: 1 }
+        nav { display: grid; grid-template-columns: repeat(3,auto); border-radius: 19px }
+        #sun { grid-column: span 2 }
+        #map { width: 91px }
+        #destinations button { font-size: 14px }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="city" aria-label="Explore San Francisco by bike, car, or free flight"></canvas>
+    <div id="hud" hidden>
+      <header><h1 id="hood"></h1><p id="street"></p></header>
+      <output id="stats" aria-live="off"></output>
+      <canvas id="map" width="384" height="384" aria-label="Street map, heading up"></canvas>
+      <aside>
+        <strong id="speed"><span id="mph">0</span> <small>mph</small></strong>
+        <button id="places" aria-keyshortcuts="M" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>
+          Places <kbd>M</kbd>
+        </button>
+        <nav aria-label="Explore">
+          <button data-mode="bike" title="Ride a bike">Bike</button>
+          <button data-mode="car" title="Toggle driving (F)" aria-keyshortcuts="F">Car</button>
+          <button data-mode="fly" title="Toggle flight (V)" aria-keyshortcuts="V">Fly</button>
+          <button id="sun" aria-keyshortcuts="L" title="Cycle light"><span id="light"></span> <kbd>L</kbd></button>
+          <button id="audio" aria-keyshortcuts="K" title="Toggle sound"><span id="sound"></span> <kbd>K</kbd></button>
+        </nav>
+        <div id="keys"></div>
+      </aside>
+    </div>
+    <dialog id="drawer" aria-labelledby="title">
+      <button id="close" aria-label="Close places">Close <kbd>Esc</kbd></button>
+      <h2 id="title">San Francisco</h2>
+      <div id="destinations"></div>
+    </dialog>
+    <div id="loading" role="status"><strong>Meanwhile, SF</strong><span id="progress">Loading San Francisco…</span></div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
